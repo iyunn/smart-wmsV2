@@ -4161,3 +4161,21 @@ memakainya karena pencarian `/sj/report` tidak mencakup kode aset.
 [VERIFIKASI] Uji UI (Playwright, data sandbox): ketik K4 di baris Monitor → "dipakai di
 SJ-Manual/CGA/2026/12/0004 lihat", tidak ada PATCH; klik "lihat" → field Kode Aset, 1 baris (K4); cari "k"
 → K4, K9, K1. 0 error halaman. `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9n: Pendingan — buka/tutup kota + ringkasan per barang
+Fillian: 9l & 9m sudah push + deploy + dites di server.
+[MASALAH] Buka Semarang, buka Kudus, klik Semarang lagi → tidak bisa ditutup (atau sebaliknya). Penyebab:
+`isKotaOpen` = `autoOpenAll || openKota.has(kota) || selectedKota === kota`. Selama ada toko terpilih di
+kota itu, kota dipaksa terbuka; klik judul hanya membalik isi `openKota` tanpa efek terlihat.
+- `isKotaOpen` = `autoOpenAll || openKota.has(kota)`; `selectedKota` dihapus. Simpan modal Pendingan Baru
+  menambah kota toko itu ke `openKota` (sekali, bisa ditutup lagi).
+- `summarizeByJenis` (qty dijumlah, kirim/tarik, jumlah toko, qty per kota; kunci jenis huruf besar, label
+  = varian terbanyak). `itemsBase` (urgensi+arah) → `jenisSummary` (+ filter kota); `jenisFilter` diterapkan
+  sesudahnya ke daftar kiri & item kanan. Filter jenis aktif → semua kota terbuka.
+- Komponen `JenisSummaryStrip` (chip atas) & `JenisRekapTable` (panel kanan saat belum memilih toko);
+  tombol "Rekap per barang" untuk kembali dari detail toko.
+- Judul kota: kartu ber-border aksen kiri, `text-base2`, badge toko & unit, baris jenis per kota.
+[VERIFIKASI] Uji UI (Playwright, 4 toko di Semarang/Kudus/Demak): buka Semarang → pilih toko → buka Kudus →
+klik Semarang = tertutup, klik lagi = terbuka, klik Kudus = tertutup. Chip: CPU 6 (3 toko, "cpu"+"CPU"
+digabung), Dual Screen 3, Printer 1, UPS 1. Filter Dual Screen → hanya K01 & S01, kota Kudus & Semarang.
+0 error halaman. `tsc` 0 error.

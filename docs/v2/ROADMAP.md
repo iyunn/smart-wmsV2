@@ -336,7 +336,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   (localStorage). "Buka semua / Tutup semua kota". Selalu terbuka bila filter 1 kota / hanya 1 kota, dan kota
   dari toko yang sedang dipilih. Isi per kecamatan & alur pendingan tidak berubah
 
-### 9l — Edit / hapus SJ tidak lagi menghapus data alokasi (temuan scan 17 Des) 🚧
+### 9l — Edit / hapus SJ tidak lagi menghapus data alokasi (temuan scan 17 Des) ✅
 - Sebelumnya edit SJ (mis. ganti pembawa saja) menghapus lalu membuat ulang semua item, sehingga Kode Asset,
   status Mutasi Oracle/WT dan Kode Tujuan di Rekap Alokasi & Monitoring hilang, sementara tag `Allocated`
   tertinggal di aset
@@ -349,11 +349,23 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   SJ dihapus). Kode yang masih dipakai SJ lain tetap `Allocated`
 - Duplikat baris di form = item baru (id tidak ikut disalin)
 
-### 9m — Rekap Alokasi: cari menurut Kode Aset (permintaan Fillian 17 Des) 🚧
+### 9m — Rekap Alokasi: cari menurut Kode Aset (permintaan Fillian 17 Des) ✅
 - Pilihan "Kode Aset" di dropdown Cari `/sj/report` (sebagian kode, huruf besar/kecil sama); "Semua Field"
   ikut mencari kode aset. Memakai kode terkini, termasuk yang baru diubah di halaman tanpa reload
 - Peringatan kode kembar sekarang menyebut SJ pemakainya ("dipakai di SJ-Manual/…") + tombol "lihat" yang
   mereset semua filter lalu mencari kode itu, jadi baris pemakainya pasti tampil walau beda periode / jenis SJ
+
+### 9n — Pendingan Alokasi: perbaikan buka/tutup kota + ringkasan per barang (permintaan Fillian 17 Des) 🚧
+- Bug: kota dari toko yang sedang dipilih dipaksa terbuka, jadi judul kota itu tidak bisa ditutup (dan
+  setiap klik hanya membalik status tersembunyi). Sekarang buka/tutup murni dari klik; setelah simpan
+  "Pendingan Baru", kota toko tersebut dibuka sekali
+- Ringkasan per barang di atas halaman: chip per jenis (total unit + jumlah toko), ikut filter kota/urgensi/
+  arah. Klik chip = filter daftar toko & item ke jenis itu (klik lagi / "Filter: … ✕" untuk melepas)
+- Panel kanan saat belum memilih toko = tabel rekap per barang (Total, Kirim, Tarik, Toko, sebaran per kota).
+  Tombol "Rekap per barang" di panel toko untuk kembali
+- Judul kota lebih menonjol: kartu bergaris aksen, nama kota lebih besar, badge "N toko" & "N unit", baris
+  ringkas jenis per kota (mis. "CPU 3 · Dual Screen 2")
+- Jenis dikelompokkan tanpa beda huruf besar/kecil ("cpu" = "CPU")
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

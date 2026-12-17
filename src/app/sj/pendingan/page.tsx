@@ -13,6 +13,50 @@ interface TujuanWithCount extends SJTujuan {
   pendingCount: number;
 }
 
+/** Ringkasan pendingan satu jenis barang (qty dijumlah, bukan jumlah baris). */
+interface JenisSummary {
+  key: string;            // jenis huruf besar, untuk mengelompokkan "cpu" & "CPU"
+  label: string;          // tulisan jenis yang paling banyak dipakai ("CPU" menang atas "cpu")
+  qty: number;
+  kirim: number;
+  tarik: number;
+  tokoCount: number;
+  kotaQty: { kota: string; qty: number }[];   // urut qty terbanyak
+}
+
+const jenisKey = (j: string) => j.trim().replace(/\s+/g, " ").toUpperCase();
+
+/** Tulisan jenis yang qty-nya terbanyak; seri → yang huruf besarnya lebih banyak. */
+function pickLabel(labels: Map<string, number>): string {
+  const upper = (x: string) => (x.match(/[A-Z]/g) ?? []).length;
+  return Array.from(labels.entries())
+    .sort((a, b) => b[1] - a[1] || upper(b[0]) - upper(a[0]) || a[0].localeCompare(b[0]))[0]?.[0] ?? "-";
+}
+
+/** Kelompokkan item per jenis. `kotaOf` memberi nama kota dari tujuan_id. */
+function summarizeByJenis(list: PendinganItemFull[], kotaOf: (tujuanId: string) => string): JenisSummary[] {
+  const map = new Map<string, { labels: Map<string, number>; qty: number; kirim: number; tarik: number; toko: Set<string>; kota: Map<string, number> }>();
+  for (const it of list) {
+    const key = jenisKey(it.jenis || "-");
+    let g = map.get(key);
+    if (!g) { g = { labels: new Map(), qty: 0, kirim: 0, tarik: 0, toko: new Set(), kota: new Map() }; map.set(key, g); }
+    const q = Number(it.qty) || 0;
+    const lbl = (it.jenis || "-").trim().replace(/\s+/g, " ");
+    g.labels.set(lbl, (g.labels.get(lbl) ?? 0) + q);
+    g.qty += q;
+    if ((it.arah ?? "kirim") === "tarik") g.tarik += q; else g.kirim += q;
+    g.toko.add(it.tujuan_id);
+    const k = kotaOf(it.tujuan_id);
+    g.kota.set(k, (g.kota.get(k) ?? 0) + q);
+  }
+  return Array.from(map.entries())
+    .map(([key, g]) => ({
+      key, label: pickLabel(g.labels), qty: g.qty, kirim: g.kirim, tarik: g.tarik, tokoCount: g.toko.size,
+      kotaQty: Array.from(g.kota.entries()).map(([kota, qty]) => ({ kota, qty })).sort((a, b) => b.qty - a.qty || a.kota.localeCompare(b.kota)),
+    }))
+    .sort((a, b) => b.qty - a.qty || a.label.localeCompare(b.label));
+}
+
 export default function PendinganAlokasiPage() {
   const { jenis: jenisOptions } = useMasterJenis();
   const { merk: merkOptions } = useMasterMerk();
@@ -22,6 +66,8 @@ export default function PendinganAlokasiPage() {
   const [kotaFilter, setKotaFilter] = useState("all");
   const [urgensiFilter, setUrgensiFilter] = useState("all");
   const [arahFilter, setArahFilter] = useState("all");
+  // Filter jenis dari chip ringkasan per barang ("" = semua jenis)
+  const [jenisFilter, setJenisFilter] = useState("");
   const [selectedTujuanId, setSelectedTujuanId] = useState<string | null>(null);
   const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -57,12 +103,47 @@ export default function PendinganAlokasiPage() {
   const [editArah, setEditArah] = useState("kirim");
 
   // Item yang lolos filter urgensi (dipakai untuk hitung & tampilkan tujuan)
-  const itemsByUrgensi = useMemo(() => {
+  const kotaByTujuan = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of allTujuan) map.set(t.id, t.kota?.trim() || "Tanpa Kota");
+    return map;
+  }, [allTujuan]);
+  const kotaOf = useCallback((tujuanId: string) => kotaByTujuan.get(tujuanId) ?? "Tanpa Kota", [kotaByTujuan]);
+
+  // Filter urgensi + arah (belum filter jenis) — dasar ringkasan per barang
+  const itemsBase = useMemo(() => {
     let list = items;
     if (urgensiFilter !== "all") list = list.filter(it => (it.urgensi ?? "sedang") === urgensiFilter);
     if (arahFilter !== "all")    list = list.filter(it => (it.arah ?? "kirim") === arahFilter);
     return list;
   }, [items, urgensiFilter, arahFilter]);
+
+  // Ringkasan per barang: ikut filter kota/urgensi/arah, TIDAK ikut filter jenis
+  // supaya chip jenis lain tetap terlihat & bisa dipilih.
+  const jenisSummary = useMemo(() => {
+    const list = kotaFilter === "all" ? itemsBase : itemsBase.filter(it => kotaOf(it.tujuan_id) === kotaFilter);
+    return summarizeByJenis(list, kotaOf);
+  }, [itemsBase, kotaFilter, kotaOf]);
+  const jenisFilterLabel = jenisSummary.find(j => j.key === jenisFilter)?.label ?? jenisFilter;
+
+  // Semua filter (urgensi, arah, jenis) — dipakai daftar kiri & item kanan
+  const itemsByUrgensi = useMemo(
+    () => (jenisFilter ? itemsBase.filter(it => jenisKey(it.jenis || "-") === jenisFilter) : itemsBase),
+    [itemsBase, jenisFilter]
+  );
+
+  // Ringkasan jenis per kota (baris kecil di bawah judul kota)
+  const jenisByKota = useMemo(() => {
+    const byKota = new Map<string, PendinganItemFull[]>();
+    for (const it of itemsByUrgensi) {
+      const k = kotaOf(it.tujuan_id);
+      if (!byKota.has(k)) byKota.set(k, []);
+      byKota.get(k)!.push(it);
+    }
+    const out = new Map<string, JenisSummary[]>();
+    for (const [k, list] of byKota) out.set(k, summarizeByJenis(list, kotaOf));
+    return out;
+  }, [itemsByUrgensi, kotaOf]);
 
   const pendingCountByTujuan = useMemo(() => {
     const map = new Map<string, number>();
@@ -125,13 +206,11 @@ export default function PendinganAlokasiPage() {
       }));
   }, [allTujuan, pendingCountByTujuan, kotaFilter]);
 
-  // Filter 1 kota / hanya 1 kota → selalu terbuka. Kota dari tujuan yang sedang dipilih juga terbuka.
-  const autoOpenAll = kotaFilter !== "all" || groupedTujuan.length === 1;
-  const selectedKota = useMemo(() => {
-    const t = allTujuan.find(x => x.id === selectedTujuanId);
-    return t ? (t.kota?.trim() || "Tanpa Kota") : null;
-  }, [allTujuan, selectedTujuanId]);
-  const isKotaOpen = (kota: string) => autoOpenAll || openKota.has(kota) || selectedKota === kota;
+  // Filter 1 kota / hanya 1 kota / filter jenis aktif → selalu terbuka.
+  // Buka/tutup kota lain murni dari klik user. (Dulu kota dari toko yang sedang dipilih dipaksa terbuka,
+  // akibatnya kota itu tidak bisa ditutup — klik judulnya tidak berpengaruh.)
+  const autoOpenAll = kotaFilter !== "all" || groupedTujuan.length === 1 || !!jenisFilter;
+  const isKotaOpen = (kota: string) => autoOpenAll || openKota.has(kota);
   const allOpen = groupedTujuan.length > 0 && groupedTujuan.every(g => isKotaOpen(g.kota));
 
   const selectedItems = useMemo(
@@ -207,10 +286,13 @@ export default function PendinganAlokasiPage() {
       await addItems(modalTujuanId, valid);
       setModalOpen(false);
       setSelectedTujuanId(modalTujuanId);
+      // Pastikan kota toko ini terbuka supaya toko yang baru diisi kelihatan di daftar kiri
+      const kotaBaru = kotaOf(modalTujuanId);
+      if (!openKota.has(kotaBaru)) saveOpenKota(new Set(openKota).add(kotaBaru));
       setCheckedItems(new Set());
     } catch (e) { alert(e instanceof Error ? e.message : "Gagal simpan"); }
     finally { setBusy(false); }
-  }, [modalTujuanId, draftItems, addItems]);
+  }, [modalTujuanId, draftItems, addItems, kotaOf, openKota, saveOpenKota]);
 
   const openEdit = useCallback((it: PendinganItemFull) => {
     setEditTarget(it);
@@ -258,8 +340,15 @@ export default function PendinganAlokasiPage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Topbar title="Pendingan Alokasi" />
 
-        <main className="flex-1 overflow-hidden px-6 py-5">
-          <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 h-full">
+        <main className="flex-1 overflow-hidden px-6 py-5 flex flex-col gap-4">
+          <JenisSummaryStrip
+            summary={jenisSummary}
+            active={jenisFilter}
+            onPick={(key) => { setJenisFilter(prev => prev === key ? "" : key); setCheckedItems(new Set()); }}
+            kotaLabel={kotaFilter === "all" ? "semua kota" : kotaFilter}
+            activeLabel={jenisFilterLabel}
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 flex-1 min-h-0">
 
             {/* ══ KIRI ══════════════════════════════════════════════════════ */}
             <div className="pend-glass rounded-2xl flex flex-col overflow-hidden">
@@ -289,7 +378,7 @@ export default function PendinganAlokasiPage() {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-4">
+              <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
                 {loadingTujuan || loadingItems ? (
                   <p className="text-base2 text-[color:var(--pend-text-dim)] text-center py-8">Memuat...</p>
                 ) : groupedTujuan.length === 0 ? (
@@ -308,26 +397,45 @@ export default function PendinganAlokasiPage() {
                   {groupedTujuan.map(({ kota, kecamatans }) => {
                     const open = isKotaOpen(kota);
                     const tujuanCount = kecamatans.reduce((n, k) => n + k.tujuans.length, 0);
-                    const itemCount = kecamatans.reduce((n, k) => n + k.tujuans.reduce((m, t) => m + t.pendingCount, 0), 0);
                     const urgent = kecamatans.reduce((n, k) => n + k.tujuans.filter(t => topUrgensiByTujuan.get(t.id) === "tinggi").length, 0);
+                    const kotaJenis = jenisByKota.get(kota) ?? [];
+                    const kotaQty = kotaJenis.reduce((n, j) => n + j.qty, 0);
                     return (
-                    <div key={kota}>
+                    <div key={kota} data-kota={kota}
+                      className="rounded-xl border overflow-hidden"
+                      style={{ borderColor: "var(--pend-border)", background: open ? "var(--pend-input)" : "transparent" }}>
                       <button type="button" onClick={() => toggleKota(kota)} aria-expanded={open}
                         disabled={autoOpenAll}
-                        className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 mb-1 text-left hover:bg-[color:var(--pend-border)]/40 disabled:cursor-default transition-colors">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-                          className={`shrink-0 text-[color:var(--pend-accent)] transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
-                          <polyline points="9 6 15 12 9 18" />
-                        </svg>
-                        <span className="text-small font-bold uppercase tracking-wider text-[color:var(--pend-accent)] truncate">{kota}</span>
-                        {urgent > 0 && (
-                          <span className="shrink-0 rounded px-1.5 py-px text-nano font-bold bg-danger/15 text-danger" title={`${urgent} toko dengan urgensi tinggi`}>
-                            {urgent} tinggi
+                        title={autoOpenAll ? "Selalu terbuka saat filter kota/jenis aktif" : open ? "Tutup kota" : "Buka kota"}
+                        className="w-full text-left px-3 py-2.5 border-l-4 border-[color:var(--pend-accent)] hover:bg-[color:var(--pend-border)]/40 disabled:cursor-default transition-colors"
+                        style={{ background: "var(--pend-row)" }}>
+                        <div className="flex items-center gap-2">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                            className={`shrink-0 text-[color:var(--pend-accent)] transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
+                            <polyline points="9 6 15 12 9 18" />
+                          </svg>
+                          <span className="text-base2 font-bold uppercase tracking-wider truncate" style={{ color: "var(--pend-text)" }}>{kota}</span>
+                          {urgent > 0 && (
+                            <span className="shrink-0 rounded px-1.5 py-px text-nano font-bold bg-danger/15 text-danger" title={`${urgent} toko dengan urgensi tinggi`}>
+                              {urgent} tinggi
+                            </span>
+                          )}
+                          <span className="ml-auto shrink-0 flex items-center gap-1.5">
+                            <span className="rounded-md px-1.5 py-0.5 text-tiny font-semibold tabular-nums text-[color:var(--pend-text-dim)]" style={{ background: "var(--pend-input)" }}>{tujuanCount} toko</span>
+                            <span className="rounded-md px-1.5 py-0.5 text-tiny font-bold tabular-nums bg-accent/15 text-[color:var(--pend-accent)]" title="Total qty pendingan di kota ini">{kotaQty} unit</span>
                           </span>
+                        </div>
+                        {kotaJenis.length > 0 && (
+                          <p className="mt-1 pl-[22px] text-tiny truncate text-[color:var(--pend-text-dim)]"
+                            title={kotaJenis.map(j => `${j.label} ${j.qty}`).join(" · ")}>
+                            {kotaJenis.slice(0, 4).map(j => `${j.label} ${j.qty}`).join(" · ")}
+                            {kotaJenis.length > 4 ? ` · +${kotaJenis.length - 4} jenis` : ""}
+                          </p>
                         )}
-                        <span className="ml-auto shrink-0 text-tiny tabular-nums text-[color:var(--pend-text-dim)]">{tujuanCount} toko · {itemCount} item</span>
                       </button>
-                      {open && kecamatans.map(({ kecamatan, tujuans }) => (
+                      {open && (
+                      <div className="px-2 pt-2 pb-1">
+                      {kecamatans.map(({ kecamatan, tujuans }) => (
                         <div key={kecamatan} className="mb-2">
                           <p className="text-tiny font-medium text-[color:var(--pend-text-dim)] px-2 mb-1">{kecamatan}</p>
                           <div className="space-y-1">
@@ -344,6 +452,8 @@ export default function PendinganAlokasiPage() {
                           </div>
                         </div>
                       ))}
+                      </div>
+                      )}
                     </div>
                     );
                   })}
@@ -355,9 +465,12 @@ export default function PendinganAlokasiPage() {
             {/* ══ KANAN ═════════════════════════════════════════════════════ */}
             <div className="pend-glass rounded-2xl flex flex-col overflow-hidden">
               {!selectedTujuan ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <p className="text-lead text-[color:var(--pend-text-dim)]">Pilih tujuan di kiri, atau klik &quot;Pendingan Baru&quot;.</p>
-                </div>
+                <JenisRekapTable
+                  summary={jenisSummary}
+                  active={jenisFilter}
+                  onPick={(key) => setJenisFilter(prev => prev === key ? "" : key)}
+                  kotaLabel={kotaFilter === "all" ? "semua kota" : kotaFilter}
+                />
               ) : (
                 <>
                   <div className="p-4 border-b border-[color:var(--pend-border)] flex items-center justify-between gap-3">
@@ -371,9 +484,16 @@ export default function PendinganAlokasiPage() {
                         {" · "}{selectedItems.length} item pending
                       </p>
                     </div>
-                    {allItemsChecked && selectedItems.length > 0 && (
-                      <span className="text-tiny bg-success/15 border border-success/30 rounded-lg px-2 py-1 shrink-0 pend-emerald-text">Semua tercentang</span>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {allItemsChecked && selectedItems.length > 0 && (
+                        <span className="text-tiny bg-success/15 border border-success/30 rounded-lg px-2 py-1 pend-emerald-text">Semua tercentang</span>
+                      )}
+                      <button type="button" onClick={() => { setSelectedTujuanId(null); setCheckedItems(new Set()); }}
+                        className="text-tiny font-medium rounded-lg px-2 py-1 border border-[color:var(--pend-border)] text-[color:var(--pend-text-dim)] hover:text-[color:var(--pend-accent)] hover:border-accent/40 transition-colors"
+                        title="Kembali ke rekap per barang">
+                        Rekap per barang
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex-1 overflow-y-auto p-3">
@@ -569,6 +689,109 @@ export default function PendinganAlokasiPage() {
 }
 
 // ─── Tujuan row ─────────────────────────────────────────────────────────────
+// ─── Ringkasan per barang ───────────────────────────────────────────────────
+function JenisSummaryStrip({ summary, active, onPick, kotaLabel, activeLabel }: {
+  summary: JenisSummary[]; active: string; onPick: (key: string) => void; kotaLabel: string; activeLabel: string;
+}) {
+  const totalQty = summary.reduce((n, j) => n + j.qty, 0);
+  const activeMissing = !!active && !summary.some(j => j.key === active);
+  return (
+    <div className="pend-glass rounded-2xl px-4 py-3 shrink-0">
+      <div className="flex items-center gap-3 mb-2">
+        <p className="text-tiny font-semibold uppercase tracking-widest text-[color:var(--pend-text-dim)]">
+          Ringkasan per barang <span className="normal-case tracking-normal">· {kotaLabel}</span>
+        </p>
+        <span className="text-tiny tabular-nums text-[color:var(--pend-text-dim)]">
+          {summary.length} jenis · <b className="text-[color:var(--pend-accent)]">{totalQty}</b> unit
+        </span>
+        {active && (
+          <button type="button" onClick={() => onPick(active)}
+            className="ml-auto text-tiny font-medium rounded-lg px-2 py-0.5 bg-accent/15 border border-accent/40 text-[color:var(--pend-accent)] hover:bg-accent/25">
+            Filter: {activeLabel} ✕
+          </button>
+        )}
+      </div>
+      {summary.length === 0 ? (
+        <p className="text-small text-[color:var(--pend-text-dim)]">
+          {activeMissing ? "Jenis yang difilter tidak ada di filter saat ini." : "Belum ada pendingan."}
+        </p>
+      ) : (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="list">
+          {summary.map(j => {
+            const on = active === j.key;
+            return (
+              <button key={j.key} type="button" role="listitem" onClick={() => onPick(j.key)} aria-pressed={on}
+                title={`${j.label}: ${j.qty} unit di ${j.tokoCount} toko\n` + j.kotaQty.map(k => `${k.kota}: ${k.qty}`).join("\n") + "\nKlik untuk filter daftar"}
+                className={`shrink-0 flex items-baseline gap-2 rounded-xl border px-3 py-1.5 text-left transition-all ${
+                  on ? "bg-accent/20 border-accent/60" : "border-[color:var(--pend-border)] hover:border-accent/40"
+                }`}
+                style={!on ? { background: "var(--pend-row)" } : undefined}>
+                <span className="text-small font-semibold whitespace-nowrap" style={{ color: "var(--pend-text)" }}>{j.label}</span>
+                <span className="text-lead font-bold tabular-nums text-[color:var(--pend-accent)]">{j.qty}</span>
+                <span className="text-tiny whitespace-nowrap text-[color:var(--pend-text-dim)]">{j.tokoCount} toko</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function JenisRekapTable({ summary, active, onPick, kotaLabel }: {
+  summary: JenisSummary[]; active: string; onPick: (key: string) => void; kotaLabel: string;
+}) {
+  if (summary.length === 0) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <p className="text-lead text-[color:var(--pend-text-dim)]">Pilih tujuan di kiri, atau klik &quot;Pendingan Baru&quot;.</p>
+      </div>
+    );
+  }
+  const total = summary.reduce((a, j) => ({ qty: a.qty + j.qty, kirim: a.kirim + j.kirim, tarik: a.tarik + j.tarik }), { qty: 0, kirim: 0, tarik: 0 });
+  const cols = "grid grid-cols-[1.2fr_64px_64px_64px_56px_2fr] gap-3 items-center";
+  return (
+    <>
+      <div className="p-4 border-b border-[color:var(--pend-border)]">
+        <p className="text-lead font-semibold" style={{ color: "var(--pend-text)" }}>Rekap pendingan per barang</p>
+        <p className="text-tiny text-[color:var(--pend-text-dim)] mt-0.5">
+          {kotaLabel} · klik baris untuk memfilter daftar toko · pilih toko di kiri untuk melihat itemnya
+        </p>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3">
+        <div className={`${cols} px-2 pb-1.5 text-mini font-semibold uppercase tracking-widest text-[color:var(--pend-text-dim)]`}>
+          <span>Jenis</span><span className="text-right">Total</span><span className="text-right">Kirim</span><span className="text-right">Tarik</span><span className="text-right">Toko</span><span>Per kota</span>
+        </div>
+        <div className="space-y-1">
+          {summary.map(j => (
+            <button key={j.key} type="button" onClick={() => onPick(j.key)} aria-pressed={active === j.key}
+              className={`${cols} w-full text-left px-2 py-2 rounded-xl border transition-all ${
+                active === j.key ? "bg-accent/15 border-accent/40" : "border-transparent hover:border-accent/30"
+              }`}
+              style={active !== j.key ? { background: "var(--pend-row)" } : undefined}>
+              <span className="text-small font-semibold truncate" style={{ color: "var(--pend-text)" }}>{j.label}</span>
+              <span className="text-right text-base2 font-bold tabular-nums text-[color:var(--pend-accent)]">{j.qty}</span>
+              <span className="text-right text-small tabular-nums text-[color:var(--pend-text-dim)]">{j.kirim || "—"}</span>
+              <span className="text-right text-small tabular-nums text-[color:var(--pend-text-dim)]">{j.tarik || "—"}</span>
+              <span className="text-right text-small tabular-nums text-[color:var(--pend-text-dim)]">{j.tokoCount}</span>
+              <span className="text-tiny truncate text-[color:var(--pend-text-dim)]" title={j.kotaQty.map(k => `${k.kota} ${k.qty}`).join(" · ")}>
+                {j.kotaQty.map(k => `${k.kota} ${k.qty}`).join(" · ")}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className={`${cols} px-2 pt-2 mt-2 border-t border-[color:var(--pend-border)] text-small font-bold tabular-nums`}>
+          <span style={{ color: "var(--pend-text)" }}>Total</span>
+          <span className="text-right text-[color:var(--pend-accent)]">{total.qty}</span>
+          <span className="text-right text-[color:var(--pend-text-dim)]">{total.kirim || "—"}</span>
+          <span className="text-right text-[color:var(--pend-text-dim)]">{total.tarik || "—"}</span>
+          <span /><span />
+        </div>
+      </div>
+    </>
+  );
+}
+
 function TujuanRow({ tujuan, topUrgensi, selected, onSelect, onClear, busy }: {
   tujuan: TujuanWithCount; topUrgensi?: UrgensiLevel; selected: boolean; onSelect: () => void; onClear: () => void; busy: boolean;
 }) {

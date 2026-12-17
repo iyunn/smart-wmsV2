@@ -58,7 +58,7 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
   }, [items, onChange]);
 
   const duplicateRow = useCallback((idx: number) => {
-    const copy = { ...items[idx], serial_number: "", kode_asset: "" };
+    const copy = { ...items[idx], id: undefined, serial_number: "", kode_asset: "" }; // salinan = item BARU
     const next = [...items];
     next.splice(idx + 1, 0, copy);
     next.forEach((item, i) => item.urutan = i + 1);

@@ -78,8 +78,12 @@ export async function getSJDetail(id: string) {
 
 // ── Tulis ────────────────────────────────────────────────────────────────
 export interface SJItemInput {
+  /** id item lama (mode edit) — item dengan id dipertahankan, bukan dihapus lalu dibuat ulang */
+  id?: string;
   jenis?: string; merk?: string; serial_number?: string; qty?: number; satuan?: string;
-  is_baru?: boolean; is_aktiva?: boolean; keterangan?: string; kode_asset?: string | null;
+  is_baru?: boolean; is_aktiva?: boolean; keterangan?: string;
+  /** undefined = tidak dikirim (halaman Buat SJ) → kode aset lama TIDAK diubah */
+  kode_asset?: string | null;
 }
 
 const itemRow = (sjId: string, item: SJItemInput, idx: number) => ({
@@ -156,7 +160,38 @@ export async function patchSJHeader(id: string, set: { is_archived?: boolean; ta
     .executeTakeFirst();
 }
 
-/** Edit penuh: header + ganti seluruh item (+ sinkron staging untuk SJ masuk). */
+/** Kolom item yang diisi dari form SJ (tanpa kode aset & status mutasi — itu milik Rekap Alokasi). */
+const itemFormFields = (item: SJItemInput, idx: number) => {
+  const { sj_id: _sj, kode_asset: _k, ...rest } = itemRow("", item, idx);
+  return rest;
+};
+
+/** Bersihkan tag 'Allocated' untuk kode yang tidak lagi dipakai item SJ mana pun (sama dengan patchAllocation). */
+async function clearUnusedAllocatedTags(trx: Trx, kodes: Iterable<string>) {
+  for (const kode of new Set(kodes)) {
+    if (!kode) continue;
+    const stillUsed = await trx.selectFrom("surat_jalan_items").select("id").where("kode_asset", "=", kode).limit(1).executeTakeFirst();
+    if (stillUsed) continue;
+    await trx
+      .updateTable("assets_clean")
+      .set({ tag: null })
+      .where("raw_id", "in", (eb) => eb.selectFrom("assets_raw").select("id").where("kode_asset", "=", kode))
+      .where("tag", "=", "Allocated")
+      .execute();
+  }
+}
+
+const normJenis = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+
+/**
+ * Edit penuh: header + item (+ sinkron staging untuk SJ masuk).
+ *
+ * Item LAMA diperbarui di tempat (dicocokkan lewat `id`), bukan dihapus lalu dibuat ulang — supaya
+ * kode aset, status mutasi Oracle/WT, dan waktunya (diisi di Rekap Alokasi) TIDAK hilang saat SJ diedit
+ * (bug: edit pembawa saja menghapus semua data alokasi). Klien lama tanpa `id` → dicocokkan menurut
+ * urutan bila jenisnya sama. Item yang dibuang dari form dihapus; tag Allocated kodenya dibersihkan.
+ * kode_asset hanya diubah bila dikirim (form SJ Masuk); kode berubah → status mutasi Oracle direset.
+ */
 export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: string }, items: SJItemInput[]) {
   return db.transaction().execute(async (trx) => {
     const sj = await trx
@@ -177,8 +212,50 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
       .executeTakeFirst();
     if (!sj) throw new SJError("Surat jalan tidak ditemukan.", 404);
 
-    await trx.deleteFrom("surat_jalan_items").where("sj_id", "=", id).execute();
-    await trx.insertInto("surat_jalan_items").values(items.map((it, i) => itemRow(id, it, i))).execute();
+    const existing = await trx
+      .selectFrom("surat_jalan_items")
+      .select(["id", "jenis", "kode_asset"])
+      .where("sj_id", "=", id)
+      .orderBy("urutan")
+      .orderBy("id")
+      .forUpdate()
+      .execute();
+    const byId = new Map(existing.map((e) => [e.id, e]));
+    const used = new Set<string>();
+    const clientSendsIds = items.some((it) => !!it.id);
+    const kodeLepas: string[] = [];
+
+    for (const [idx, it] of items.entries()) {
+      let match = it.id && byId.has(it.id) && !used.has(it.id) ? byId.get(it.id) : undefined;
+      if (!match && !clientSendsIds) {
+        const cand = existing[idx];
+        if (cand && !used.has(cand.id) && normJenis(cand.jenis) === normJenis(it.jenis)) match = cand;
+      }
+      if (!match) {
+        await trx.insertInto("surat_jalan_items").values(itemRow(id, it, idx)).execute();
+        continue;
+      }
+      used.add(match.id);
+      const set: Record<string, unknown> = itemFormFields(it, idx);
+      if (it.kode_asset !== undefined) {
+        const kodeBaru = (it.kode_asset ?? "").trim() || null;
+        const kodeLama = (match.kode_asset ?? "").trim() || null;
+        if (kodeBaru !== kodeLama) {
+          set.kode_asset = kodeBaru;
+          set.mutasi_oracle_status = false;
+          set.mutasi_oracle_at = null;
+          if (kodeLama) kodeLepas.push(kodeLama);
+        }
+      }
+      await trx.updateTable("surat_jalan_items").set(set).where("id", "=", match.id).execute();
+    }
+
+    const dibuang = existing.filter((e) => !used.has(e.id));
+    if (dibuang.length > 0) {
+      await trx.deleteFrom("surat_jalan_items").where("id", "in", dibuang.map((e) => e.id)).execute();
+      for (const e of dibuang) if (e.kode_asset?.trim()) kodeLepas.push(e.kode_asset.trim());
+    }
+    await clearUnusedAllocatedTags(trx, kodeLepas);
 
     if (sj.jenis === "masuk") {
       // Pertahankan catatan staging lama per kode_asset.
@@ -213,10 +290,12 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
   });
 }
 
-/** Hapus SJ (item ikut CASCADE) + item staging terkait. */
+/** Hapus SJ (item ikut CASCADE) + item staging terkait + tag Allocated kode yang tidak dipakai lagi. */
 export async function deleteSJ(id: string) {
   await db.transaction().execute(async (trx) => {
+    const kodes = await trx.selectFrom("surat_jalan_items").select("kode_asset").where("sj_id", "=", id).execute();
     await trx.deleteFrom("staging_area").where("sj_id", "=", id).execute();
     await trx.deleteFrom("surat_jalan").where("id", "=", id).execute();
+    await clearUnusedAllocatedTags(trx, kodes.map((k) => (k.kode_asset ?? "").trim()));
   });
 }

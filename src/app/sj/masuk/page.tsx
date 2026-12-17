@@ -61,6 +61,7 @@ function TerimaBarangContent() {
       setAsalId(existingSJ.tujuan_id);
       setPengirim(existingSJ.pembawa ?? "");
       const existingItems = (existingSJ.items ?? []).map((it: any, idx: number) => ({
+        id:            it.id,          // item lama dipertahankan server (status mutasi aman)
         urutan:        idx + 1,
         jenis:         it.jenis ?? "",
         merk:          it.merk ?? "",

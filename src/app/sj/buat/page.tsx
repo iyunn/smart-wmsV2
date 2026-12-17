@@ -113,6 +113,7 @@ function BuatSJPageContent() {
       setPembawa(existingSJ.pembawa ?? "");
 
       const itemsData = (existingSJ.items ?? []).map((it: any, idx: number) => ({
+        id:            it.id,          // item lama dipertahankan server (kode aset & status mutasi aman)
         urutan:        idx + 1,
         jenis:         it.jenis ?? "",
         merk:          it.merk ?? "",

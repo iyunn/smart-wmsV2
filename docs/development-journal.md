@@ -4133,3 +4133,20 @@ Fillian: setelah ada Excel, pesan WA dikembalikan ke format detail (lebih bagus 
   (1 sudah kembali)", kode+nama toko, sejak + umur, keterangan, total bila > 1 AS), memakai `groupOpenByAs` /
   `umurHari` yang juga dipakai Excel. Petunjuk modal: pilih AS di list Wanted untuk chat pribadi.
 [VERIFIKASI] Vitest 58/58 (pesan detail persis; 1 AS tanpa total). `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9l: edit SJ tidak menghapus data alokasi
+[MASALAH] Scan celah fungsional (temuan #1, kritis). Edit SJ yang hanya mengganti pembawa menghapus data
+alokasi: sebelum edit C06.000001 / Oracle ✓ / WT ✓ / Kode Tujuan T001; sesudah edit kode null, Oracle ✗,
+WT ✗, Kode Tujuan "-", tag `Allocated` tetap. Penyebab: `updateSJFull` delete + insert ulang semua item,
+dan form SJ keluar tidak mengirim `kode_asset`.
+- `updateSJFull`: item lama dikunci (`FOR UPDATE`), dicocokkan menurut `id` (fallback urutan + jenis sama
+  untuk klien tanpa id). Cocok → update kolom form saja; baru → insert; dibuang → delete.
+- `kode_asset` hanya diubah bila dikirim dan berbeda; ganti kode → `mutasi_oracle_status/at` direset.
+- `clearUnusedAllocatedTags`: kode yang lepas (item dibuang / kode diganti / SJ dihapus) dan tidak dipakai SJ
+  lain → `assets_clean.tag` Allocated dikosongkan. `deleteSJ` ikut memakainya.
+- Form Buat SJ & SJ Masuk mengirim `id` item saat edit; duplikat baris membuang `id`.
+[VERIFIKASI] Uji integrasi DB sandbox 10/10: edit pembawa (kode, mutasi + waktunya, id item, tag tetap); klien
+tanpa id; tukar urutan (kode ikut itemnya); duplikat & baris baru tanpa kode; item dibuang → tag bersih;
+hapus SJ → tag bersih kecuali kode yang dipakai SJ lain; SJ masuk kode sama → mutasi tetap, kode diganti →
+Oracle reset, WT tetap, staging ikut kode baru. Uji UI (Playwright): edit pembawa di /sj/buat?edit=… → payload
+membawa id, K4 + Oracle ✓ + WT ✓ tetap, 0 error halaman. Vitest 58/58, `tsc` 0 error.

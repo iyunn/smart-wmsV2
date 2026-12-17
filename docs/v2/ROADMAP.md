@@ -314,7 +314,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 **Selesai bila:** kode aset yang dialokasikan ke SJ keluar menampilkan kode tokonya di Monitoring.
 **STOP**
 
-### 9i — Bounty Hunter: Tagih via WhatsApp (permintaan Fillian 2 Nov) 🚧
+### 9i — Bounty Hunter: Tagih via WhatsApp (permintaan Fillian 2 Nov) ✅ (`2aa4fbd`)
 - Tombol **Tagih via WA** di daftar bounty → modal berisi pesan tagihan utang **belum lunas** sesuai filter
   AS (kartu Wanted) & kata cari: per AS (urut bounty terbesar), barang × sisa (sebagian ditulis "2 dari 3"),
   toko, sejak kapan + umur, keterangan, total. Teks bisa diedit → **Buka WhatsApp** (`wa.me/?text=`, pilih
@@ -330,11 +330,24 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   **list Wanted** (tabel 3/4, list 1/4 pada layar ≥ 1280 px; di layar lebih kecil list di atas tabel): peringkat,
   inisial, jumlah barang & umur, bounty; cari inisial; klik = filter; list bisa di-scroll sendiri & menempel
 
-### 9j — Pendingan Alokasi: daftar per kota bisa dibuka/tutup (permintaan Fillian 2 Nov) 🚧
+### 9j — Pendingan Alokasi: daftar per kota bisa dibuka/tutup (permintaan Fillian 2 Nov) ✅ (`8a4c0f9`)
 - Judul kota di daftar kiri `/sj/pendingan` = tombol buka/tutup (ikon panah) + "N toko · M item" + tanda
   "X tinggi" bila ada toko berurgensi tinggi. Bawaan tertutup; kota yang dibuka diingat di browser
   (localStorage). "Buka semua / Tutup semua kota". Selalu terbuka bila filter 1 kota / hanya 1 kota, dan kota
   dari toko yang sedang dipilih. Isi per kecamatan & alur pendingan tidak berubah
+
+### 9l — Edit / hapus SJ tidak lagi menghapus data alokasi (temuan scan 17 Des) 🚧
+- Sebelumnya edit SJ (mis. ganti pembawa saja) menghapus lalu membuat ulang semua item, sehingga Kode Asset,
+  status Mutasi Oracle/WT dan Kode Tujuan di Rekap Alokasi & Monitoring hilang, sementara tag `Allocated`
+  tertinggal di aset
+- `updateSJFull` sekarang mencocokkan item lama menurut `id` (klien lama tanpa id: menurut urutan bila jenis
+  sama). Item yang cocok hanya diubah kolom form-nya; kode & status mutasi tetap. Item baru di-insert, item
+  yang dibuang dari form dihapus
+- Kode hanya berubah bila form mengirim `kode_asset` (SJ masuk). Bila kode diganti, Mutasi Oracle direset
+  (aset berbeda), Mutasi WT tetap
+- Tag `Allocated` dibersihkan untuk kode yang tidak lagi dipakai SJ mana pun (item dibuang, kode diganti,
+  SJ dihapus). Kode yang masih dipakai SJ lain tetap `Allocated`
+- Duplikat baris di form = item baru (id tidak ikut disalin)
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

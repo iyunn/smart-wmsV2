@@ -4179,3 +4179,22 @@ kota itu, kota dipaksa terbuka; klik judul hanya membalik isi `openKota` tanpa e
 klik Semarang = tertutup, klik lagi = terbuka, klik Kudus = tertutup. Chip: CPU 6 (3 toko, "cpu"+"CPU"
 digabung), Dual Screen 3, Printer 1, UPS 1. Filter Dual Screen → hanya K01 & S01, kota Kudus & Semarang.
 0 error halaman. `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9o: Catatan User (khusus Super Admin)
+Fillian: 9n sudah deploy. Minta menu "catatan user" untuk mencatat bug di alur sistem supaya tidak lupa dan
+bisa dilihat Claude; khusus Super Admin (menu, bukan hanya daftar).
+- Migrasi `0006_user_notes` + `types.ts` (ditambah manual, urut abjad — `kysely-codegen` gagal jalan di
+  sandbox). Service `src/server/modules/notes/service.ts`; route `/api/catatan` GET/POST/PATCH/DELETE, semua
+  `requireSuperAdmin`, zod `.strict()`. Ubah status → `selesai_at` = `coalesce(selesai_at, now())` / null.
+- `src/lib/userNotes.ts`: label, `sortNotes`, `waktuWib`, `buildNotesMarkdown`. `src/lib/clipboard.ts`:
+  `copyText` dengan cadangan `execCommand` — `navigator.clipboard` tidak ada di http://192.168.x.x.
+- Halaman `/admin/catatan` + menu Sidebar `adminOnly`. Modal "Salin untuk Claude" menampilkan teksnya juga
+  (bisa diblok manual) + "Unduh .md".
+[CATATAN] Salin teks yang sudah ada (pesan WA Bounty, ekspor tema, password sementara) masih memakai
+`navigator.clipboard` langsung → di PC lain lewat http LAN bisa gagal. Belum diubah; kandidat tahap berikut.
+[VERIFIKASI] Vitest 61/61 (3 baru: WIB, urutan, markdown persis). API: admin biasa 403 (GET & POST), tanpa
+login 401, judul kosong / jenis salah / kolom asing ditolak 400, selesai → `selesai_at` terisi dan tidak
+berubah saat edit solusi, dibuka lagi → null, hapus dua kali → 404. UI (Playwright, `isSecureContext`
+dipaksa false): tambah 3 catatan, urutan prioritas benar, tab & filter jenis benar, edit status+solusi, salin
+berhasil lewat cadangan, markdown sesuai, hapus perlu dua klik; admin biasa tidak melihat menu dan
+diarahkan ke "/". 0 error halaman. `tsc` 0 error.

@@ -355,7 +355,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Peringatan kode kembar sekarang menyebut SJ pemakainya ("dipakai di SJ-Manual/…") + tombol "lihat" yang
   mereset semua filter lalu mencari kode itu, jadi baris pemakainya pasti tampil walau beda periode / jenis SJ
 
-### 9n — Pendingan Alokasi: perbaikan buka/tutup kota + ringkasan per barang (permintaan Fillian 17 Des) 🚧
+### 9n — Pendingan Alokasi: perbaikan buka/tutup kota + ringkasan per barang (permintaan Fillian 17 Des) ✅
 - Bug: kota dari toko yang sedang dipilih dipaksa terbuka, jadi judul kota itu tidak bisa ditutup (dan
   setiap klik hanya membalik status tersembunyi). Sekarang buka/tutup murni dari klik; setelah simpan
   "Pendingan Baru", kota toko tersebut dibuka sekali
@@ -366,6 +366,16 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Judul kota lebih menonjol: kartu bergaris aksen, nama kota lebih besar, badge "N toko" & "N unit", baris
   ringkas jenis per kota (mis. "CPU 3 · Dual Screen 2")
 - Jenis dikelompokkan tanpa beda huruf besar/kecil ("cpu" = "CPU")
+
+### 9o — Catatan User: catat bug / kendala alur / ide (permintaan Fillian 17 Des) 🚧
+- Menu baru "Catatan User" (`/admin/catatan`), **khusus Super Admin** (menu, halaman, dan API)
+- Catatan: judul, jenis (Bug / Kendala alur / Ide), prioritas, halaman/menu, detail (langkah sampai masalah
+  muncul), status (Baru / Dikerjakan / Selesai), solusi. Tercatat siapa & kapan membuat/mengubah/selesai
+- Tab Belum selesai / Selesai / Semua, filter jenis, cari teks. Urutan: dikerjakan → baru → selesai, lalu
+  prioritas, lalu terbaru. Status bisa diganti langsung dari kartu. Hapus pakai konfirmasi dua klik
+- "Salin untuk Claude": markdown dari catatan yang sedang tampil, siap ditempel ke chat; cadangan salin untuk
+  akses http LAN (bukan secure context) + tombol "Unduh .md"
+- Migrasi `0006_user_notes` (jalan otomatis saat deploy)
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

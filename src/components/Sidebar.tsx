@@ -107,6 +107,11 @@ const icons = {
       <path d="M12 1v3M12 20v3M1 12h3M20 12h3" />
     </svg>
   ),
+  notes: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  ),
   palette: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /><circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
@@ -139,6 +144,7 @@ const navItems: NavItem[] = [
   },
   { id: "bounty", label: "Bounty Hunter", icon: icons.target, href: "/bounty" },
   { id: "admin-users", label: "Manajemen User", icon: icons.users, href: "/admin/users", adminOnly: true },
+  { id: "admin-catatan", label: "Catatan User", icon: icons.notes, href: "/admin/catatan", adminOnly: true },
   { id: "tema", label: "Warna Tampilan", icon: icons.palette, href: "/pengaturan/tema" },
 ];
 
@@ -150,6 +156,7 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/sj/report"))   return "sj-report";
   if (pathname.startsWith("/sj/pendingan")) return "sj-pendingan";
   if (pathname.startsWith("/admin/users")) return "admin-users";
+  if (pathname.startsWith("/admin/catatan")) return "admin-catatan";
   if (pathname.startsWith("/bounty"))      return "bounty";
   if (pathname.startsWith("/pengaturan/tema")) return "tema";
   if (pathname.startsWith("/sj/templates")) return "sj-template";

@@ -242,6 +242,22 @@ export interface SuratJalanItems {
   urutan: Generated<number>;
 }
 
+export interface UserNotes {
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  halaman: Generated<string>;
+  id: Generated<string>;
+  isi: Generated<string>;
+  jenis: Generated<string>;
+  judul: string;
+  prioritas: Generated<string>;
+  selesai_at: Timestamp | null;
+  solusi: Generated<string>;
+  status: Generated<string>;
+  updated_at: Generated<Timestamp>;
+  updated_by: Generated<string>;
+}
+
 export interface UserSessions {
   created_at: Generated<Timestamp>;
   expires_at: Timestamp;
@@ -271,5 +287,6 @@ export interface DB {
   staging_area: StagingArea;
   surat_jalan: SuratJalan;
   surat_jalan_items: SuratJalanItems;
+  user_notes: UserNotes;
   user_sessions: UserSessions;
 }

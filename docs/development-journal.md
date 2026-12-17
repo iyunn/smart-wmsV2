@@ -4150,3 +4150,14 @@ tanpa id; tukar urutan (kode ikut itemnya); duplikat & baris baru tanpa kode; it
 hapus SJ → tag bersih kecuali kode yang dipakai SJ lain; SJ masuk kode sama → mutasi tetap, kode diganti →
 Oracle reset, WT tetap, staging ikut kode baru. Uji UI (Playwright): edit pembawa di /sj/buat?edit=… → payload
 membawa id, K4 + Oracle ✓ + WT ✓ tetap, 0 error halaman. Vitest 58/58, `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9m: cari Kode Aset di Rekap Alokasi
+[MASALAH] Fillian: input kode aset ditolak "kode sudah dipakai", tapi tidak bisa melihat record mana yang
+memakainya karena pencarian `/sj/report` tidak mencakup kode aset.
+- `SearchField` + `kode` (label "Kode Aset", slug Excel "Kode-Aset"); "Semua Field" juga mencocokkan kode.
+  Kode dibaca dari `allocOverride` bila ada, jadi perubahan yang belum di-reload ikut tercari.
+- `usedKodes` jadi `Map<kode, no_sj>`; `AllocationCell` menampilkan "dipakai di <No. SJ> lihat". Tombol
+  "lihat" (`handleFindKode`) = `handleReset` lalu cari Kode Aset = kode tersebut.
+[VERIFIKASI] Uji UI (Playwright, data sandbox): ketik K4 di baris Monitor → "dipakai di
+SJ-Manual/CGA/2026/12/0004 lihat", tidak ada PATCH; klik "lihat" → field Kode Aset, 1 baris (K4); cari "k"
+→ K4, K9, K1. 0 error halaman. `tsc` 0 error.

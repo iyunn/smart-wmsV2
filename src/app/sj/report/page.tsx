@@ -9,7 +9,7 @@ import { exportSJReportToExcel } from "@/lib/excelExporter";
 // ─── Types ────────────────────────────────────────────────────────────────
 type PeriodPreset = "all" | "today" | "yesterday" | "week" | "month" | "custom";
 type SearchField  =
-  | "all" | "no_sj" | "sn" | "pembawa"
+  | "all" | "kode" | "no_sj" | "sn" | "pembawa"
   | "tujuan" | "jenis" | "merk" | "status" | "keterangan";
 
 // Filter status mutasi untuk review cepat item yang belum dimutasi
@@ -143,6 +143,7 @@ const PERIOD_SLUG: Record<PeriodPreset, string> = {
 
 const SEARCH_FIELD_LABEL: Record<SearchField, string> = {
   all:        "Semua",
+  kode:       "Kode-Aset",
   no_sj:      "No-SJ",
   sn:         "SN",
   pembawa:    "Pembawa",
@@ -255,7 +256,7 @@ interface AllocationState {
 }
 
 const AllocationCell = memo(({
-  itemId, isAktiva, isMutated, initialKode, initialMutasi, initialMutasiWT, usedKodes, onSaved,
+  itemId, isAktiva, isMutated, initialKode, initialMutasi, initialMutasiWT, usedKodes, onSaved, onFindKode,
 }: {
   itemId: string;
   isAktiva: boolean;
@@ -263,13 +264,17 @@ const AllocationCell = memo(({
   initialKode: string;
   initialMutasi: boolean;
   initialMutasiWT: boolean;
-  usedKodes: Set<string>;
+  /** kode aset aktif → No. SJ yang memakainya */
+  usedKodes: Map<string, string>;
   onSaved: (itemId: string, next: AllocationState) => void;
+  /** Tampilkan semua baris yang memakai kode ini (isi pencarian Kode Aset). */
+  onFindKode: (kode: string) => void;
 }) => {
   const [kode, setKode]         = useState(initialKode);
   const [mutasi, setMutasi]     = useState(initialMutasi);
   const [saving, setSaving]     = useState(false);
   const [dupError, setDupError] = useState(false);
+  const [dupHolder, setDupHolder] = useState("");
   const lastSaved  = useRef<AllocationState>({ kode_asset: initialKode, mutasi_oracle: initialMutasi, mutasi_wt: initialMutasiWT });
   const mutasiRef  = useRef(initialMutasi);
   const mutasiWTRef = useRef(initialMutasiWT);
@@ -320,6 +325,7 @@ const AllocationCell = memo(({
     const trimmed = kode.trim();
     if (trimmed && trimmed !== (initialKode ?? '').trim() && usedKodes.has(trimmed)) {
       setDupError(true);
+      setDupHolder(usedKodes.get(trimmed) ?? "");
       return;
     }
     setDupError(false);
@@ -394,8 +400,17 @@ const AllocationCell = memo(({
           }`}
         />
         {dupError && (
-          <span className="absolute left-0 top-full mt-0.5 text-[9px] text-rose-400 whitespace-nowrap">
-            kode sudah dipakai
+          <span className="absolute left-0 top-full mt-0.5 z-10 text-[9px] text-rose-400 whitespace-nowrap">
+            dipakai di {dupHolder || "SJ lain"}{" "}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onFindKode(kode.trim())}
+              className="underline decoration-dotted text-rose-300 hover:text-rose-200"
+              title="Tampilkan baris yang memakai kode ini"
+            >
+              lihat
+            </button>
           </span>
         )}
       </div>
@@ -645,7 +660,7 @@ export default function SJReportPage() {
   }, []);
 
   const usedKodes = useMemo(() => {
-    const s = new Set<string>();
+    const s = new Map<string, string>();
     for (const it of items) {
       const override = allocOverride[it.item_id];
       const kode = override ? override.kode_asset : it.kode_asset;
@@ -657,7 +672,7 @@ export default function SJReportPage() {
         : it.is_mutated;
       if (mutated) continue;   // sudah selesai → riwayat, bukan pemakaian aktif
 
-      s.add(kode.trim());
+      if (!s.has(kode.trim())) s.set(kode.trim(), it.no_sj);
     }
     return s;
   }, [items, allocOverride]);
@@ -706,8 +721,12 @@ export default function SJReportPage() {
     // Search by kolom
     if (search.trim()) {
       const q = search.toLowerCase().trim();
+      // Kode aset terkini: pakai override kalau baru diubah di halaman ini.
+      const kodeOf = (it: typeof items[number]) =>
+        ((allocOverride[it.item_id]?.kode_asset ?? it.kode_asset) || "").toLowerCase();
       result = result.filter(it => {
         switch (searchField) {
+          case "kode":       return kodeOf(it).includes(q);
           case "no_sj":      return it.no_sj.toLowerCase().includes(q);
           case "sn":         return it.serial_number.toLowerCase().includes(q);
           case "pembawa":    return it.pembawa.toLowerCase().includes(q);
@@ -719,6 +738,7 @@ export default function SJReportPage() {
           case "keterangan": return it.keterangan.toLowerCase().includes(q);
           default: // "all"
             return (
+              kodeOf(it).includes(q) ||
               it.no_sj.toLowerCase().includes(q) ||
               it.serial_number.toLowerCase().includes(q) ||
               it.pembawa.toLowerCase().includes(q) ||
@@ -790,6 +810,15 @@ export default function SJReportPage() {
     setKatFilter(new Set());
     setPage(1);
   }, []);
+
+  // Dari peringatan "kode sudah dipakai": buang semua filter lalu cari kode itu,
+  // supaya baris pemakainya pasti tampil walau beda periode / jenis SJ.
+  const handleFindKode = useCallback((kode: string) => {
+    if (!kode) return;
+    handleReset();
+    setSearchField("kode");
+    setSearch(kode);
+  }, [handleReset]);
 
   // Export Excel dengan nama file dinamis
   const handleExport = useCallback(() => {
@@ -977,6 +1006,7 @@ export default function SJReportPage() {
                   onChange={(v) => { setSearchField(v); setPage(1); }}
                   options={[
                     { value: "all",        label: "Semua Field"   },
+                    { value: "kode",       label: "Kode Aset"     },
                     { value: "tujuan",     label: "Tujuan"        },
                     { value: "jenis",      label: "Jenis Barang"  },
                     { value: "merk",       label: "Merk"          },
@@ -997,7 +1027,9 @@ export default function SJReportPage() {
                 <input type="text" value={search}
                   onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                   placeholder={
-                    searchField === "status"
+                    searchField === "kode"
+                      ? "Cari kode aset..."
+                      : searchField === "status"
                       ? "Draft / Submitted / Completed"
                       : searchField === "tujuan"
                       ? "Cari kode atau nama tujuan..."
@@ -1120,6 +1152,7 @@ export default function SJReportPage() {
                             initialMutasiWT={mutasiWtVal}
                             usedKodes={usedKodes}
                             onSaved={handleAllocSaved}
+                            onFindKode={handleFindKode}
                           />
                           <MutasiWTCell
                             itemId={it.item_id}

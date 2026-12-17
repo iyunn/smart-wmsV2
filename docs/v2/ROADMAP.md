@@ -349,6 +349,12 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   SJ dihapus). Kode yang masih dipakai SJ lain tetap `Allocated`
 - Duplikat baris di form = item baru (id tidak ikut disalin)
 
+### 9m — Rekap Alokasi: cari menurut Kode Aset (permintaan Fillian 17 Des) 🚧
+- Pilihan "Kode Aset" di dropdown Cari `/sj/report` (sebagian kode, huruf besar/kecil sama); "Semua Field"
+  ikut mencari kode aset. Memakai kode terkini, termasuk yang baru diubah di halaman tanpa reload
+- Peringatan kode kembar sekarang menyebut SJ pemakainya ("dipakai di SJ-Manual/…") + tombol "lihat" yang
+  mereset semua filter lalu mencari kode itu, jadi baris pemakainya pasti tampil walau beda periode / jenis SJ
+
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:
 - **9b-1 Preset & bagikan warna** ✅ kode — `src/lib/theme/presets.ts`: 7 preset (Bawaan, Laut, Hutan, Senja,

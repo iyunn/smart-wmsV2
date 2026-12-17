@@ -4283,3 +4283,23 @@ tombolnya.
   Jalan" dan dikirim "submitted"; status lain dipertahankan seperti sebelumnya ("Update Surat Jalan").
 [VERIFIKASI] UI (Playwright): Buat SJ tanpa tombol Simpan Draft; edit SJ submitted → "Update Surat Jalan";
 edit SJ draft → "Submit Surat Jalan", tersimpan submitted. 0 error halaman. `tsc` 0 error.
+
+### 18 Des 2026 — Tahap 9t-1: Meja Mutasi (antrean + saran kode aset)
+Fillian: 9s sudah deploy; sisa temuan scan tidak urgent. Minta fitur mempermudah mutasi Oracle & Web Tracking.
+Ia menjelaskan alur Oracle Forms lengkap (lihat ROADMAP 9t); ±1.578 dari 1.717 item November dimutasi.
+Jawaban: kode tujuan = kode toko Oracle (departemen perlu dicek); Cost Center = kode departemen dari Oracle;
+SJ masuk: baris 2 toko default + Cost Center CGA; SN ada di deskripsi DAT tapi user harus tetap bebas memilih;
+Karyawan = sub-coce DAT; Units = Kuantitas DAT. Fokus Oracle dulu.
+- `src/lib/mutasiSaran.ts` (`buildSaran`, 6 tes): SN → sejenis CGA1/CGA2 (merk diutamakan, kode terlama), satu aset
+  untuk satu item, CGA3 tidak pernah, SN pendek diabaikan, SN ganda / terpakai dijelaskan.
+- `src/server/modules/mutasi/meja.ts`: `getMejaMutasi` (antrean dari `listReportItems` — keluar, aktiva, bukan
+  draft, belum mutasi), pool aset bebas (tag, item aktif, `latestTujuanByKode`, asset_notes), stok bebas;
+  `cariAset`; `terapkanKode` (validasi lalu `patchAllocation` per item).
+- `/api/mutasi` (GET antrean, `?cari=`), `/api/mutasi/terapkan` (POST). Halaman `/sj/mutasi` + menu Sidebar.
+[VERIFIKASI] Vitest 77/77. API dengan data contoh (8 aset CGA1/2/3, 1 bercatatan; 2 SJ, 8 item): SN "pf2-abc99"
+→ C06.000102 (deskripsi "SN:PF2ABC99"); PC Lenovo → C06.000101; PC Dell → C06.000103 (merk beda); PC bekas →
+C06.000050 (CGA2); CGA3 & aset bercatatan tidak disarankan; printer ke-2 → tidak ada stok; kabel non-aktiva
+tidak ikut. Terapkan kode dipakai SJ lain / tidak ada di DAT → ditolak per item; kosong → 400; tanpa login 401.
+UI (Playwright, admin biasa): info stok kurang, Cari aset → pilih aset bercatatan (manual), kode kembar →
+tombol mati + pesan, terapkan 7 → semua pindah ke "Siap mutasi Oracle", Oracle ✓ → Rekap Alokasi
+mutasi_oracle = true, tag Allocated terpasang. 0 error halaman. `tsc` 0 error.

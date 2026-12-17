@@ -420,12 +420,30 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Ikut diperbaiki: "DAT terakhir" di Sidebar mundur 7 jam (jam UTC terbaca sebagai jam lokal)
 - Migrasi `0007_dat_upload_staging` (jalan otomatis saat deploy)
 
-### 9s — Surat Jalan: tombol "Simpan Draft" disembunyikan (temuan scan #10, keputusan Fillian 17 Des) 🚧
+### 9s — Surat Jalan: tombol "Simpan Draft" disembunyikan (temuan scan #10, keputusan Fillian 17 Des) ✅
 - Mekanisme draft tidak terpakai dan tombolnya sering terpencet saat mau membuat SJ sungguhan → tombol
   "Simpan Draft" di Buat SJ dihilangkan (SJ Masuk memang tidak punya draft). Status draft di database/API tetap
   ada (tidak ada perubahan data)
 - SJ draft lama yang dibuka lewat Edit: tombolnya "Submit Surat Jalan" dan tersimpan sebagai submitted
 - #4 (aksi berbahaya untuk semua admin): tetap seperti sekarang — keputusan Fillian, belum pernah bermasalah
+
+### 9t — Meja Mutasi: mempermudah mutasi Oracle (lalu Web Tracking) (permintaan Fillian 18 Des) 🚧
+Alur manual sekarang (±1.578 aset/bulan): cari item belum mutasi di Rekap Alokasi → cari kode aset (SN di
+Monitoring, atau aset sejenis yang masih kosong) → tempel ke Rekap → Oracle Forms: Find Assets (Asset Number,
+Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Account & Location (Shift+F5 dari baris
+1, ganti segmen Toko / Cost Center / Karyawan) → Done → centang di SmartWMS. Fokus Oracle dulu, WT menyusul.
+- **9t-1 ✅ antrean + saran kode aset**: menu Surat Jalan Manual → **Meja Mutasi** (`/sj/mutasi`). Item aktiva di
+  SJ keluar (bukan draft) yang belum mutasi Oracle, dikelompokkan per SJ. Saran kode otomatis: SN di deskripsi
+  DAT (huruf/angka, ≥ 5 karakter) → kalau tidak ada, aset sejenis yang bebas (tidak Allocated, tidak dipakai SJ
+  aktif, tanpa Kode Tujuan, tanpa catatan Monitoring) dari CGA1 (barang baru) / CGA2 (bekas), merk sama
+  diutamakan, kode terlama dulu; CGA3 tidak pernah. Kode bisa diganti manual / "Cari aset…"; diterapkan
+  sekaligus (server cek: ada di DAT, tidak dipakai SJ lain yang belum mutasi, tidak dobel). Info stok kurang.
+  Tab "Siap mutasi Oracle": salin kode aset & kode tujuan, tombol Oracle ✓
+- **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
+  SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
+  string Expense Account & Location yang sudah benar
+- **9t-3 (opsional)**: pengetik otomatis Oracle (AutoHotkey) yang berhenti sebelum Done
+- **Web Tracking**: setelah Oracle selesai (Fillian akan kirim screenshot per langkah)
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

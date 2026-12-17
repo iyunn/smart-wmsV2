@@ -4274,3 +4274,12 @@ insert assets_clean di tengah commit → 500, DAT identik dengan sebelumnya, ses
 UI (Playwright, file .txt): file baik → ringkasan tanpa peringatan → ganti → "DAT berhasil diganti"; file
 salah → peringatan CGA2 hilang, tombol mati sampai dicentang, Batalkan kembali ke awal; sesi adm2 aktif →
 pesan konflik → "Ambil alih" → ringkasan tampil. 0 error halaman. `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9s: tombol Simpan Draft disembunyikan
+Fillian: 9r sudah deploy. Keputusan scan: #4 tetap (semua admin boleh, belum pernah kacau); #10 — draft tidak
+terpakai dan teman sering salah pencet "Simpan Draft"; idealnya mekanisme draft dihapus, tapi cukup sembunyikan
+tombolnya.
+- `sj/buat/page.tsx`: tombol "Simpan Draft" dihapus. Mode edit: SJ berstatus draft → tombol "Submit Surat
+  Jalan" dan dikirim "submitted"; status lain dipertahankan seperti sebelumnya ("Update Surat Jalan").
+[VERIFIKASI] UI (Playwright): Buat SJ tanpa tombol Simpan Draft; edit SJ submitted → "Update Surat Jalan";
+edit SJ draft → "Submit Surat Jalan", tersimpan submitted. 0 error halaman. `tsc` 0 error.

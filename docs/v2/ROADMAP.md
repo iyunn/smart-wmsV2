@@ -403,7 +403,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - **Warna Catatan Monitoring**: token tema baru "Catatan Monitoring" (`--note`) di Warna Tampilan → Teks;
   bawaan terang `#7A4A10` (7:1 di kartu putih), gelap `#E2B26A`; ikut dicek di panel Keterbacaan
 
-### 9r — Upload DAT aman (temuan scan #2) 🚧
+### 9r — Upload DAT aman (temuan scan #2) ✅
 - Dulu: DAT lama dihapus dulu lalu diisi per batch → upload putus = data setengah & tag Allocated hilang;
   file salah langsung menghapus catatan Monitoring; tidak ada konfirmasi; dua orang bisa upload bersamaan;
   batch gagal tetap dianggap "selesai parsial"
@@ -419,6 +419,13 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Endpoint lama `/api/process/clear` → 410 (halaman lama yang masih terbuka tidak bisa menghapus DAT)
 - Ikut diperbaiki: "DAT terakhir" di Sidebar mundur 7 jam (jam UTC terbaca sebagai jam lokal)
 - Migrasi `0007_dat_upload_staging` (jalan otomatis saat deploy)
+
+### 9s — Surat Jalan: tombol "Simpan Draft" disembunyikan (temuan scan #10, keputusan Fillian 17 Des) 🚧
+- Mekanisme draft tidak terpakai dan tombolnya sering terpencet saat mau membuat SJ sungguhan → tombol
+  "Simpan Draft" di Buat SJ dihilangkan (SJ Masuk memang tidak punya draft). Status draft di database/API tetap
+  ada (tidak ada perubahan data)
+- SJ draft lama yang dibuka lewat Edit: tombolnya "Submit Surat Jalan" dan tersimpan sebagai submitted
+- #4 (aksi berbahaya untuk semua admin): tetap seperti sekarang — keputusan Fillian, belum pernah bermasalah
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

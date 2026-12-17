@@ -374,26 +374,20 @@ function BuatSJPageContent() {
           </div>
 
           <div className="flex items-center justify-end gap-2 sticky bottom-0 bg-[#080e18] py-3">
-            {!isEditMode && (
-              <button
-                type="button"
-                onClick={() => handleSubmit("draft")}
-                disabled={submitting}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 bg-white/[0.04] text-white/70 text-[12px] font-medium hover:bg-white/[0.08] hover:text-white transition-all disabled:opacity-50"
-              >
-                Simpan Draft
-              </button>
-            )}
+            {/* Tombol "Simpan Draft" disembunyikan (9s, keputusan Fillian 17 Des): tidak terpakai dan
+                sering terpencet saat mau membuat SJ sungguhan. Status draft di DB/API tetap ada. */}
             <button
               type="button"
-              onClick={() => handleSubmit(isEditMode ? (existingSJ?.status ?? "submitted") : "submitted")}
+              // SJ draft lama yang diedit langsung jadi "submitted" (tombol draft sudah tidak ada,
+              // jadi draft tidak boleh terjebak selamanya). Status lain dipertahankan.
+              onClick={() => handleSubmit(isEditMode && existingSJ?.status && existingSJ.status !== "draft" ? existingSJ.status : "submitted")}
               disabled={submitting}
               className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-[12px] font-semibold shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 transition-all disabled:opacity-50"
             >
               {submitting ? (
                 <><svg className="animate-spin" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 1.5A4.5 4.5 0 1 1 1.5 6" /></svg>Menyimpan...</>
               ) : (
-                isEditMode ? <>Update Surat Jalan</> : <>Submit Surat Jalan</>
+                isEditMode && existingSJ?.status !== "draft" ? <>Update Surat Jalan</> : <>Submit Surat Jalan</>
               )}
             </button>
           </div>

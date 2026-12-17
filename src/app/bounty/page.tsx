@@ -15,6 +15,7 @@ import { useBounty, type BountyEvent, type BountyItem } from "@/hooks/useBounty"
 import { useMasterJenis, useMasterTujuan } from "@/hooks/useSJMaster";
 import { BOUNTY_PER_BARANG, formatRupiah, sisaBarang, todayWib } from "@/lib/bounty";
 import { exportBountyExcel } from "@/lib/bountyExport";
+import Link from "next/link";
 
 type Status = "aktif" | "lunas" | "semua";
 type ModalState =
@@ -53,7 +54,9 @@ export default function BountyPage() {
   const [openHistory, setOpenHistory] = useState<Set<string>>(new Set());
 
   const items = useMemo(() => data?.items ?? [], [data]);
-  const asList = useMemo(() => (data?.as ?? []).map((a) => a.inisial).sort(), [data]);
+  const asList = useMemo(
+    () => (data?.as ?? []).map((a) => ({ inisial: a.inisial, nama: a.nama })).sort((x, y) => x.inisial.localeCompare(y.inisial)),
+    [data]);
   const wanted = useMemo(() => (data?.as ?? []).filter((a) => a.sisa > 0), [data]);
   const [asSearch, setAsSearch] = useState("");
   // Peringkat tetap (urut bounty) walau daftar disaring kata cari
@@ -111,11 +114,18 @@ export default function BountyPage() {
                 setiap perubahan tercatat. Bounty {formatRupiah(BOUNTY_PER_BARANG)} per barang yang belum kembali.
               </p>
             </div>
+            <div className="flex items-center gap-2">
+            <Link href="/bounty/as"
+              className="flex items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-[13px] font-semibold text-body hover:text-heading">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+              Master AS
+            </Link>
             <button onClick={() => setModal({ kind: "form", item: null })}
               className="flex items-center gap-2 rounded-xl bg-linear-to-br from-brand-500 to-brand-700 px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14M5 12h14" /></svg>
               Catat bounty
             </button>
+            </div>
           </div>
 
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}

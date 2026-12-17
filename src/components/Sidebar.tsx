@@ -142,7 +142,15 @@ const navItems: NavItem[] = [
       { id: "sj-template", label: "Template Item",  href: "/sj/templates" },
     ],
   },
-  { id: "bounty", label: "Bounty Hunter", icon: icons.target, href: "/bounty" },
+  {
+    id: "bounty",
+    label: "Bounty Hunter",
+    icon: icons.target,
+    children: [
+      { id: "bounty-list", label: "Daftar Bounty", href: "/bounty" },
+      { id: "bounty-as",   label: "Master AS",     href: "/bounty/as" },
+    ],
+  },
   { id: "admin-users", label: "Manajemen User", icon: icons.users, href: "/admin/users", adminOnly: true },
   { id: "admin-catatan", label: "Catatan User", icon: icons.notes, href: "/admin/catatan", adminOnly: true },
   { id: "tema", label: "Warna Tampilan", icon: icons.palette, href: "/pengaturan/tema" },
@@ -157,7 +165,8 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/sj/pendingan")) return "sj-pendingan";
   if (pathname.startsWith("/admin/users")) return "admin-users";
   if (pathname.startsWith("/admin/catatan")) return "admin-catatan";
-  if (pathname.startsWith("/bounty"))      return "bounty";
+  if (pathname.startsWith("/bounty/as"))   return "bounty-as";
+  if (pathname.startsWith("/bounty"))      return "bounty-list";
   if (pathname.startsWith("/pengaturan/tema")) return "tema";
   if (pathname.startsWith("/sj/templates")) return "sj-template";
   if (pathname.startsWith("/sj"))          return "sj";

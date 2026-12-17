@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOUNTY_PER_BARANG, INISIAL_PATTERN, buildWaMessage, formatRupiah, nilaiBounty, normalizeInisial, sisaBarang, todayWib, waLink } from "./bounty";
+import { BOUNTY_PER_BARANG, INISIAL_PATTERN, buildWaMessage, formatRupiah, nilaiBounty, normalizeInisial, parseAsLines, sisaBarang, todayWib, waLink } from "./bounty";
 
 describe("bounty", () => {
   it("inisial dirapikan jadi huruf besar", () => {
@@ -58,5 +58,30 @@ describe("bounty", () => {
     ].join("\n"));
     expect(buildWaMessage([it("X", "Y", 1, 1, "2026-11-01")], "2026-11-02")).toBe("");
     expect(waLink("a b&c\n🙏")).toBe("https://wa.me/?text=a%20b%26c%0A%F0%9F%99%8F");
+  });
+});
+
+
+describe("parseAsLines (Master AS — tambah banyak)", () => {
+  it("menerima berbagai pemisah & merapikan inisial", () => {
+    const r = parseAsLines("jto\tJoko Santoso\nABC;  Andi  Budi \nxy-1 - Rudi\nDEF | Dewi\nGHI=Gita\nJKL, Jaka\nMNO Mona Lisa\n\nPQR");
+    expect(r.errors).toEqual([]);
+    expect(r.rows).toEqual([
+      { inisial: "JTO", nama: "Joko Santoso" },
+      { inisial: "ABC", nama: "Andi Budi" },
+      { inisial: "XY-1", nama: "Rudi" },
+      { inisial: "DEF", nama: "Dewi" },
+      { inisial: "GHI", nama: "Gita" },
+      { inisial: "JKL", nama: "Jaka" },
+      { inisial: "MNO", nama: "Mona Lisa" },
+      { inisial: "PQR", nama: "" },
+    ]);
+  });
+
+  it("inisial ganda: yang terakhir dipakai; inisial tidak valid dilaporkan per baris", () => {
+    const r = parseAsLines("JTO\tJoko\n#X\tSalah\nJTO\tJoko Santoso\nABCDEFGHIJKLMNOPQ\tKepanjangan");
+    expect(r.rows).toEqual([{ inisial: "JTO", nama: "Joko Santoso" }]);
+    expect(r.duplicates).toEqual(["JTO"]);
+    expect(r.errors).toEqual(['Baris 2: inisial "#X" tidak valid.', 'Baris 4: inisial "ABCDEFGHIJKLMNOPQ" tidak valid.']);
   });
 });

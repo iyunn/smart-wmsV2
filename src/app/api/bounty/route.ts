@@ -5,9 +5,9 @@ import {
   BountyError, createBounty, deleteBounty, listBounty, settleBounty, undoSettleBounty, updateBounty,
 } from "@/server/modules/bounty/service";
 
-// /api/bounty — Bounty Hunter (ROADMAP 9e). Semua user aktif.
+// /api/bounty — Bounty Hunter (ROADMAP 9e). Semua user aktif. AS harus sudah ada di Master AS (9p).
 //   GET                                                   → { per_barang, as: [...], items: [...] }
-//   POST   { as_inisial, as_nama?, jenis, qty, tujuan_id?, keterangan?, tanggal? } → { id }
+//   POST   { as_inisial, jenis, qty, tujuan_id?, keterangan?, tanggal? } → { id }
 //   PATCH  { id, aksi: "ubah", ...field yang diubah }
 //   PATCH  { id, aksi: "selesai", qty, catatan? }      → tandai kembali (boleh sebagian)
 //   PATCH  { id, aksi: "batal",   qty, catatan? }      → batalkan tanda selesai
@@ -20,7 +20,6 @@ const Catatan = z.string().max(500, "Catatan maksimal 500 karakter.").default(""
 
 const Fields = {
   as_inisial: z.string().trim().min(1, "Inisial AS wajib diisi.").max(32),
-  as_nama: z.string().trim().max(100).optional(),
   jenis: z.string().trim().min(1, "Jenis barang wajib diisi.").max(100, "Jenis barang maksimal 100 karakter."),
   qty: Qty,
   tujuan_id: z.uuid("Toko tidak valid.").nullable().optional(),

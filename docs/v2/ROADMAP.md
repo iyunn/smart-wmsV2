@@ -367,7 +367,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   ringkas jenis per kota (mis. "CPU 3 · Dual Screen 2")
 - Jenis dikelompokkan tanpa beda huruf besar/kecil ("cpu" = "CPU")
 
-### 9o — Catatan User: catat bug / kendala alur / ide (permintaan Fillian 17 Des) 🚧
+### 9o — Catatan User: catat bug / kendala alur / ide (permintaan Fillian 17 Des) ✅
 - Menu baru "Catatan User" (`/admin/catatan`), **khusus Super Admin** (menu, halaman, dan API)
 - Catatan: judul, jenis (Bug / Kendala alur / Ide), prioritas, halaman/menu, detail (langkah sampai masalah
   muncul), status (Baru / Dikerjakan / Selesai), solusi. Tercatat siapa & kapan membuat/mengubah/selesai
@@ -376,6 +376,18 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - "Salin untuk Claude": markdown dari catatan yang sedang tampil, siap ditempel ke chat; cadangan salin untuk
   akses http LAN (bukan secure context) + tombol "Unduh .md"
 - Migrasi `0006_user_notes` (jalan otomatis saat deploy)
+
+### 9p — Bounty Hunter: Master AS (catatan user Fillian 17 Des) 🚧
+- Masalah: inisial AS diketik bebas di form bounty → AS dobel / tidak seragam (mis. JTO & JT0)
+- Halaman baru **Bounty Hunter → Master AS** (`/bounty/as`, semua user): tambah, edit (inisial & nama),
+  hapus, cari; kolom utang aktif, barang belum kembali, jumlah catatan
+- **Tambah banyak**: tempel daftar (2 kolom dari Excel, atau `INISIAL; Nama`, `INISIAL - Nama`, dst.) dengan
+  pratinjau baru / ubah nama / sudah ada; inisial yang sudah ada → nama diperbarui
+- **Gabung**: AS dobel / salah ketik → semua catatan bounty-nya pindah ke AS yang benar (riwayat tiap
+  catatan mendapat "AS digabung: X → Y"), AS asal dihapus
+- Hapus hanya untuk AS tanpa catatan (termasuk yang sudah dihapus) — selain itu diarahkan ke Gabung
+- Form Catat bounty: AS **hanya dipilih dari Master AS** (tampil inisial + nama, tidak bisa ketik AS baru);
+  API menolak inisial yang belum terdaftar. Menu Bounty Hunter jadi grup: Daftar Bounty & Master AS
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

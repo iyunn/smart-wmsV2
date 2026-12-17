@@ -2,12 +2,13 @@ import "server-only";
 import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
-import { BOUNTY_PER_BARANG, INISIAL_PATTERN, normalizeInisial, todayWib } from "@/lib/bounty";
+import { BOUNTY_PER_BARANG, normalizeInisial, todayWib } from "@/lib/bounty";
 
 // ══════════════════════════════════════════════════════════════════════════
 // Bounty Hunter (ROADMAP 9e, ARCHITECTURE D-39). Semua user aktif boleh membuat, mengubah,
 // menandai selesai (boleh sebagian), membatalkan, dan menghapus (keputusan Fillian).
 // Setiap perubahan dicatat di bounty_events (siapa, kapan, catatan). Hapus = soft delete.
+// AS wajib dipilih dari Master AS (9p) — ketikan bebas tidak lagi membuat AS baru.
 // Perubahan satu item dikunci FOR UPDATE → dua orang menandai selesai bersamaan tidak
 // membuat jumlah selesai melebihi jumlah utang.
 // ══════════════════════════════════════════════════════════════════════════
@@ -20,7 +21,6 @@ export class BountyError extends Error {
 
 export interface BountyInput {
   as_inisial: string;
-  as_nama?: string;
   jenis: string;
   qty: number;
   tujuan_id?: string | null;
@@ -30,17 +30,13 @@ export interface BountyInput {
 
 const isFk = (err: unknown) => (err as { code?: string }).code === "23503";
 
-async function ensureAs(trx: Transaction<DB>, raw: string, nama: string | undefined, by: string): Promise<string> {
+/** Cari AS di Master AS. Tidak ada → ditolak (AS hanya ditambah lewat halaman Master AS). */
+async function resolveAs(trx: Transaction<DB>, raw: string): Promise<string> {
   const inisial = normalizeInisial(raw);
-  if (!INISIAL_PATTERN.test(inisial)) {
-    throw new BountyError("Inisial AS hanya huruf/angka (boleh spasi, titik, strip), maksimal 16 karakter.");
-  }
-  await trx
-    .insertInto("bounty_as")
-    .values({ inisial, nama: nama?.trim() ?? "", created_by: by })
-    .onConflict((oc) => oc.column("inisial").doNothing())
-    .execute();
-  const row = await trx.selectFrom("bounty_as").select("id").where("inisial", "=", inisial).executeTakeFirstOrThrow();
+  const row = inisial
+    ? await trx.selectFrom("bounty_as").select("id").where("inisial", "=", inisial).executeTakeFirst()
+    : undefined;
+  if (!row) throw new BountyError(`AS "${inisial || raw}" belum ada di Master AS. Tambahkan dulu di menu Bounty Hunter → Master AS.`);
   return row.id;
 }
 
@@ -105,7 +101,7 @@ export async function listBounty() {
 export async function createBounty(input: BountyInput, by: string) {
   try {
     return await db.transaction().execute(async (trx) => {
-      const as_id = await ensureAs(trx, input.as_inisial, input.as_nama, by);
+      const as_id = await resolveAs(trx, input.as_inisial);
       const row = await trx
         .insertInto("bounty_items")
         .values({
@@ -136,7 +132,7 @@ export async function updateBounty(id: string, patch: Partial<BountyInput>, by: 
       const notes: string[] = [];
 
       if (patch.as_inisial !== undefined) {
-        const as_id = await ensureAs(trx, patch.as_inisial, patch.as_nama, by);
+        const as_id = await resolveAs(trx, patch.as_inisial);
         if (as_id !== it.as_id) { set.as_id = as_id; notes.push(`AS → ${normalizeInisial(patch.as_inisial)}`); }
       }
       if (patch.jenis !== undefined && patch.jenis.trim() !== it.jenis) { set.jenis = patch.jenis.trim(); notes.push(`barang ${it.jenis} → ${set.jenis}`); }

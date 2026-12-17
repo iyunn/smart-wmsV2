@@ -9,6 +9,7 @@ import type { SJTujuan } from "@/lib/sjTypes";
 import { BOUNTY_PER_BARANG, buildWaMessage, formatRupiah, normalizeInisial, sisaBarang, todayWib, waLink } from "@/lib/bounty";
 import type { BountyItem } from "@/hooks/useBounty";
 import { exportBountyExcel } from "@/lib/bountyExport";
+import Link from "next/link";
 
 type Send = (method: "POST" | "PATCH" | "DELETE", body: Record<string, unknown>) => Promise<string | null>;
 
@@ -69,7 +70,7 @@ function QtyField({ value, onChange, max, id }: { value: number; onChange: (n: n
 // ── Catat / ubah bounty ────────────────────────────────────────────────────
 export function BountyFormModal({ item, asList, jenisList, tujuanList, send, onClose }: {
   item: BountyItem | null;            // null = catat baru
-  asList: string[];
+  asList: { inisial: string; nama: string }[];   // dari Master AS (9p) — hanya boleh pilih
   jenisList: string[];
   tujuanList: SJTujuan[];
   send: Send;
@@ -84,19 +85,17 @@ export function BountyFormModal({ item, asList, jenisList, tujuanList, send, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const asOptions = useMemo(() => {
-    const typed = normalizeInisial(asInisial);
-    const list = asList.map((a) => ({ value: a, label: a }));
-    return typed && !asList.includes(typed) ? [{ value: typed, label: typed, sublabel: "AS baru" }, ...list] : list;
-  }, [asList, asInisial]);
+  const asOptions = useMemo(
+    () => asList.map((a) => ({ value: a.inisial, label: a.inisial, sublabel: a.nama || undefined })),
+    [asList]);
   const jenisOptions = useMemo(() => jenisList.map((j) => ({ value: j, label: j })), [jenisList]);
   const tujuanOptions = useMemo(() => tujuanList.map((t) => ({ value: t.id, label: `${t.kode} — ${t.nama}` })), [tujuanList]);
-  const isNewAs = !!asInisial && !asList.includes(normalizeInisial(asInisial));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!asInisial.trim()) return setError("Pilih atau ketik inisial AS.");
+    if (!asInisial.trim()) return setError("Pilih AS dari daftar.");
+    if (!asList.some((a) => a.inisial === normalizeInisial(asInisial))) return setError("AS belum ada di Master AS.");
     if (!jenis.trim()) return setError("Pilih jenis barang.");
     if (item && qty < item.qty_selesai) return setError(`Jumlah tidak boleh kurang dari yang sudah kembali (${item.qty_selesai}).`);
     const fields = {
@@ -128,11 +127,12 @@ export function BountyFormModal({ item, asList, jenisList, tujuanList, send, onC
         <ErrorBox text={error} />
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <span className={labelCls}>AS (inisial)</span>
+            <span className={labelCls}>AS</span>
             <SearchableDropdown options={asOptions} value={normalizeInisial(asInisial)} onChange={setAsInisial}
-              placeholder="Pilih AS, atau ketik inisial baru" allowCustom />
+              placeholder={asList.length ? "Pilih AS (cari inisial atau nama)" : "Master AS masih kosong"} />
             <p className="mt-1 text-[12px] text-dim">
-              {isNewAs ? <>AS baru <b className="text-body">{normalizeInisial(asInisial)}</b> akan ditambahkan.</> : "Belum ada di daftar? Ketik inisialnya lalu Enter."}
+              AS belum ada di daftar? Tambahkan dulu di{" "}
+              <Link href="/bounty/as" className="font-semibold text-brand-700 underline underline-offset-2">Master AS</Link>.
             </p>
           </div>
           <div className="sm:col-span-2">

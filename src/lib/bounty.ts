@@ -97,3 +97,34 @@ export function buildWaMessage(items: WaItem[], today = todayWib()): string {
 export function waLink(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
+
+// ── Master AS (ROADMAP 9p) ────────────────────────────────────────────────
+
+export interface AsRow { inisial: string; nama: string }
+export interface ParsedAsLines { rows: AsRow[]; errors: string[]; duplicates: string[] }
+
+/**
+ * Teks "Tambah banyak" → daftar AS. Satu baris = satu AS: INISIAL lalu NAMA, dipisah Tab
+ * (salinan Excel), ";", "|", " - ", "=", atau ",". Tanpa pemisah → kata pertama = inisial.
+ * Baris kosong dilewati. Inisial ganda: yang terakhir dipakai (dilaporkan di `duplicates`).
+ */
+export function parseAsLines(text: string): ParsedAsLines {
+  const byInisial = new Map<string, AsRow>();
+  const errors: string[] = [];
+  const duplicates: string[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    let ini = "", nama = "";
+    const m = line.match(/^(.+?)\s*(?:\t|;|\||\s-\s|=|,)\s*(.*)$/);
+    if (m) { ini = m[1]; nama = m[2]; }
+    else { const sp = line.search(/\s/); ini = sp < 0 ? line : line.slice(0, sp); nama = sp < 0 ? "" : line.slice(sp + 1); }
+    const inisial = normalizeInisial(ini);
+    nama = nama.trim().replace(/\s+/g, " ");
+    if (!INISIAL_PATTERN.test(inisial)) { errors.push(`Baris ${i + 1}: inisial "${ini.trim()}" tidak valid.`); return; }
+    if (nama.length > 100) { errors.push(`Baris ${i + 1}: nama maksimal 100 karakter.`); return; }
+    if (byInisial.has(inisial)) duplicates.push(inisial);
+    byInisial.set(inisial, { inisial, nama });
+  });
+  return { rows: Array.from(byInisial.values()), errors, duplicates };
+}

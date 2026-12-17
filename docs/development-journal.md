@@ -4198,3 +4198,25 @@ berubah saat edit solusi, dibuka lagi → null, hapus dua kali → 404. UI (Play
 dipaksa false): tambah 3 catatan, urutan prioritas benar, tab & filter jenis benar, edit status+solusi, salin
 berhasil lewat cadangan, markdown sesuai, hapus perlu dua klik; admin biasa tidak melihat menu dan
 diarahkan ke "/". 0 error halaman. `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9p: Bounty Hunter — Master AS
+Fillian: 9o sudah deploy; catatan pertama dari menu Catatan User: "Nama AS tidak seragam dan user bisa input
+bebas … dibuat database nya … CRUD untuk data AS seperti halaman master tujuan". Keputusan (ditanyakan):
+kolom inisial + nama saja; semua user boleh CRUD; perlu fitur gabung AS untuk data lama; data AS akan
+diketik Fillian di chat.
+- `ensureAs` (membuat AS otomatis) → `resolveAs` (wajib terdaftar). `as_nama` dihapus dari API bounty.
+- `src/server/modules/bounty/as.ts`: `listAs`, `createAs`, `updateAs` (bentrok inisial → 409 + saran Gabung),
+  `deleteAs` (ditolak bila ada catatan, termasuk soft-deleted), `mergeAs`, `importAs`.
+- `/api/bounty/as` GET/POST (tambah | `aksi: impor` | `aksi: gabung`)/PATCH/DELETE; body POST dipilih dari
+  `aksi` dulu supaya pesan error tepat.
+- `parseAsLines` di `src/lib/bounty.ts` (Tab / ; / | / " - " / = / , / spasi pertama; inisial ganda → baris
+  terakhir).
+- Halaman `/bounty/as`; form bounty: dropdown AS tanpa `allowCustom`, sublabel nama, tautan ke Master AS;
+  tombol "Master AS" di halaman Bounty; Sidebar Bounty Hunter jadi grup (Daftar Bounty, Master AS).
+[VERIFIKASI] Vitest 63/63 (2 baru: parser). API (login admin biasa): AS tak terdaftar ditolak saat catat &
+ubah bounty; `as_nama` ditolak; impor 1 baru / 1 diperbarui / 2 sama; tambah dobel 409; rename bentrok 409;
+hapus AS bercatatan & AS dengan catatan terhapus saja → 409 dengan rincian; gabung JT0→JTO memindahkan
+catatan + event "AS digabung: JT0 → JTO", gabung ulang → 404, ke diri sendiri → 400; hapus AS kosong OK;
+validasi body kosong / aksi asing / impor tanpa rows berbahasa Indonesia; tanpa login 401. UI (Playwright):
+tambah banyak dengan pratinjau & baris salah, Hapus AS bercatatan → tombol Gabung → gabung berhasil, edit
+nama, hapus AS kosong; form bounty tidak menawarkan AS ketikan baru. 0 error halaman. `tsc` 0 error.

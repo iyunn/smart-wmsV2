@@ -10,6 +10,7 @@ import { BOUNTY_PER_BARANG, buildWaMessage, formatRupiah, normalizeInisial, sisa
 import type { BountyItem } from "@/hooks/useBounty";
 import { exportBountyExcel } from "@/lib/bountyExport";
 import Link from "next/link";
+import { copyText } from "@/lib/clipboard";
 
 type Send = (method: "POST" | "PATCH" | "DELETE", body: Record<string, unknown>) => Promise<string | null>;
 
@@ -279,8 +280,9 @@ export function WaModal({ items, scope, onClose }: { items: BountyItem[]; scope:
   const [note, setNote] = useState("");
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setNote("Teks disalin — tempel di chat WhatsApp."); }
-    catch { setNote("Browser menolak menyalin otomatis — blok teks lalu Ctrl+C."); }
+    // copyText punya cadangan untuk http LAN (navigator.clipboard hanya ada di https/localhost) — 9q
+    if (await copyText(text)) setNote("Teks disalin — tempel di chat WhatsApp.");
+    else setNote("Browser menolak menyalin otomatis — blok teks lalu Ctrl+C.");
   };
 
   return (

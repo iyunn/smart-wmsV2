@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { SJReportItem } from "@/hooks/useSJReport";
+import { todayWib } from "./dates";
 
 interface ExportOptions {
   items: SJReportItem[];
@@ -83,7 +84,7 @@ export function exportSJReportToExcel({
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
   // ── Generate filename dengan timestamp ───────────────────────────────────
-  const timestamp = new Date().toISOString().slice(0, 10);
+  const timestamp = todayWib();
   const cleanFilename = filename.replace(/[^a-zA-Z0-9-_]/g, "-");
   const finalFilename = `${cleanFilename}-${timestamp}.xlsx`;
 

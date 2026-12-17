@@ -21,6 +21,7 @@ import {
 } from "@/lib/theme/custom";
 import { THEME_PRESETS, type ThemePreset } from "@/lib/theme/presets";
 import { exportTheme, parseThemeImport } from "@/lib/theme/share";
+import { copyText } from "@/lib/clipboard";
 
 type Full = Record<CustomTokenKey, string>;
 type Draft = Record<ThemeMode, Full>;
@@ -142,10 +143,9 @@ export default function ThemeSettingsPage() {
   };
 
   const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(exportTheme(pending));
+    if (await copyText(exportTheme(pending))) {
       setMessage({ kind: "ok", text: "Kode warna disalin — tempel di halaman Warna Tampilan akun lain." });
-    } catch {
+    } else {
       setMessage({ kind: "error", text: "Browser menolak menyalin otomatis — pakai Unduh file." });
     }
   };
@@ -186,6 +186,7 @@ export default function ThemeSettingsPage() {
     { label: "Aksen di kartu", a: cur.accent, b: cur.surface, need: 4.5 },
     { label: "Teks putih di tombol", a: "#FFFFFF", b: cur["accent-solid"], need: 4.5 },
     { label: "Judul di latar", a: cur["text-strong"], b: cur.bg, need: 4.5 },
+    { label: "Catatan Monitoring di kartu", a: cur.note, b: cur.surface, need: 4.5 },
   ];
 
   return (

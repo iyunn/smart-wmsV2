@@ -27,6 +27,7 @@ import { createEmptyItem, type SJItem } from "@/lib/sjTypes";
 import type { SJDataForPDF } from "@/components/sj/SuratJalanPDF";
 import { useSession } from "@/components/SessionContext";
 import { sjCreatorName } from "@/lib/sjCreator";
+import { todayWib } from "@/lib/dates";
 
 function TerimaBarangContent() {
   const searchParams = useSearchParams();
@@ -42,7 +43,7 @@ function TerimaBarangContent() {
   const { merk: merkOptions }   = useMasterMerk();
   const { tujuan: tujuanList }  = useMasterTujuan();
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayWib();
   const [tanggal, setTanggal]   = useState(today);
   const [asalId, setAsalId]     = useState(searchParams.get("asal") ?? "");
   const [pengirim, setPengirim] = useState("");

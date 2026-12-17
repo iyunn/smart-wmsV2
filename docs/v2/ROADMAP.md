@@ -377,7 +377,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   akses http LAN (bukan secure context) + tombol "Unduh .md"
 - Migrasi `0006_user_notes` (jalan otomatis saat deploy)
 
-### 9p — Bounty Hunter: Master AS (catatan user Fillian 17 Des) 🚧
+### 9p — Bounty Hunter: Master AS (catatan user Fillian 17 Des) ✅
 - Masalah: inisial AS diketik bebas di form bounty → AS dobel / tidak seragam (mis. JTO & JT0)
 - Halaman baru **Bounty Hunter → Master AS** (`/bounty/as`, semua user): tambah, edit (inisial & nama),
   hapus, cari; kolom utang aktif, barang belum kembali, jumlah catatan
@@ -388,6 +388,20 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Hapus hanya untuk AS tanpa catatan (termasuk yang sudah dihapus) — selain itu diarahkan ke Gabung
 - Form Catat bounty: AS **hanya dipilih dari Master AS** (tampil inisial + nama, tidak bisa ketik AS baru);
   API menolak inisial yang belum terdaftar. Menu Bounty Hunter jadi grup: Daftar Bounty & Master AS
+
+### 9q — Perbaikan kecil: tanggal WIB, hapus tujuan aman, salin di LAN, warna catatan Monitoring (17 Des) 🚧
+- **Tanggal WIB** (temuan scan #5): `src/lib/dates.ts` (`todayWib`, `addDaysIso`, `monthStartIso`). Tanggal
+  bawaan Buat SJ / SJ Masuk, preset Rekap Alokasi (Hari Ini, Kemarin, Minggu Ini, Bulan Ini), filter periode
+  Daftar SJ, tanggal cadangan impor PDF WT, dan nama file ekspor tidak lagi memakai tanggal UTC
+  (dulu jam 00.00–06.59 WIB terbaca kemarin dan "Bulan Ini" mulai dari tanggal terakhir bulan lalu)
+- **Hapus Master Tujuan** (temuan scan #3): dialog menampilkan pemakaian dulu — dipakai SJ → tidak bisa
+  dihapus; punya pendingan → ditampilkan jumlah item/unit yang ikut terhapus + centang konfirmasi; catatan
+  bounty → tokonya dikosongkan. Server menolak hapus bila jumlah pendingan belum dikonfirmasi. Pesan gagal
+  hapus kini tampil di dialog (dulu tidak terlihat)
+- **Salin teks di LAN**: tombol salin pesan WA Bounty, kode warna tema, dan password sementara memakai
+  `copyText` (cadangan untuk http://192.168.x.x)
+- **Warna Catatan Monitoring**: token tema baru "Catatan Monitoring" (`--note`) di Warna Tampilan → Teks;
+  bawaan terang `#7A4A10` (7:1 di kartu putih), gelap `#E2B26A`; ikut dicek di panel Keterbacaan
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

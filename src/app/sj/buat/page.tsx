@@ -13,6 +13,7 @@ import { createEmptyItem, fromTemplateItem, type SJItem, type SJItemTemplate } f
 import type { SJDataForPDF } from "@/components/sj/SuratJalanPDF";
 import { useSession } from "@/components/SessionContext";
 import { sjCreatorName } from "@/lib/sjCreator";
+import { todayWib } from "@/lib/dates";
 
 function TemplatePicker({
   templates,
@@ -92,7 +93,7 @@ function BuatSJPageContent() {
 
   const { sj: existingSJ, loading: loadingExisting, error: loadError } = useSJDetail(editId);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayWib();
   const [tanggal, setTanggal]   = useState(today);
   const [tujuanId, setTujuanId] = useState("");
   const [pembawa, setPembawa]   = useState("");

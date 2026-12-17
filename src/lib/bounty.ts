@@ -3,6 +3,8 @@
 // Nilai bounty TIDAK disimpan: selalu dihitung = BOUNTY_PER_BARANG × sisa barang belum kembali.
 // ══════════════════════════════════════════════════════════════════════════
 
+import { todayWib } from "./dates";
+
 /** Rp per 1 barang yang belum kembali (keputusan Fillian 2 Nov 2026). */
 export const BOUNTY_PER_BARANG = 10_000;
 
@@ -26,10 +28,8 @@ export function formatRupiah(n: number): string {
   return "Rp" + new Intl.NumberFormat("id-ID").format(n);
 }
 
-/** Tanggal hari ini di WIB (YYYY-MM-DD) — database berjalan UTC (D-22), jadi jangan pakai current_date. */
-export function todayWib(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now);
-}
+/** Tanggal hari ini di WIB — lihat src/lib/dates.ts (DB berjalan UTC, D-22). */
+export { todayWib };
 
 // ── Tagih lewat WhatsApp ──────────────────────────────────────────────────
 export interface WaItem {

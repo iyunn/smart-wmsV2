@@ -13,6 +13,10 @@ export default function MasterTujuanPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<SJTujuan | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SJTujuan | null>(null);
+  // Dialog hapus (9q): tampilkan apa yang ikut terdampak sebelum menghapus.
+  const [delUsage, setDelUsage] = useState<{ sj: number; pendingan: number; pendingan_qty: number; bounty: number } | null>(null);
+  const [delAck, setDelAck] = useState(false);
+  const [delError, setDelError] = useState("");
 
   // Form state
   const [kode, setKode] = useState("");
@@ -78,20 +82,38 @@ export default function MasterTujuanPage() {
     }
   }, [kode, nama, kota, kecamatan, editTarget, refresh]);
 
-  const handleDelete = useCallback(async () => {
-    if (!deleteTarget) return;
-    setSaving(true);
+  const openDelete = useCallback(async (t: SJTujuan) => {
+    setDeleteTarget(t); setDelUsage(null); setDelAck(false); setDelError("");
     try {
-      const res = await fetch(`/api/sj/tujuan?id=${deleteTarget.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Gagal hapus");
+      const res = await fetch(`/api/sj/tujuan?usage=${t.id}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal memeriksa pemakaian tujuan.");
+      setDelUsage(json.usage);
+    } catch (err) {
+      setDelError(err instanceof Error ? err.message : "Gagal memeriksa pemakaian tujuan.");
+    }
+  }, []);
+
+  const handleDelete = useCallback(async () => {
+    if (!deleteTarget || !delUsage) return;
+    setSaving(true); setDelError("");
+    try {
+      const q = delUsage.pendingan > 0 ? `&confirm_pendingan=${delUsage.pendingan}` : "";
+      const res = await fetch(`/api/sj/tujuan?id=${deleteTarget.id}${q}`, { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // Jumlah pendingan berubah sejak dialog dibuka → tampilkan angka baru, minta centang ulang.
+        if (json.usage) { setDelUsage(json.usage); setDelAck(false); }
+        throw new Error(json.error ?? "Gagal menghapus tujuan.");
+      }
       setDeleteTarget(null);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
+      setDelError(err instanceof Error ? err.message : "Gagal menghapus tujuan.");
     } finally {
       setSaving(false);
     }
-  }, [deleteTarget, refresh]);
+  }, [deleteTarget, delUsage, refresh]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-heading">
@@ -175,7 +197,7 @@ export default function MasterTujuanPage() {
                         className="flex items-center justify-center w-7 h-7 rounded-lg text-info/60 hover:text-info hover:bg-info/10 transition-all">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
                       </button>
-                      <button onClick={() => setDeleteTarget(t)}
+                      <button onClick={() => openDelete(t)} aria-label={`Hapus ${t.kode}`}
                         className="flex items-center justify-center w-7 h-7 rounded-lg text-danger/60 hover:text-danger hover:bg-danger/10 transition-all">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" /></svg>
                       </button>
@@ -272,16 +294,41 @@ export default function MasterTujuanPage() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-surface border border-line rounded-2xl w-full max-w-md p-6">
             <h3 className="text-sm font-semibold text-heading mb-2">Hapus Tujuan?</h3>
-            <p className="text-xs text-muted mb-5">
+            <p className="text-xs text-muted mb-3">
               Tujuan <span className="text-accent font-semibold">{deleteTarget.kode}</span> — {deleteTarget.nama} akan dihapus.
-              Pastikan tidak ada Surat Jalan yang masih merujuk ke tujuan ini.
             </p>
+            {!delUsage && !delError && <p className="text-xs text-dim mb-4">Memeriksa pemakaian tujuan…</p>}
+            {delUsage && (
+              <ul className="mb-4 space-y-1.5 text-xs" data-testid="tujuan-usage">
+                {delUsage.sj > 0 ? (
+                  <li className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-danger">
+                    Dipakai di <b>{delUsage.sj} Surat Jalan</b> — tujuan ini tidak bisa dihapus.
+                  </li>
+                ) : (
+                  <li className="text-muted">✓ Tidak dipakai di Surat Jalan mana pun.</li>
+                )}
+                {delUsage.pendingan > 0 && delUsage.sj === 0 && (
+                  <li className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-warning">
+                    <b>{delUsage.pendingan} item pendingan ({delUsage.pendingan_qty} unit)</b> untuk toko ini ikut terhapus permanen.
+                    <label className="mt-2 flex items-center gap-2 text-body cursor-pointer">
+                      <input type="checkbox" checked={delAck} onChange={(e) => setDelAck(e.target.checked)} />
+                      Saya mengerti, hapus juga pendingannya
+                    </label>
+                  </li>
+                )}
+                {delUsage.bounty > 0 && delUsage.sj === 0 && (
+                  <li className="text-muted">• {delUsage.bounty} catatan Bounty Hunter tetap ada, tapi kolom tokonya dikosongkan.</li>
+                )}
+              </ul>
+            )}
+            {delError && <p className="mb-4 text-xs text-danger" role="alert">{delError}</p>}
             <div className="flex items-center justify-end gap-2">
               <button onClick={() => setDeleteTarget(null)} disabled={saving}
                 className="px-4 py-2 rounded-lg text-xs text-muted hover:text-heading hover:bg-field">
                 Batal
               </button>
-              <button onClick={handleDelete} disabled={saving}
+              <button onClick={handleDelete}
+                disabled={saving || !delUsage || delUsage.sj > 0 || (delUsage.pendingan > 0 && !delAck)}
                 className="px-4 py-2 rounded-lg bg-danger/20 border border-danger/30 text-xs font-semibold text-danger hover:bg-danger/30 disabled:opacity-50">
                 {saving ? "Menghapus..." : "Hapus"}
               </button>

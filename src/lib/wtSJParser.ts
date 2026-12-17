@@ -10,6 +10,8 @@
  * Library: pdfjs-dist (install: npm install pdfjs-dist)
  */
 
+import { todayWib } from "./dates";
+
 // Tipe hasil parse
 export interface WTParsedItem {
   kode_asset: string;      // dari kolom "No SN" (misal C06.051450)
@@ -36,7 +38,7 @@ function parseTanggalWT(raw: string): string {
   };
   // format: DD-Mmm-YYYY
   const m = raw.match(/(\d{2})-([A-Za-z]{3})-(\d{4})/);
-  if (!m) return new Date().toISOString().slice(0, 10);
+  if (!m) return todayWib();
   const [, dd, mon, yyyy] = m;
   return `${yyyy}-${MONTHS[mon] ?? "01"}-${dd}`;
 }
@@ -78,7 +80,7 @@ export function parseWTSJText(rawText: string): WTParsedSJ {
   const tujuanNama = tujuanMatch?.[2]?.trim() ?? "";
 
   const tglMatch = fullText.match(/Tgl\.Cetak:?\s*(\d{2}-[A-Za-z]{3}-\d{4})/);
-  const tanggal = tglMatch?.[1] ? parseTanggalWT(tglMatch[1]) : new Date().toISOString().slice(0, 10);
+  const tanggal = tglMatch?.[1] ? parseTanggalWT(tglMatch[1]) : todayWib();
 
   const pembawaMatch = fullText.match(/Pembawa Barang\s*:\s*\d+\s*-\s*([A-Z][A-Z\s]+?)(?=\s+WTK|\s+No\s+SN|\s+SN\s|\s*$)/i);
   const pembawa = pembawaMatch?.[1]?.trim() ?? "";

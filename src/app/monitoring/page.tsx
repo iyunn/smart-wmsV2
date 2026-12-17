@@ -10,6 +10,7 @@ import {
   type CostCenter, type FilterTag, type MonitoringFilters, type SearchField,
   FIELD_LABEL, dedupeTags, describeFilters, extractCGACode, filterAssets, parseFlagQuery,
 } from "@/lib/monitoringFilter";
+import { todayWib } from "@/lib/dates";
 
 const PAGE_SIZE = 30;
 
@@ -407,7 +408,7 @@ const CatatanCell = memo(({ kodeAsset, initialCatatan, onSaved }: {
         onBlur={handleBlur}
         placeholder="—"
         suppressHydrationWarning
-        className="w-full bg-white/[0.03] border border-white/[0.06] text-[10px] text-amber-200/80 placeholder:text-white/15 rounded-md px-2 py-1 focus:outline-none focus:border-amber-500/40 focus:bg-white/[0.05]"
+        className="w-full bg-transparent border border-line text-[10px] font-medium text-note placeholder:text-faint rounded-md px-2 py-1 focus:outline-none focus:border-accent/50 focus:bg-field"
       />
       {saving && <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-white/30">…</span>}
     </div>
@@ -582,7 +583,7 @@ export default function MonitoringPage() {
       a.href = url;
       const label = describeFilters(activeFilters);
       const slug = label ? label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) : "ALL";
-      a.download = `DAT-Summary-${slug}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.download = `DAT-Summary-${slug}-${todayWib()}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

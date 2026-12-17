@@ -5,6 +5,7 @@ import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
 import { getDATSummary } from "@/server/modules/reports/dat-summary";
 import { type MonitoringFilters, TAG_FIELDS, describeFilters } from "@/lib/monitoringFilter";
+import { todayWib } from "@/lib/dates";
 
 // GET  /api/reports/dat-summary?cost_center=ALL|CGA1|CGA2|CGA3 → PDF Rekap DAT (tanpa filter lain).
 // POST /api/reports/dat-summary { cost_center, quick, tags: [{ field, value }] }
@@ -16,7 +17,7 @@ async function pdfResponse(costCenter: string | null, filters?: MonitoringFilter
   const filterLabel = filters ? describeFilters(filters) : costCenter && costCenter !== "ALL" ? costCenter : "";
   const pdf = await renderToBuffer(DATSummaryDocument({ data, generatedAt: new Date().toISOString(), filterLabel }));
   const tag = filterLabel ? "Filter" : "ALL";
-  const filename = `DAT-Summary-${costCenter && costCenter !== "ALL" ? costCenter : tag}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const filename = `DAT-Summary-${costCenter && costCenter !== "ALL" ? costCenter : tag}-${todayWib()}.pdf`;
   return new Response(new Uint8Array(pdf), {
     status: 200,
     headers: {

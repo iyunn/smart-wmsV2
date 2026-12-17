@@ -5,6 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { useSJReport, type SJReportItem } from "@/hooks/useSJReport";
 import { exportSJReportToExcel } from "@/lib/excelExporter";
+import { addDaysIso, monthStartIso, todayWib } from "@/lib/dates";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 type PeriodPreset = "all" | "today" | "yesterday" | "week" | "month" | "custom";
@@ -93,24 +94,14 @@ function isInDateRange(tanggal: string, from: string, to: string): boolean {
   return true;
 }
 
+// Rentang preset dalam tanggal WIB (9q). Dulu pakai toISOString (UTC): "Bulan Ini" mulai dari
+// tanggal terakhir bulan lalu dan "Hari Ini" jam 00.00–06.59 WIB terbaca kemarin.
 function getPresetRange(preset: PeriodPreset): { from: string; to: string } {
-  const today    = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
-
+  const todayStr = todayWib();
   if (preset === "today")     return { from: todayStr, to: todayStr };
-  if (preset === "yesterday") {
-    const y = new Date(); y.setDate(y.getDate() - 1);
-    const s = y.toISOString().slice(0, 10);
-    return { from: s, to: s };
-  }
-  if (preset === "week") {
-    const w = new Date(); w.setDate(w.getDate() - 6);
-    return { from: w.toISOString().slice(0, 10), to: todayStr };
-  }
-  if (preset === "month") {
-    const m = new Date(today.getFullYear(), today.getMonth(), 1);
-    return { from: m.toISOString().slice(0, 10), to: todayStr };
-  }
+  if (preset === "yesterday") { const s = addDaysIso(todayStr, -1); return { from: s, to: s }; }
+  if (preset === "week")      return { from: addDaysIso(todayStr, -6), to: todayStr };
+  if (preset === "month")     return { from: monthStartIso(todayStr), to: todayStr };
   return { from: "", to: "" };
 }
 

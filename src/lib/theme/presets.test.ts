@@ -29,6 +29,7 @@ describe("preset warna", () => {
     ["CGA2 / kartu", c.cga2, c.surface],
     ["CGA3 / kartu", c.cga3, c.surface],
     ["ungu / kartu", c.plum, c.surface],
+    ["catatan / kartu", c.note, c.surface],
   ] as const;
 
   for (const p of THEME_PRESETS) {

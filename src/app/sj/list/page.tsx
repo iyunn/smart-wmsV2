@@ -11,6 +11,7 @@ import SJPreviewModal from "@/components/sj/SJPreviewModal";
 import { useSJList, useSJDetail, type SJListItem } from "@/hooks/useSJList";
 import type { SJDataForPDF } from "@/components/sj/SuratJalanPDF";
 import { sjCreatorName } from "@/lib/sjCreator";
+import { addDaysIso, monthStartIso, todayWib } from "@/lib/dates";
 
 type SearchField = "all" | "sn" | "tujuan" | "jenis";
 type StatusFilter = "all" | "draft" | "submitted" | "completed";
@@ -29,27 +30,15 @@ function formatHari(iso: string): string {
   return new Date(iso).toLocaleDateString("id-ID", { weekday: "long" });
 }
 
+// Bandingkan tanggal kalender WIB sebagai teks "YYYY-MM-DD" (9q) — tidak tergantung jam/zona PC.
 function isInPeriod(tanggal: string, period: PeriodFilter): boolean {
   if (period === "all") return true;
-  const d = new Date(tanggal);
-  const now = new Date();
-  now.setHours(23, 59, 59, 999);
-
-  if (period === "today") {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return d >= today && d <= now;
-  }
-  if (period === "week") {
-    const week = new Date();
-    week.setDate(week.getDate() - 7);
-    week.setHours(0, 0, 0, 0);
-    return d >= week && d <= now;
-  }
-  if (period === "month") {
-    const month = new Date(now.getFullYear(), now.getMonth(), 1);
-    return d >= month && d <= now;
-  }
+  const d = tanggal.slice(0, 10);
+  const today = todayWib();
+  if (d > today) return false;
+  if (period === "today") return d === today;
+  if (period === "week")  return d >= addDaysIso(today, -7);
+  if (period === "month") return d >= monthStartIso(today);
   return true;
 }
 

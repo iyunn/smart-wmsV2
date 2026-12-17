@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { useSession } from "@/components/SessionContext";
+import { copyText } from "@/lib/clipboard";
 
 interface Profile {
   id: string;
@@ -257,7 +258,7 @@ function ResetPasswordModal({ user, onClose, onSuccess }: { user: Profile; onClo
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(tempPassword); setCopied(true); } catch { /* clipboard diblokir: salin manual */ }
+    if (await copyText(tempPassword)) setCopied(true); // gagal: salin manual dari kotak password
   };
 
   return (

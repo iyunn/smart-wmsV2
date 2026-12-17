@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { ReconciliationItem } from "@/hooks/useReconciliation";
+import { todayWib } from "./dates";
 
 // Label per kondisi — konsisten dengan KONDISI_CONFIG di reconciliation page
 const KONDISI_LABEL: Record<number, string> = {
@@ -26,7 +27,7 @@ export function exportReconciliationToExcel(opts: ReconciliationExportOptions): 
     return;
   }
 
-  const timestamp = new Date().toISOString().slice(0, 10);
+  const timestamp = todayWib();
   const filterLabel = [
     activeKondisi !== "ALL" ? `Kondisi-${activeKondisi}` : null,
     cga !== "ALL" ? cga : null,

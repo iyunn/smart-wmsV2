@@ -55,6 +55,7 @@
   --text-muted:    #6E625A;
   --text-dim:      #6E625A;   /* sengaja = muted (STYLEGUIDE §2.1) */
   --faint:         #A2968C;   /* dekoratif saja, bukan teks */
+  --note:          #7A4A10;   /* teks Catatan Monitoring (9q) — bisa diganti di Warna Tampilan */
 
   /* Aksen & status */
   --accent:        #1F4FD1;
@@ -114,6 +115,7 @@
   --text-muted:    #ABA095;
   --text-dim:      #ABA095;
   --faint:         #6E645A;
+  --note:          #E2B26A;
 
   --accent:        #96B4F4;
   --accent-solid:  #3F6FD8;
@@ -229,6 +231,7 @@
   --color-muted:    var(--text-muted);
   --color-dim:      var(--text-dim);
   --color-faint:    var(--faint);
+  --color-note:     var(--note);
 
   --color-accent:   var(--accent);
   --color-success:  var(--cga1);

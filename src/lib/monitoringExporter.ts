@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { MonitoringAsset } from "@/hooks/useMonitoring";
+import { todayWib } from "./dates";
 
 interface MonitoringExportOptions {
   assets: MonitoringAsset[];
@@ -50,7 +51,7 @@ export function exportMonitoringToExcel(opts: MonitoringExportOptions): void {
     return;
   }
 
-  const timestamp = new Date().toISOString().slice(0, 10);
+  const timestamp = todayWib();
   const filename  = opts.filename ?? buildMonitoringFilename(searchField, tags, costCenter);
 
   // ── SHEET 1: Summary per CGA (3 tabel side-by-side) ────────────────────

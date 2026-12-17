@@ -4220,3 +4220,30 @@ catatan + event "AS digabung: JT0 → JTO", gabung ulang → 404, ke diri sendir
 validasi body kosong / aksi asing / impor tanpa rows berbahasa Indonesia; tanpa login 401. UI (Playwright):
 tambah banyak dengan pratinjau & baris salah, Hapus AS bercatatan → tombol Gabung → gabung berhasil, edit
 nama, hapus AS kosong; form bounty tidak menawarkan AS ketikan baru. 0 error halaman. `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9q: tanggal WIB, hapus tujuan aman, salin di LAN, warna catatan Monitoring
+Fillian: 9p sudah deploy + 69 AS sudah diimpor. Minta 9q (#3 + #5 + salin LAN) ditambah: teks catatan per baris
+di Monitoring selalu oranye dan tidak bisa diubah dari Warna Tampilan → di tema terang kurang kontras.
+[MASALAH] (#5) `new Date().toISOString().slice(0, 10)` = tanggal UTC. Jam 00.00–06.59 WIB tanggal bawaan SJ
+masih kemarin; `new Date(y, m, 1).toISOString()` di preset "Bulan Ini" = tanggal terakhir bulan lalu.
+- `src/lib/dates.ts` + 3 tes. Dipakai di sj/buat, sj/masuk, sj/report (`getPresetRange`), sj/list
+  (`isInPeriod` dibandingkan sebagai teks YYYY-MM-DD), wtSJParser, 3 exporter, nama PDF Monitoring & API
+  dat-summary. `todayWib` di lib/bounty kini re-export dari dates. dashboard.ts (+7 jam manual) sudah benar.
+[MASALAH] (#3) Hapus tujuan → pendingan ikut terhapus (FK CASCADE) tanpa peringatan; gagal hapus karena SJ
+hanya menulis ke state error milik modal tambah/edit, jadi tidak terlihat.
+- `tujuanUsage` (SJ, pendingan + unit, bounty aktif); `deleteTujuan(id, confirmPendingan)` dalam transaksi
+  (`FOR UPDATE`): SJ > 0 → 409; pendingan > 0 dan konfirmasi ≠ jumlah sekarang → 409 + usage.
+  API: `GET ?usage=`, `DELETE ?id=&confirm_pendingan=`, validasi UUID. Dialog memakai keduanya.
+- `copyText` dipakai juga di BountyModals (WA), admin/users (password sementara), pengaturan/tema (kode warna).
+[MASALAH] Catatan Monitoring `text-amber-200/80` → ikut `--cga2` (status peringatan) dengan opasitas 80%;
+tidak ada pengaturan tersendiri.
+- Token custom baru `note` (CUSTOM_TOKENS, DEFAULT_TOKENS, `--note` di blok .light/.dark, `--color-note`);
+  input catatan `text-note`, garis/latar ikut token tema. Pasangan kontras "catatan / kartu" ditambahkan ke tes
+  preset & panel Keterbacaan.
+[VERIFIKASI] Vitest 66/66. UI (Playwright, zona Asia/Jakarta, jam dipalsukan 17 Des 02.30 WIB): tanggal bawaan
+Buat SJ & SJ Masuk = 2026-12-17; Rekap: Hari Ini 4 item, Kemarin 1 (SJ 16 Des), Minggu Ini & Bulan Ini 5
+(SJ 30 Nov tidak ikut). Hapus T001 (5 SJ) → tombol mati; hapus K01 → "2 item pendingan (5 unit)" + "1 catatan
+Bounty … dikosongkan", tombol aktif setelah centang, terhapus; bounty tetap ada dengan toko null. API: tanpa
+konfirmasi / konfirmasi salah → 409 + usage, id tidak valid → 400. Catatan Monitoring: terang rgb(122,74,16) di
+putih, gelap rgb(226,178,106), setelah warna custom disimpan via /api/me → rgb(11,90,46). 0 error halaman.
+`tsc` 0 error.

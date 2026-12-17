@@ -4247,3 +4247,30 @@ Bounty … dikosongkan", tombol aktif setelah centang, terhapus; bounty tetap ad
 konfirmasi / konfirmasi salah → 409 + usage, id tidak valid → 400. Catatan Monitoring: terang rgb(122,74,16) di
 putih, gelap rgb(226,178,106), setelah warna custom disimpan via /api/me → rgb(11,90,46). 0 error halaman.
 `tsc` 0 error.
+
+### 17 Des 2026 — Tahap 9r: Upload DAT aman (temuan scan #2)
+Fillian: 9q sudah deploy; minta 9r dikerjakan sekaligus (tidak bertahap).
+[MASALAH] Upload DAT = `/api/process/clear` (hapus semua) lalu batch 500 baris; batch terakhir memulihkan tag &
+menghapus catatan usang. Putus di tengah → DAT setengah + tag Allocated hilang; file salah → catatan Monitoring
+terhapus permanen; tidak ada konfirmasi / kunci; batch gagal dibiarkan ("parsial").
+- Migrasi `0007_dat_upload_staging` (`dat_uploads`, `dat_upload_rows`) + types.
+- `src/server/modules/upload/dat.ts` ditulis ulang: `startDATUpload` (advisory lock, satu sesi, stale 30 menit,
+  force), `addDATBatch` (klasifikasi saat batch, cek kode kosong/kembar, timpa batch yang sama),
+  `previewDATUpload` (cek kelengkapan baris, statistik SQL), `commitDATUpload` (satu transaksi), `cancelDATUpload`.
+  `src/lib/datUpload.ts` = bentuk ringkasan + `datWarnings` (5 tes).
+- Route: `/api/process` (batch, wajib `upload_id`), `/api/process/{start,preview,commit,cancel}`; `/clear` → 410.
+- `batchProcessor`: kirim `upload_id`, coba ulang sekali saat jaringan putus, BERHENTI di batch gagal.
+- `UploadSection`: fase `reviewing`/`committing`, panel ringkasan + peringatan + centang, "Ganti DAT sekarang",
+  "Ambil alih & upload file ini", Batalkan / gagal → batalkan sesi, `beforeunload` + `sendBeacon` cancel.
+- Ikut ditemukan: Sidebar "DAT terakhir" mundur 7 jam — `uploaded_at` (timestamp tanpa zona, UTC) dikirim tanpa
+  "Z". `getFreshness` kini menambahkan "Z".
+[VERIFIKASI] Vitest 71/71. API (27/27): batch tidak menyentuh DAT; preview ditolak bila baris belum lengkap;
+start kedua 409 (+ nama & jam), force mengambil alih dan batch sesi lama 409; kode kembar dalam/antar batch 400;
+kirim ulang batch tidak dobel; preview 4 → 5 (keluar 1, masuk 2, per cost center); commit mengganti DAT, tag
+Allocated K1/K4 pulih, catatan kode yang masih ada tetap, sesi selesai + tabel sementara kosong; commit ulang
+409; file mencurigakan → peringatan, commit tanpa confirm 409 dan DAT tidak berubah; sesi ditinggal 31 menit
+dibatalkan otomatis; `/clear` 410; format batch lama 400; tanpa login 401. Atomik: trigger yang menggagalkan
+insert assets_clean di tengah commit → 500, DAT identik dengan sebelumnya, sesi tetap bisa dibatalkan.
+UI (Playwright, file .txt): file baik → ringkasan tanpa peringatan → ganti → "DAT berhasil diganti"; file
+salah → peringatan CGA2 hilang, tombol mati sampai dicentang, Batalkan kembali ke awal; sesi adm2 aktif →
+pesan konflik → "Ambil alih" → ringkasan tampil. 0 error halaman. `tsc` 0 error.

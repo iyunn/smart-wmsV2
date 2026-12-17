@@ -143,6 +143,42 @@ export interface DatClosing {
   uploaded_at: Generated<Timestamp | null>;
 }
 
+export interface DatUploadRows {
+  batch_index: number;
+  biaya_perolehan: number | null;
+  confidence: string | null;
+  deskripsi: string | null;
+  invoice_number: string | null;
+  is_prodsus: boolean;
+  jenis: string | null;
+  jumlah_tercatat: number | null;
+  kategori: string | null;
+  kategori_oracle: string | null;
+  kode_asset: string;
+  kuantitas: number | null;
+  merk: string | null;
+  normalized_description: string | null;
+  original_description: string | null;
+  status: string | null;
+  sub_coce: string;
+  tanggal_dokumen: string | null;
+  toko: string | null;
+  upload_id: string;
+}
+
+export interface DatUploads {
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  file_name: Generated<string>;
+  finished_at: Timestamp | null;
+  finished_by: string | null;
+  id: Generated<string>;
+  ringkasan: Json | null;
+  status: Generated<string>;
+  total_rows: number;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface KeywordRules {
   created_at: Generated<Timestamp | null>;
   id: Generated<string>;
@@ -279,6 +315,8 @@ export interface DB {
   bounty_items: BountyItems;
   classification_logs: ClassificationLogs;
   dat_closing: DatClosing;
+  dat_upload_rows: DatUploadRows;
+  dat_uploads: DatUploads;
   keyword_rules: KeywordRules;
   lpp_raw: LppRaw;
   pendingan_items: PendinganItems;

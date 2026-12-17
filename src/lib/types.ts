@@ -72,7 +72,9 @@ export interface ParseResult {
 // ─── Upload pipeline state ────────────────────────────────────────────────────
 export type PipelinePhase =
   | "idle" | "dragging" | "selected"
-  | "parsing" | "processing" | "success" | "error";
+  | "parsing" | "processing"
+  | "reviewing" | "committing"   // 9r: ringkasan perubahan → konfirmasi → ganti DAT sekaligus
+  | "success" | "error";
 
 export interface PipelineState {
   phase:         PipelinePhase;
@@ -86,4 +88,10 @@ export interface PipelineState {
   summary:       ProcessSummary | null;
   errorMessage:  string;
   errorDetail:   string;
+  /** 9r: ringkasan perubahan dari /api/process/preview (fase reviewing/committing). */
+  preview?:      import("./datUpload").DATPreview | null;
+  /** 9r: hasil /api/process/commit (fase success). */
+  commit?:       (Omit<import("./datUpload").DATPreview, "upload_id" | "file_name"> & { dikonfirmasi: boolean }) | null;
+  /** 9r: upload lain sedang berjalan → tombol "Ambil alih" di layar error. */
+  canForce?:     boolean;
 }

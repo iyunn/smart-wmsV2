@@ -19,8 +19,8 @@
  * Design decisions:
  * - Berurutan (bukan paralel) untuk menghindari membebani server API.
  * - Caller menerima live progres melalui callback onProgress.
- * - Kegagalan setiap batch dicatat tetapi TIDAK menghentikan seluruh proses —
- *   Pemanggil dapat memeriksa failedBatches di ringkasan.
+ * - 9r: batch gagal (setelah percobaan ulang) MENGHENTIKAN proses; pemanggil membatalkan
+ *   sesi upload sehingga DAT lama tetap utuh (tidak ada lagi data setengah).
  * - Percobaan ulang per batch (1 percobaan ulang otomatis pada 5xx) mengurangi ketidakstabilan.
  */
 
@@ -68,6 +68,7 @@ export function chunkArray<T>(arr: T[], size: number): T[][] {
 // otomatis kalau server membalas error 5xx.
 
 async function sendBatch(
+  uploadId: string,
   batch: AssetRecord[],
   batchIndex: number,
   totalBatches: number,
@@ -79,14 +80,12 @@ async function sendBatch(
     return fetch("/api/process", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      // 9r: batch masuk ke sesi upload (tabel sementara). DAT yang dipakai aplikasi baru
+      // berganti setelah user mengonfirmasi ringkasan (/api/process/commit).
       body: JSON.stringify({
-        data: batch,
+        upload_id: uploadId,
         batchIndex,
-        totalBatches,
-      // isLastBatch dihitung DI SINI lalu dikirim ke server. Server memakainya
-      // untuk tahu kapan menjalankan syncStagingToNotes() — hanya sekali,
-      // di kelompok terakhir. (lihat api/process/route.ts fungsi POST)
-        isLastBatch: batchIndex === totalBatches - 1,
+        data: batch,
       }),
       // signal diteruskan ke fetch supaya tombol Batal benar-benar
       // menghentikan permintaan yang sedang berjalan, bukan sekadar
@@ -96,7 +95,15 @@ async function sendBatch(
   };
 
   try {
-    let res = await attempt();
+    let res: Response;
+    try {
+      res = await attempt();
+    } catch (e) {
+      // Jaringan putus sesaat → coba sekali lagi (server menimpa batch yang sama, tidak dobel).
+      if (e instanceof DOMException && e.name === "AbortError") throw e;
+      await new Promise((r) => setTimeout(r, 800));
+      res = await attempt();
+    }
 
     // Satu kali percobaan ulang untuk 5xx eror sementara.
     if (res.status >= 500 && res.status < 600) {
@@ -162,6 +169,7 @@ async function sendBatch(
  * @returns            Ringkasan Proses Lengkap.
  */
 export async function processBatches(
+  uploadId: string,
   records: AssetRecord[],
   skippedRows: number,
   onProgress: OnProgressCallback,
@@ -188,11 +196,10 @@ export async function processBatches(
       break;
     }
 
-    const result = await sendBatch(batches[i], i, totalBatches, signal);
+    const result = await sendBatch(uploadId, batches[i], i, totalBatches, signal);
 
-    // Kegagalan hanya MENAMBAH PENGHITUNG — tidak ada throw di sini.
-    // Jadi kalau kelompok ke-3 gagal, kelompok 4-10 TETAP JALAN.
-    // Alasannya: lebih baik 90% data masuk daripada semuanya batal.
+    // 9r: satu batch gagal (setelah 1x coba ulang) = upload dihentikan. DAT harus utuh —
+    // data setengah tidak pernah dipakai; pemanggil membatalkan sesi dan DAT lama tetap.
     if (result.success) {
       successfulBatches++;
     } else {
@@ -211,6 +218,7 @@ export async function processBatches(
       failedBatches,
       percentComplete: Math.round(((i + 1) / totalBatches) * 100),
     });
+    if (!result.success) break;
 
     // setTimeout(r, 0) memberi jeda sesaat kepada browser untuk menggambar ulang
     // layar. Tanpa ini, bar kemajuan bisa tampak membeku selama proses.

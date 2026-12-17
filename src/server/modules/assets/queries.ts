@@ -11,7 +11,13 @@ export async function getFreshness() {
     db.selectFrom("assets_raw").select((eb) => eb.fn.max("uploaded_at").as("t")).executeTakeFirst(),
     db.selectFrom("lpp_raw").select((eb) => eb.fn.max("uploaded_at").as("t")).executeTakeFirst(),
   ]);
-  return { datLastUpload: dat?.t ?? null, lppLastUpload: lpp?.t ?? null };
+  // assets_raw.uploaded_at = timestamp TANPA zona berisi jam UTC (D-22). Tanpa akhiran "Z" browser
+  // membacanya sebagai jam lokal → Sidebar "DAT terakhir" mundur 7 jam (9r). lpp_raw sudah timestamptz.
+  const datT = dat?.t == null ? null : String(dat.t);
+  return {
+    datLastUpload: datT && !/[zZ]|[+-]\d\d:?\d\d$/.test(datT) ? datT + "Z" : datT,
+    lppLastUpload: lpp?.t ?? null,
+  };
 }
 
 /** Monitoring: 1 baris per aset (assets_clean ⨝ assets_raw) + catatan. Bentuk sama dengan V1. */

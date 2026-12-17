@@ -389,7 +389,7 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
 - Form Catat bounty: AS **hanya dipilih dari Master AS** (tampil inisial + nama, tidak bisa ketik AS baru);
   API menolak inisial yang belum terdaftar. Menu Bounty Hunter jadi grup: Daftar Bounty & Master AS
 
-### 9q — Perbaikan kecil: tanggal WIB, hapus tujuan aman, salin di LAN, warna catatan Monitoring (17 Des) 🚧
+### 9q — Perbaikan kecil: tanggal WIB, hapus tujuan aman, salin di LAN, warna catatan Monitoring (17 Des) ✅
 - **Tanggal WIB** (temuan scan #5): `src/lib/dates.ts` (`todayWib`, `addDaysIso`, `monthStartIso`). Tanggal
   bawaan Buat SJ / SJ Masuk, preset Rekap Alokasi (Hari Ini, Kemarin, Minggu Ini, Bulan Ini), filter periode
   Daftar SJ, tanggal cadangan impor PDF WT, dan nama file ekspor tidak lagi memakai tanggal UTC
@@ -402,6 +402,23 @@ Setiap improvement dari PRD §5.D mendapat sub-tahap sendiri di sini.
   `copyText` (cadangan untuk http://192.168.x.x)
 - **Warna Catatan Monitoring**: token tema baru "Catatan Monitoring" (`--note`) di Warna Tampilan → Teks;
   bawaan terang `#7A4A10` (7:1 di kartu putih), gelap `#E2B26A`; ikut dicek di panel Keterbacaan
+
+### 9r — Upload DAT aman (temuan scan #2) 🚧
+- Dulu: DAT lama dihapus dulu lalu diisi per batch → upload putus = data setengah & tag Allocated hilang;
+  file salah langsung menghapus catatan Monitoring; tidak ada konfirmasi; dua orang bisa upload bersamaan;
+  batch gagal tetap dianggap "selesai parsial"
+- Sekarang: batch masuk ke **tabel sementara**; DAT yang dipakai aplikasi tidak disentuh sampai user
+  mengonfirmasi. **Ringkasan perubahan** sebelum ganti: baris lama → baru, aset keluar / baru (+ contoh kode),
+  catatan Monitoring yang terhapus, tag Allocated yang lepas, jumlah per cost center yang berubah
+- **Peringatan** (wajib centang "Saya sudah cek"): baris turun ≥ 20%, cost center hilang total, ≥ 25%
+  catatan Monitoring terhapus
+- **Ganti DAT** = satu transaksi (gagal di tengah → tidak ada yang berubah). Batch gagal / Batalkan / halaman
+  ditutup → sesi dibatalkan, DAT lama utuh. Kirim ulang batch tidak dobel; kode kembar di file ditolak
+- **Satu upload pada satu waktu**; upload lain yang masih berjalan bisa "Ambil alih"; sesi ditinggal > 30 menit
+  batal otomatis. Riwayat upload (siapa, kapan, ringkasan) tersimpan di `dat_uploads`
+- Endpoint lama `/api/process/clear` → 410 (halaman lama yang masih terbuka tidak bisa menghapus DAT)
+- Ikut diperbaiki: "DAT terakhir" di Sidebar mundur 7 jam (jam UTC terbaca sebagai jam lokal)
+- Migrasi `0007_dat_upload_staging` (jalan otomatis saat deploy)
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

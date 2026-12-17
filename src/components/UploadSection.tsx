@@ -6,14 +6,17 @@
 // FILE INI MEMANGGIL:
 //   - parseTxtFile()   dari src/lib/txtParser.ts     (membaca isi file)
 //   - processBatches() dari src/lib/batchProcessor.ts (mengirim per kelompok)
-//   - fetch ke /api/process/clear                     (mengosongkan data lama)
+//   - fetch ke /api/process/start|preview|commit|cancel (sesi upload aman, 9r)
 //
 // DIPAKAI DI: src/app/upload/page.tsx
 //
-// TIGA TAHAP yang dijalankan startPipeline() di bawah:
+// TAHAP yang dijalankan startPipeline() di bawah (9r — DAT lama tidak disentuh sampai dikonfirmasi):
 //   Tahap 1 — baca dan urai file
-//   Tahap 2 — kosongkan data lama
-//   Tahap 3 — kirim data baru per kelompok 500 baris
+//   Tahap 2 — buka sesi upload (/api/process/start; hanya satu upload pada satu waktu)
+//   Tahap 3 — kirim data per kelompok 500 baris ke tabel sementara
+//   Tahap 4 — tampilkan ringkasan perubahan (/api/process/preview) → user konfirmasi
+//   Tahap 5 — ganti DAT sekaligus dalam satu transaksi (/api/process/commit)
+// Gagal / batal di tahap mana pun → sesi dibatalkan, DAT lama tetap utuh.
 // ═══════════════════════════════════════════════════════════════════════════
 "use client";
 
@@ -27,10 +30,11 @@
  *   5. Detailed success / error summary
  */
 
-import { useState, useCallback, useRef, useReducer } from "react";
+import { useState, useCallback, useRef, useReducer, useEffect } from "react";
 import { parseTxtFile } from "@/lib/txtParser";
 import { processBatches } from "@/lib/batchProcessor";
 import type { PipelineState, PipelinePhase, ProcessSummary } from "@/lib/types";
+import type { DATPreview } from "@/lib/datUpload";
 
 // ═══ LOGIC PENGATUR TAHAPAN LAYAR — MULAI (baris 20-~199) ══════════════════
 // Halaman ini punya banyak tahap yang berurutan: menunggu file, sedang mengurai,
@@ -52,8 +56,11 @@ type Action =
   | { type: "PARSE_PROGRESS"; value: number }
   | { type: "PROCESS_START"; totalBatches: number }
   | { type: "BATCH_DONE"; current: number; total: number; progress: number }
-  | { type: "SUCCESS"; summary: ProcessSummary }
-  | { type: "ERROR"; message: string; detail: string }
+  | { type: "REVIEW"; summary: ProcessSummary; preview: DATPreview }
+  | { type: "COMMIT_START" }
+  | { type: "COMMIT_BACK"; preview: DATPreview }
+  | { type: "SUCCESS"; summary: ProcessSummary; commit: NonNullable<PipelineState["commit"]> }
+  | { type: "ERROR"; message: string; detail: string; canForce?: boolean }
   | { type: "RESET" };
 
 const initialState: PipelineState = {
@@ -106,14 +113,21 @@ function reducer(state: PipelineState, action: Action): PipelineState {
         totalBatches: action.total,
         batchProgress: action.progress,
       };
+    case "REVIEW":
+      return { ...state, phase: "reviewing", summary: action.summary, preview: action.preview };
+    case "COMMIT_START":
+      return { ...state, phase: "committing" };
+    case "COMMIT_BACK":
+      return { ...state, phase: "reviewing", preview: action.preview };
     case "SUCCESS":
-      return { ...state, phase: "success", summary: action.summary };
+      return { ...state, phase: "success", summary: action.summary, commit: action.commit };
     case "ERROR":
       return {
         ...state,
         phase: "error",
         errorMessage: action.message,
         errorDetail: action.detail,
+        canForce: !!action.canForce,
       };
     case "RESET":
       return { ...initialState };
@@ -162,11 +176,20 @@ function PhaseIcon({ phase }: { phase: PipelinePhase }) {
       </div>
     );
 
-  if (phase === "parsing" || phase === "processing")
+  if (phase === "parsing" || phase === "processing" || phase === "committing")
     return (
       <div className={`${base} w-12 h-12 bg-blue-500/10 border-blue-500/20`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-blue-400 animate-spin" style={{ animationDuration: "1.2s" }}>
           <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+        </svg>
+      </div>
+    );
+
+  if (phase === "reviewing")
+    return (
+      <div className={`${base} w-12 h-12 bg-amber-500/10 border-amber-500/20`}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-amber-400">
+          <path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
         </svg>
       </div>
     );
@@ -228,6 +251,88 @@ function SummaryGrid({ summary }: { summary: ProcessSummary }) {
   );
 }
 
+// ─── Ringkasan perubahan (9r) ──────────────────────────────────────────────────
+
+const nf = (n: number) => n.toLocaleString("id-ID");
+
+function DeltaTile({ label, value, tone = "text-white", hint }: { label: string; value: string; tone?: string; hint?: string }) {
+  return (
+    <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2.5" title={hint}>
+      <p className={`text-[15px] font-bold font-mono ${tone}`}>{value}</p>
+      <p className="text-slate-600 text-[10px] mt-0.5 uppercase tracking-wider">{label}</p>
+    </div>
+  );
+}
+
+function ReviewPanel({ preview: p, ack, onAck, disabled }: {
+  preview: DATPreview; ack: boolean; onAck: (v: boolean) => void; disabled: boolean;
+}) {
+  const [showKode, setShowKode] = useState(false);
+  const selisih = p.baru - p.lama;
+  return (
+    <div className="space-y-3" data-testid="dat-review">
+      <div className="grid grid-cols-3 gap-2">
+        <DeltaTile label="DAT sekarang → file baru" value={`${nf(p.lama)} → ${nf(p.baru)}`}
+          tone={selisih < 0 ? "text-amber-400" : "text-white"} />
+        <DeltaTile label="Aset keluar (tidak ada di file)" value={nf(p.keluar)} tone={p.keluar ? "text-amber-400" : "text-slate-500"} />
+        <DeltaTile label="Aset baru" value={nf(p.masuk)} tone={p.masuk ? "text-emerald-400" : "text-slate-500"} />
+        <DeltaTile label="Catatan Monitoring terhapus" value={`${nf(p.catatan_terhapus)} / ${nf(p.catatan_total)}`}
+          tone={p.catatan_terhapus ? "text-rose-400" : "text-slate-500"} hint="Catatan milik kode yang tidak ada lagi di file baru" />
+        <DeltaTile label="Tag Allocated lepas" value={nf(p.allocated_lepas)} tone={p.allocated_lepas ? "text-amber-400" : "text-slate-500"}
+          hint="Aset ber-tag Allocated yang tidak ada lagi di file baru (biasanya sudah dimutasi)" />
+        <DeltaTile label="Cost center berubah" value={nf(p.per_toko.length)} tone="text-cyan-400" />
+      </div>
+
+      {p.per_toko.length > 0 && (
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+          <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-2">Jumlah aset per cost center (yang berubah)</p>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-1 max-h-32 overflow-y-auto">
+            {p.per_toko.map((t) => (
+              <div key={t.toko} className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-slate-400 truncate">{t.toko}</span>
+                <span className={t.baru === 0 ? "text-rose-400" : t.baru < t.lama ? "text-amber-400" : "text-emerald-400"}>
+                  {nf(t.lama)} → {nf(t.baru)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {p.contoh_keluar.length > 0 && (
+        <div>
+          <button type="button" onClick={() => setShowKode((v) => !v)} className="text-[11px] text-slate-400 hover:text-white underline underline-offset-2">
+            {showKode ? "Sembunyikan" : "Lihat"} contoh kode yang keluar ({p.contoh_keluar.length}{p.keluar > p.contoh_keluar.length ? ` dari ${nf(p.keluar)}` : ""})
+          </button>
+          {showKode && <p className="mt-1 text-[11px] font-mono text-slate-400 break-words">{p.contoh_keluar.join(", ")}</p>}
+        </div>
+      )}
+
+      {p.peringatan.length > 0 ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3 space-y-1.5" role="alert">
+          <p className="text-amber-400 text-[12px] font-semibold">Periksa dulu sebelum mengganti DAT:</p>
+          {p.peringatan.map((w) => <p key={w} className="text-amber-300 text-[11px] leading-relaxed">• {w}</p>)}
+          <label className="flex items-center gap-2 pt-1 text-[12px] text-slate-200 cursor-pointer">
+            <input type="checkbox" checked={ack} disabled={disabled} onChange={(e) => onAck(e.target.checked)} />
+            Saya sudah cek, file ini benar — tetap ganti DAT
+          </label>
+        </div>
+      ) : (
+        <p className="text-[11px] text-emerald-400">✓ Tidak ada yang mencurigakan. DAT yang dipakai aplikasi baru berganti setelah Anda klik “Ganti DAT sekarang”.</p>
+      )}
+    </div>
+  );
+}
+
+function CommitSummary({ c }: { c: NonNullable<PipelineState["commit"]> }) {
+  return (
+    <p className="text-[11px] text-slate-400 leading-relaxed">
+      DAT {nf(c.lama)} → <b className="text-white">{nf(c.baru)}</b> baris · {nf(c.keluar)} aset keluar · {nf(c.masuk)} aset baru ·{" "}
+      {nf(c.catatan_terhapus)} catatan Monitoring dihapus{c.dikonfirmasi ? " · peringatan dikonfirmasi" : ""}.
+    </p>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 // ═══ KOMPONEN UTAMA — MULAI (baris 203-akhir) ══════════════════════════════
@@ -285,8 +390,28 @@ export default function UploadSection() {
   // Inilah fungsi yang berjalan saat tombol Proses ditekan.
   // ── Pipeline trigger ────────────────────────────────────────────────────────
 
-  const startPipeline = async () => {
-    if (!state.file || state.phase !== "selected") return;
+  // uploadIdRef: sesi upload yang sedang dibuka (dipakai tombol Batal & halaman ditutup).
+  const uploadIdRef = useRef<string | null>(null);
+  const [ack, setAck] = useState(false);
+
+  const cancelSession = useCallback(async () => {
+    const id = uploadIdRef.current;
+    uploadIdRef.current = null;
+    if (!id) return;
+    try {
+      await fetch("/api/process/cancel", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: id }), keepalive: true,
+      });
+    } catch { /* sesi ditinggal → otomatis batal setelah 30 menit */ }
+  }, []);
+
+  const fail = useCallback(async (message: string, detail: string, canForce = false) => {
+    await cancelSession();
+    dispatch({ type: "ERROR", message, detail, canForce });
+  }, [cancelSession]);
+
+  const startPipeline = async (force = false) => {
+    if (!state.file || (state.phase !== "selected" && !(state.phase === "error" && state.canForce))) return;
 
     // AbortController adalah alat bawaan browser untuk membatalkan pekerjaan
     // yang sedang berjalan. Objek signal-nya nanti diteruskan sampai ke fetch
@@ -294,6 +419,7 @@ export default function UploadSection() {
     // permintaan — bukan sekadar menyembunyikan tampilan.
     abortRef.current = new AbortController();
     const { signal } = abortRef.current;
+    setAck(false);
 
     // Phase 1: Parse
     dispatch({ type: "PARSE_START" });
@@ -301,8 +427,6 @@ export default function UploadSection() {
     // Pembacaan file berjalan sekaligus tanpa jeda, jadi tidak ada kemajuan
     // nyata yang bisa dilaporkan. Angka yang bergerak di sini hanya untuk
     // memberi tahu pengguna bahwa aplikasi sedang bekerja, bukan membeku.
-    // Batasnya sengaja 88 persen — sisanya diisi setelah pembacaan selesai.
-    // Animate parse progress (XLSX.read is sync under the hood)
     let fakeProgress = 0;
     const parseTimer = setInterval(() => {
       fakeProgress = Math.min(fakeProgress + Math.random() * 18 + 8, 88);
@@ -310,113 +434,143 @@ export default function UploadSection() {
     }, 80);
 
     // ─── TAHAP 1: baca dan urai file ──────────────────────────────────────
-    // Di sinilah parseTxtFile() dari src/lib/txtParser.ts dipanggil.
-    // Hasilnya berupa records (baris yang berhasil dibaca) dan skippedRows.
     let parseResult;
     try {
       parseResult = await parseTxtFile(state.file);
     } catch (err: unknown) {
       clearInterval(parseTimer);
-      dispatch({
-        type: "ERROR",
-        message: "Gagal membaca file Excel.",
-        detail: err instanceof Error ? err.message : String(err),
-      });
+      dispatch({ type: "ERROR", message: "Gagal membaca file DAT.", detail: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    clearInterval(parseTimer);
+    dispatch({ type: "PARSE_PROGRESS", value: 100 });
+    if (signal.aborted) return;
+
+    const { records, skippedRows } = parseResult;
+    if (records.length === 0) {
+      dispatch({ type: "ERROR", message: "File tidak berisi baris aset yang valid.", detail: "DAT lama tidak diubah. Periksa apakah file yang dipilih benar." });
       return;
     }
 
-    clearInterval(parseTimer);
-    dispatch({ type: "PARSE_PROGRESS", value: 100 });
-
-    if (signal.aborted) return;
-
-    // ─── TAHAP 2: kosongkan data lama ─────────────────────────────────────
-    // Alasan strategi hapus-lalu-isi: file DAT adalah potret kondisi pada satu
-    // waktu, bukan catatan transaksi. Aset yang sudah dihapus di Oracle harus
-    // ikut hilang di sini. Kalau datanya cuma diperbarui, aset lama akan
-    // menumpuk selamanya.
-    // Phase 2: Clear existing data — sekali sebelum batch pertama
-    // Bagian dari Full Replace Strategy: DELETE semua assets_raw dulu,
-    // baru INSERT fresh. Dipisah dari /api/process agar tidak terpanggil
-    // di setiap batch request.
+    // ─── TAHAP 2: buka sesi upload ────────────────────────────────────────
+    // DAT lama TIDAK dihapus di sini (9r). Server hanya mengizinkan satu upload pada satu waktu.
     try {
-      const clearRes = await fetch("/api/process/clear", {
+      const res = await fetch("/api/process/start", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_name: state.fileName, total_rows: records.length, force }),
         signal,
       });
-      const clearJson = await clearRes.json();
-      if (!clearJson.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.upload_id) {
         dispatch({
           type: "ERROR",
-          message: "Gagal menghapus data lama.",
-          detail: clearJson.error ?? "Unknown error dari /api/process/clear",
+          message: res.status === 409 ? "Ada upload DAT lain yang sedang berjalan." : "Gagal memulai upload.",
+          detail: json.error ?? `HTTP ${res.status}`,
+          canForce: res.status === 409,
         });
         return;
       }
+      uploadIdRef.current = json.upload_id as string;
     } catch (err: unknown) {
-      // Pembatalan oleh pengguna bukan kesalahan, jadi tidak perlu menampilkan
-      // pesan error. Cukup keluar diam-diam.
       if (err instanceof DOMException && err.name === "AbortError") return;
-      dispatch({
-        type: "ERROR",
-        message: "Gagal menghapus data lama.",
-        detail: err instanceof Error ? err.message : String(err),
-      });
+      dispatch({ type: "ERROR", message: "Gagal memulai upload.", detail: err instanceof Error ? err.message : String(err) });
       return;
     }
+    const uploadId = uploadIdRef.current!;
+    if (signal.aborted) { await cancelSession(); return; }
 
-    if (signal.aborted) return;
-
-    // ─── TAHAP 3: kirim data per kelompok ─────────────────────────────────
-    // Math.ceil dipakai supaya sisa yang tidak genap tetap dihitung satu kelompok.
-    // Contohnya 1.200 baris menjadi 3 kelompok, bukan 2.
-    // Phase 3: Batch processing
-    const { records, skippedRows } = parseResult;
+    // ─── TAHAP 3: kirim data per kelompok (ke tabel sementara) ────────────
     const totalBatches = Math.ceil(records.length / 500);
     dispatch({ type: "PROCESS_START", totalBatches });
 
-    let summary;
+    let summary: ProcessSummary;
     try {
-      // Perhatikan bentuk pemanggilannya: fungsi di baris 320-327 dikirim
-      // sebagai parameter ke processBatches, lalu dipanggil balik dari sana
-      // setiap satu kelompok selesai. Inilah yang menggerakkan bar kemajuan.
-      // Cara ini membuat batchProcessor tidak perlu tahu apa pun soal React.
       summary = await processBatches(
+        uploadId,
         records,
         skippedRows,
         (evt) => {
-          dispatch({
-            type: "BATCH_DONE",
-            current: evt.batchIndex,
-            total: evt.totalBatches,
-            progress: evt.percentComplete,
-          });
+          dispatch({ type: "BATCH_DONE", current: evt.batchIndex, total: evt.totalBatches, progress: evt.percentComplete });
         },
         signal
       );
     } catch (err: unknown) {
-      dispatch({
-        type: "ERROR",
-        message: "Kesalahan saat pemrosesan batch.",
-        detail: err instanceof Error ? err.message : String(err),
-      });
+      if (err instanceof DOMException && err.name === "AbortError") { await cancelSession(); return; }
+      await fail("Upload dihentikan — DAT lama tidak berubah.", err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (signal.aborted) { await cancelSession(); return; }
+    if (summary.failedBatches > 0) {
+      await fail("Upload dihentikan — DAT lama tidak berubah.", summary.errors[0] ?? "Ada batch yang gagal dikirim. Periksa koneksi lalu ulangi.");
       return;
     }
 
-    // Gagal seluruhnya diperlakukan berbeda dengan gagal sebagian. Kalau hanya
-    // sebagian, hasilnya tetap dianggap berhasil dan jumlah kegagalan
-    // ditampilkan di ringkasan — sebagian data masuk lebih baik daripada batal.
-    // Phase 3: Final state
-    if (summary.failedBatches === summary.totalBatches) {
-      dispatch({
-        type: "ERROR",
-        message: "Semua batch gagal diproses.",
-        detail: summary.errors[0] ?? "Periksa koneksi jaringan dan coba lagi.",
+    // ─── TAHAP 4: ringkasan perubahan ─────────────────────────────────────
+    try {
+      const res = await fetch("/api/process/preview", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: uploadId }), signal,
       });
-    } else {
-      dispatch({ type: "SUCCESS", summary });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.preview) {
+        await fail("Gagal menyiapkan ringkasan — DAT lama tidak berubah.", json.error ?? `HTTP ${res.status}`);
+        return;
+      }
+      dispatch({ type: "REVIEW", summary, preview: json.preview as DATPreview });
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") { await cancelSession(); return; }
+      await fail("Gagal menyiapkan ringkasan — DAT lama tidak berubah.", err instanceof Error ? err.message : String(err));
     }
   };
+
+  // ─── TAHAP 5: ganti DAT (setelah user mengonfirmasi ringkasan) ──────────
+  const commitUpload = async () => {
+    const uploadId = uploadIdRef.current;
+    if (!uploadId || state.phase !== "reviewing" || !state.summary || !state.preview) return;
+    const preview = state.preview;
+    const summary = state.summary;
+    dispatch({ type: "COMMIT_START" });
+    try {
+      const res = await fetch("/api/process/commit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ upload_id: uploadId, confirm: ack }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ringkasan) {
+        uploadIdRef.current = null;
+        dispatch({ type: "SUCCESS", summary, commit: json.ringkasan });
+        return;
+      }
+      if (res.status === 409 && Array.isArray(json.peringatan)) {
+        // Peringatan baru muncul sejak ringkasan dibuat → tampilkan & minta centang lagi.
+        setAck(false);
+        dispatch({ type: "COMMIT_BACK", preview: { ...preview, peringatan: json.peringatan } });
+        return;
+      }
+      await fail("Gagal mengganti DAT — DAT lama tidak berubah.", json.error ?? `HTTP ${res.status}`);
+    } catch (err: unknown) {
+      // Jaringan putus SAAT commit: transaksi di server bisa sudah selesai atau belum.
+      dispatch({
+        type: "ERROR",
+        message: "Koneksi terputus saat mengganti DAT.",
+        detail: `${err instanceof Error ? err.message : String(err)}. Cek "DAT terakhir" di sidebar / Monitoring: bila waktunya belum berubah, DAT lama masih utuh — ulangi upload.`,
+      });
+    }
+  };
+
+  // Peringatan saat menutup / memuat ulang halaman di tengah proses.
+  useEffect(() => {
+    const busy = ["parsing", "processing", "reviewing", "committing"].includes(state.phase);
+    if (!busy) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      if (uploadIdRef.current && state.phase !== "committing") {
+        navigator.sendBeacon?.("/api/process/cancel", new Blob([JSON.stringify({ upload_id: uploadIdRef.current })], { type: "application/json" }));
+      }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [state.phase]);
   // ═══ LOGIC PEMICU SELURUH PROSES — SELESAI ══════════════════════════════
 
   // Membatalkan pekerjaan yang sedang berjalan lalu mengembalikan layar
@@ -424,11 +578,15 @@ export default function UploadSection() {
   // supaya tidak error kalau ternyata belum ada proses yang berjalan.
   const cancelUpload = () => {
     abortRef.current?.abort();
+    void cancelSession();
+    setAck(false);
     dispatch({ type: "RESET" });
   };
 
   const reset = () => {
     abortRef.current?.abort();
+    void cancelSession();
+    setAck(false);
     dispatch({ type: "RESET" });
     setShowErrors(false);
     if (inputRef.current) inputRef.current.value = "";
@@ -441,11 +599,13 @@ export default function UploadSection() {
     selected: "border-cyan-500/30 bg-cyan-500/[0.03] cursor-default",
     parsing: "border-blue-500/30 bg-blue-500/[0.03] cursor-default",
     processing: "border-blue-500/30 bg-blue-500/[0.03] cursor-default",
+    reviewing: "border-amber-500/30 bg-amber-500/[0.03] cursor-default",
+    committing: "border-blue-500/30 bg-blue-500/[0.03] cursor-default",
     success: "border-emerald-500/30 bg-emerald-500/[0.03] cursor-default",
     error: "border-rose-500/30 bg-rose-500/[0.03] cursor-default",
   };
 
-  const isProcessing = state.phase === "parsing" || state.phase === "processing";
+  const isProcessing = state.phase === "parsing" || state.phase === "processing" || state.phase === "reviewing" || state.phase === "committing";
 
   return (
     <div className="bg-[#111827] border border-white/[0.06] rounded-2xl p-5 flex flex-col gap-4">
@@ -462,14 +622,14 @@ export default function UploadSection() {
           <span className="text-[10px] font-medium px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 uppercase tracking-wider">
             DAT Import
           </span>
-          {state.phase === "success" && (state.summary?.failedBatches ?? 0) === 0 && (
+          {state.phase === "success" && (
             <span className="text-[10px] font-medium px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase tracking-wider">
               ✓ Selesai
             </span>
           )}
-          {state.phase === "success" && (state.summary?.failedBatches ?? 0) > 0 && (
+          {state.phase === "reviewing" && (
             <span className="text-[10px] font-medium px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 uppercase tracking-wider">
-              ⚠ Parsial
+              Menunggu konfirmasi
             </span>
           )}
         </div>
@@ -591,17 +751,28 @@ export default function UploadSection() {
           </div>
         )}
 
+        {/* REVIEWING / COMMITTING */}
+        {(state.phase === "reviewing" || state.phase === "committing") && (
+          <div className="w-full max-w-md flex items-center gap-4">
+            <PhaseIcon phase={state.phase} />
+            <div className="min-w-0">
+              <p className={`text-[13px] font-semibold ${state.phase === "reviewing" ? "text-amber-400" : "text-blue-400"}`}>
+                {state.phase === "reviewing" ? "Data siap — cek ringkasan di bawah" : "Mengganti DAT…"}
+              </p>
+              <p className="text-slate-500 text-[11px] mt-0.5 truncate">
+                {state.fileName} · {state.phase === "reviewing" ? "DAT yang dipakai aplikasi belum berubah" : "jangan tutup halaman ini"}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* SUCCESS */}
         {state.phase === "success" && state.summary && (
           <div className="w-full max-w-md">
             <div className="flex items-center gap-4">
               <PhaseIcon phase="success" />
               <div>
-                <p className="text-emerald-400 text-[13px] font-semibold">
-                  {(state.summary.failedBatches ?? 0) > 0
-                    ? `Selesai dengan ${state.summary.failedBatches} batch gagal`
-                    : "Semua data berhasil diproses!"}
-                </p>
+                <p className="text-emerald-400 text-[13px] font-semibold">DAT berhasil diganti!</p>
                 <p className="text-slate-500 text-[11px] mt-0.5">{state.fileName}</p>
               </div>
             </div>
@@ -620,9 +791,15 @@ export default function UploadSection() {
         )}
       </div>
 
+      {/* Ringkasan perubahan sebelum ganti DAT (9r) */}
+      {(state.phase === "reviewing" || state.phase === "committing") && state.preview && (
+        <ReviewPanel preview={state.preview} ack={ack} onAck={setAck} disabled={state.phase === "committing"} />
+      )}
+
       {/* Success summary */}
       {state.phase === "success" && state.summary && (
         <div>
+          {state.commit && <CommitSummary c={state.commit} />}
           <SummaryGrid summary={state.summary} />
           {state.summary.errors.length > 0 && (
             <div className="mt-3">
@@ -690,7 +867,7 @@ export default function UploadSection() {
         {state.phase === "selected" && (
           <>
             <button
-              onClick={startPipeline}
+              onClick={() => startPipeline(false)}
               className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-[12px] font-semibold px-5 py-2 rounded-xl hover:from-cyan-400 hover:to-blue-500 transition-all shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/30"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -705,7 +882,7 @@ export default function UploadSection() {
           </>
         )}
 
-        {isProcessing && (
+        {isProcessing && state.phase !== "committing" && (
           <button
             onClick={cancelUpload}
             className="flex items-center gap-2 bg-white/[0.05] border border-rose-500/20 text-rose-400 text-[12px] font-medium px-4 py-2 rounded-xl hover:bg-rose-500/10 transition-all"
@@ -714,6 +891,26 @@ export default function UploadSection() {
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
             Batalkan
+          </button>
+        )}
+
+        {state.phase === "error" && state.canForce && state.file && (
+          <button
+            onClick={() => startPipeline(true)}
+            title="Batalkan upload yang sedang berjalan milik user lain, lalu upload file ini"
+            className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[12px] font-semibold px-4 py-2 rounded-xl hover:bg-amber-500/20 transition-all"
+          >
+            Ambil alih & upload file ini
+          </button>
+        )}
+
+        {state.phase === "reviewing" && state.preview && (
+          <button
+            onClick={commitUpload}
+            disabled={state.preview.peringatan.length > 0 && !ack}
+            className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-[12px] font-semibold px-5 py-2 rounded-xl hover:from-cyan-400 hover:to-blue-500 transition-all shadow-lg shadow-cyan-500/20 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Ganti DAT sekarang
           </button>
         )}
 
@@ -731,8 +928,11 @@ export default function UploadSection() {
         )}
         {state.phase === "processing" && (
           <p className="text-slate-500 text-[11px]">
-            Mengirim <span className="text-slate-400 font-mono">{state.totalBatches}</span> batch ke server…
+            Mengirim <span className="text-slate-400 font-mono">{state.totalBatches}</span> batch ke server… DAT lama belum diubah.
           </p>
+        )}
+        {state.phase === "committing" && (
+          <p className="text-slate-500 text-[11px]">Mengganti DAT dalam satu langkah…</p>
         )}
       </div>
     </div>

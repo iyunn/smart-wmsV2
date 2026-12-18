@@ -14,7 +14,7 @@ import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
-import { GUDANG_WARNA_KELAS, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
+import { GUDANG_WARNA_KELAS, SUMBER_FISIK_LABEL, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
 interface Sesi { id: string; nomor: string; gudang: string; jenis_filter: string[]; tanggal: string; petugas: string; catatan: string; status: string; finished_by: string | null; finished_at: string | null }
 interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan }
@@ -43,7 +43,7 @@ function potret(rows: (SoItemRow | undefined)[], kolom: Kolom[]): Snap[] {
 const kolomDari = (p: object): Kolom[] => (["hasil", "lokasi", "keterangan"] as Kolom[]).filter((k) => k in p || (k === "hasil" && "peminjam" in p));
 const waktu = (iso: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
   .format(new Date(iso)).replace(":", ".");
-type Filter = "all" | "kosong" | FisikStatus;
+type Filter = "all" | "kosong" | "alokasi" | "konflik" | FisikStatus;
 
 export default function Page() {
   return <Suspense fallback={null}><InputSO /></Suspense>;
@@ -124,6 +124,8 @@ function InputSO() {
     return r;
   }, [items]);
 
+  const nAlokasi = useMemo(() => items.filter((i) => i.alokasi).length, [items]);
+  const nKonflik = useMemo(() => items.filter((i) => i.konflik).length, [items]);
   const perGudang = useMemo(() => {
     const m: Record<string, number> = {};
     for (const i of items) m[i.gudang] = (m[i.gudang] ?? 0) + 1;
@@ -132,9 +134,9 @@ function InputSO() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return items.filter((i) =>
-      (filter === "all" || (filter === "kosong" ? !i.hasil : i.hasil === filter)) &&
+      (filter === "all" || (filter === "kosong" ? !i.hasil : filter === "alokasi" ? !!i.alokasi : filter === "konflik" ? !!i.konflik : i.hasil === filter)) &&
       (gudangF === "all" || i.gudang === gudangF) &&
-      (!s || [i.kode_asset, i.deskripsi, i.lokasi, i.jenis, i.merk, i.keterangan].some((v) => v.toLowerCase().includes(s))));
+      (!s || [i.kode_asset, i.deskripsi, i.lokasi, i.jenis, i.merk, i.keterangan, i.alokasi?.kode ?? "", i.alokasi?.no_sj ?? ""].some((v) => v.toLowerCase().includes(s))));
   }, [items, filter, gudangF, q]);
   useEffect(() => { setSel(new Set()); setMassalPinjam(false); }, [filter, gudangF, q]);
 
@@ -299,10 +301,11 @@ function InputSO() {
                     <>
                       <button onClick={async () => {
                         const n = items.length - ring.terisi;
-                        if (n === 0 || !window.confirm(`Tandai ${n} aset yang belum diisi sebagai B (Baik)? Pastikan aset yang hilang/rusak/dll sudah ditandai.`)) return;
+                        const nAlok = items.filter((i) => !i.hasil && i.alokasi).length;
+                        if (n === 0 || !window.confirm(`Tandai ${n} aset yang belum diisi sebagai B (Baik)?${nAlok ? ` ${nAlok} di antaranya sedang dialokasikan (SJ keluar) → diisi M (Mutasi).` : ""} Pastikan aset yang hilang/rusak/dll sudah ditandai.`)) return;
                         const sebelum = potret(items.filter((i) => !i.hasil), ["hasil"]);
                         const r = await aksi({ aksi: "isi_sisa_baik" });
-                        if (r) { setNotice(`${r.diisi} aset ditandai Baik. Ctrl+Z untuk mengurungkan.`); catatUrung(`Sisa = Baik (${r.diisi} aset)`, sebelum); }
+                        if (r) { setNotice(`${r.baik} aset ditandai Baik${r.mutasi ? `, ${r.mutasi} aset dialokasikan ditandai Mutasi` : ""}. Ctrl+Z untuk mengurungkan.`); catatUrung(`Sisa = Baik (${r.diisi} aset)`, sebelum); }
                       }} className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-heading">Sisa = Baik</button>
                       <button onClick={() => { if (window.confirm("Batalkan stock opname ini? Hasil yang sudah diisi tidak diterapkan ke Data Fisik.")) aksi({ aksi: "batal" }); }}
                         className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-danger-700">Batalkan</button>
@@ -339,10 +342,12 @@ function InputSO() {
                   </div>
                 )}
                 <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter hasil">
-                  {(["all", "kosong", ...FISIK_STATUS] as Filter[]).map((f) => (
+                  {(["all", "kosong", ...FISIK_STATUS, ...(nAlokasi ? ["alokasi"] : []), ...(nKonflik ? ["konflik"] : [])] as Filter[]).map((f) => (
                     <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
-                      className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${filter === f ? "border-brand-500/50 bg-brand-50 text-brand-700" : "border-line text-muted hover:text-heading"}`}>
-                      {f === "all" ? `Semua ${items.length}` : f === "kosong" ? `Belum diisi ${items.length - ring.terisi}` : `${FISIK_LABEL[f].kode} ${FISIK_LABEL[f].label} ${ring.per[f]}`}
+                      className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${filter === f ? "border-brand-500/50 bg-brand-50 text-brand-700" : f === "konflik" ? "border-warning/40 text-warning-700" : "border-line text-muted hover:text-heading"}`}>
+                      {f === "all" ? `Semua ${items.length}` : f === "kosong" ? `Belum diisi ${items.length - ring.terisi}`
+                        : f === "alokasi" ? `→ Dialokasikan ${nAlokasi}` : f === "konflik" ? `⚠ Berubah sesudah dihitung ${nKonflik}`
+                        : `${FISIK_LABEL[f].kode} ${FISIK_LABEL[f].label} ${ring.per[f]}`}
                     </button>
                   ))}
                 </div>
@@ -434,6 +439,18 @@ function InputSO() {
                         <span className="min-w-0">
                           <span className="block truncate text-[12px] text-body" title={it.deskripsi}>{it.deskripsi}</span>
                           {rowErr[it.kode_asset] && <span className="block text-[11px] text-danger-700">{rowErr[it.kode_asset]}</span>}
+                          {it.alokasi && (
+                            <span className="block truncate text-[11px] font-semibold text-brand-700" data-testid="so-alokasi"
+                              title={`Sedang dialokasikan lewat SJ keluar ${it.alokasi.no_sj} (${it.alokasi.tanggal}) ke ${it.alokasi.kode}${it.alokasi.nama ? " — " + it.alokasi.nama : ""}. Hasil M diisi otomatis; ubah ke B bila barang masih ada di gudang.`}>
+                              → {it.alokasi.kode} · {it.alokasi.no_sj}
+                            </span>
+                          )}
+                          {it.konflik && (
+                            <span className="block truncate text-[11px] font-semibold text-warning-700" data-testid="so-konflik"
+                              title="Data Fisik aset ini berubah sesudah baris ini dihitung. Saat SO diselesaikan baris ini DILEWATI (status terbaru dipertahankan). Isi ulang hasilnya bila hasil SO yang benar.">
+                              ⚠ Sesudah dihitung berubah jadi {FISIK_LABEL[it.konflik.status].label} lewat {SUMBER_FISIK_LABEL[it.konflik.sumber] ?? it.konflik.sumber}
+                            </span>
+                          )}
                           {it.hasil && it.diisi_at && <span className="block text-[10px] text-dim" title="Terakhir diisi">diisi {it.diisi_oleh} · {waktu(it.diisi_at)}</span>}
                           {it.hasil === "dipinjam" && pinjamFor !== it.kode_asset && (
                             <button type="button" disabled={terkunci} onClick={() => setPinjamFor(it.kode_asset)}
@@ -491,9 +508,13 @@ function InputSO() {
         </main>
       </div>
       {selesaiOpen && data && (
-        <SelesaiModal kosong={items.length - ring.terisi} total={items.length} per={ring.per} atLebih={data.at_lebih.length}
+        <SelesaiModal kosong={items.length - ring.terisi} total={items.length} per={ring.per} atLebih={data.at_lebih.length} konflik={nKonflik}
           onClose={() => setSelesaiOpen(false)}
-          onSelesai={async (izinkan) => { const r = await aksi({ aksi: "selesai", izinkan_kosong: izinkan }); setSelesaiOpen(false); if (r) setNotice("Stock opname selesai — Data Fisik sudah diperbarui."); }} />
+          onSelesai={async (izinkan) => {
+            const r = await aksi({ aksi: "selesai", izinkan_kosong: izinkan }); setSelesaiOpen(false);
+            const lewat = r?.ringkasan?.dilewati?.length ?? 0;
+            if (r) setNotice(`Stock opname selesai — Data Fisik sudah diperbarui.${lewat ? ` ${lewat} aset dilewati karena berubah sesudah dihitung (lihat Laporan SO).` : ""}`);
+          }} />
       )}
     </div>
   );
@@ -571,8 +592,8 @@ function AtLebih({ rows, terkunci, onAksi }: { rows: SoAtLebihRow[]; terkunci: b
   );
 }
 
-function SelesaiModal({ kosong, total, per, atLebih, onClose, onSelesai }: {
-  kosong: number; total: number; per: Record<FisikStatus, number>; atLebih: number; onClose: () => void; onSelesai: (izinkanKosong: boolean) => Promise<void>;
+function SelesaiModal({ kosong, total, per, atLebih, konflik, onClose, onSelesai }: {
+  kosong: number; total: number; per: Record<FisikStatus, number>; atLebih: number; konflik: number; onClose: () => void; onSelesai: (izinkanKosong: boolean) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const go = async (izinkan: boolean) => { setBusy(true); await onSelesai(izinkan); setBusy(false); };
@@ -585,6 +606,12 @@ function SelesaiModal({ kosong, total, per, atLebih, onClose, onSelesai }: {
           {FISIK_STATUS.map((s) => <li key={s} className="rounded-lg border border-line px-2 py-1.5"><b className="font-mono">{FISIK_LABEL[s].kode}</b> {FISIK_LABEL[s].label}: <b className="tabular-nums">{per[s]}</b></li>)}
         </ul>
         <p className="mt-2 text-[12px] text-muted">AT Lebih: {atLebih} baris · Total aset: {total}</p>
+        {konflik > 0 && (
+          <p className="mt-3 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-[12px] text-warning-700" data-testid="selesai-konflik">
+            <b>{konflik} aset dilewati:</b> Data Fisik-nya berubah lewat Surat Jalan / edit manual sesudah dihitung, jadi status terbaru
+            dipertahankan. Isi ulang hasilnya dulu bila hasil SO yang benar.
+          </p>
+        )}
         {kosong > 0 && (
           <p className="mt-3 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-[12px] text-warning-700">
             <b>{kosong} aset belum diisi.</b> Bila tetap diselesaikan, Data Fisik aset itu tidak diubah (tetap status sebelumnya).

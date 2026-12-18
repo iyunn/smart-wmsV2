@@ -286,16 +286,23 @@ const AllocationCell = memo(({
 
     setSaving(true);
     try {
-      const res = await fetch("/api/sj/report", {
+      const kirim = (konfirmasi: boolean) => fetch("/api/sj/report", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           item_id: itemId,
           kode_asset: next.kode_asset,
           mutasi_oracle_status: next.mutasi_oracle,
+          ...(konfirmasi ? { konfirmasi: true } : {}),
         }),
       });
-      const json = await res.json();
+      let res = await kirim(false);
+      let json = await res.json();
+      // Data Fisik kode Hilang / Rusak / Service / Dipinjam → minta konfirmasi dulu (bedah SO × Rekap Alokasi)
+      if (res.status === 409 && json.butuh_konfirmasi && window.confirm(json.error)) {
+        res = await kirim(true);
+        json = await res.json();
+      }
       if (json.success) {
         const merged: AllocationState = { ...next, mutasi_wt: mutasiWTRef.current };
         lastSaved.current = merged;

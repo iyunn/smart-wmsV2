@@ -7,10 +7,10 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
-import { GUDANG_WARNA_CETAK, type SoAtLebihRow, type SoItemRow, type SoRingkasan, summaryPerGudang, urutKKSO } from "@/lib/stockOpname";
+import { GUDANG_WARNA_CETAK, SUMBER_FISIK_LABEL, type SoAtLebihRow, type SoDilewati, type SoItemRow, type SoRingkasan, summaryPerGudang, urutKKSO } from "@/lib/stockOpname";
 
 interface Sesi { nomor: string; gudang: string; jenis_filter: string[]; tanggal: string; petugas: string; catatan: string; status: string; finished_by: string | null; finished_at: string | null }
-interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan }
+interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan; dilewati: SoDilewati[] }
 
 const tglPanjang = (s: string) => new Date(s + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 const KOLOM: FisikStatus[] = ["baik", "hilang", "rusak", "service", "mutasi", "dipinjam"]; // urutan KKSO: B H R S M D
@@ -63,6 +63,8 @@ function Cetak() {
         .so-print .gd { font-weight: bold; text-align: center; white-space: nowrap; }
         .so-print .meta td { border: none; padding: 1px 8px 1px 0; }
         .so-print .ttd td { border: none; text-align: center; padding-top: 4px; width: 33%; }
+        .so-print .ttd-blok { break-inside: avoid; page-break-inside: avoid; }
+        .so-print .alok { font-size: 8pt; font-style: italic; }
         .so-print .sec { margin-top: 12px; font-weight: bold; }
         .so-print .halaman-baru { break-before: page; page-break-before: always; padding-top: 4px; }
         .so-print .sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-top: 8px; }
@@ -119,18 +121,22 @@ function Kop({ judul, sesi, gudang }: { judul: string; sesi: Sesi; gudang: strin
   );
 }
 
+/** Blok tanda tangan — tidak pernah terpotong ke halaman berikutnya (break-inside: avoid). */
 function TandaTangan() {
   return (
-    <table className="ttd" style={{ marginTop: 22 }}><tbody>
+    <div className="ttd-blok">
+    <table className="ttd" style={{ marginTop: 18 }}><tbody>
       <tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Mengetahui,</td></tr>
       <tr><td style={{ height: 56 }} /><td /><td /></tr>
       <tr><td>(................................)</td><td>(................................)</td><td>(................................)</td></tr>
       <tr><td>Petugas SO</td><td>Pemeriksa</td><td>Kepala / SPV GA</td></tr>
     </tbody></table>
+    </div>
   );
 }
 
-const BARIS_AT_LEBIH = 15;
+// 12 baris: muat satu halaman A4 lanskap bersama kop & tanda tangan, juga saat browser menambah header/footer cetak.
+const BARIS_AT_LEBIH = 12;
 /** Lembar isian AT Lebih (fisik ada di gudang, tidak ada di daftar KKSO). */
 function AtLebihLembar() {
   return (
@@ -231,8 +237,8 @@ function KKSO({ rows }: { rows: SoItemRow[] }) {
                 <td className="c nw">{r.tanggal_dokumen}</td>
                 <td className="r">{rasio === null ? "-" : `${rasio}%`}</td>
                 <td>{r.lokasi_awal}</td>
-                {KOLOM.map((k) => <td key={k} className="kotak" />)}
-                <td />
+                {KOLOM.map((k) => <td key={k} className="kotak c">{r.alokasi && r.hasil === "mutasi" && k === "mutasi" ? "✓" : ""}</td>)}
+                <td className="alok">{r.alokasi ? `→ ${r.alokasi.kode} · ${r.alokasi.no_sj}` : ""}</td>
               </tr>
             );
           })}
@@ -241,6 +247,8 @@ function KKSO({ rows }: { rows: SoItemRow[] }) {
       <p style={{ marginTop: 4, fontSize: "8pt" }}>
         B = Baik (ada) · H = Hilang · R = Rusak · S = Service · M = Mutasi (sudah dipakai) · D = Dipinjam (tulis peminjam di Keterangan).
         Rasio = nilai buku ÷ harga perolehan (0% = nilai manfaat habis).
+        <b> → Toko · No. SJ</b> = aset sedang dialokasikan (SJ keluar, belum mutasi Oracle): M sudah dicentang sistem — bila barangnya
+        ternyata masih ada di gudang, coret M dan centang B.
       </p>
 
     </>
@@ -291,6 +299,21 @@ function Laporan({ data, rows }: { data: Data; rows: SoItemRow[] }) {
             <tr key={a.id}><td className="c">{i + 1}</td><td>{a.jenis}</td><td>{a.merk}</td><td className="mono">{a.serial_number}</td><td className="mono">{a.kode_label}</td><td className="c">{a.qty}</td><td>{a.kondisi}</td><td>{a.lokasi}</td><td>{a.keterangan}</td></tr>
           ))}</tbody>
         </table>
+      )}
+
+      {data.dilewati.length > 0 && (
+        <>
+          <div className="sec">DILEWATI — DATA FISIK BERUBAH SESUDAH DIHITUNG ({data.dilewati.length})</div>
+          <p style={{ margin: "2px 0 4px" }}>Hasil SO baris ini tidak diterapkan; status terbaru (dari Surat Jalan / edit manual) dipertahankan.</p>
+          <table style={{ marginTop: 4 }}>
+            <thead><tr><th style={{ width: 26 }}>No</th><th style={{ width: 92 }}>Kode Aset</th><th style={{ width: 90 }}>Hasil SO</th><th style={{ width: 90 }}>Status sekarang</th><th>Diubah lewat</th><th style={{ width: 150 }}>Waktu</th></tr></thead>
+            <tbody>{data.dilewati.map((d, i) => (
+              <tr key={d.kode_asset}><td className="c">{i + 1}</td><td className="mono">{d.kode_asset}</td><td>{FISIK_LABEL[d.hasil].label}</td>
+                <td><b>{FISIK_LABEL[d.status_sekarang].label}</b></td><td>{SUMBER_FISIK_LABEL[d.sumber] ?? d.sumber}</td>
+                <td className="nw">{new Date(d.at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB</td></tr>
+            ))}</tbody>
+          </table>
+        </>
       )}
 
       {kosong.length > 0 && <p style={{ marginTop: 8 }}>Catatan: {kosong.length} aset tidak diisi hasilnya; Data Fisik aset tersebut tidak diubah oleh SO ini.</p>}

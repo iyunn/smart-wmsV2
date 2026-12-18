@@ -4498,3 +4498,29 @@ Catatan User Fillian (tag "New" tidak perlu hilang otomatis):
 [VERIFIKASI] E2E: catatan Baru → Proses ("Sedang dikerjakan") → Selesai (waktu selesai tercatat) → klik Selesai lagi = Baru.
 Sub-menu Bounty: tertutup tinggi 0 & inert, 120 ms setelah klik 38 px → 64 px, tutup → 0; grup SJ aktif terbuka awal.
 PDF KKSO 3 halaman (daftar + ttd, AT Lebih + ttd, Summary). tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Bedah SO × Rekap Alokasi + perbaikan (opsi 1) · KKSO tanda tangan AT Lebih terpotong
+Fillian: "ada workflow yang bertabrakan di SO dan Rekap Alokasi (kode Allocated + Tujuan)?" Akar: (a) aset yang sudah
+dialokasikan (SJ keluar, belum mutasi Oracle) masih di DAT gudang → ikut KKSO tanpa tanda; (b) Selesaikan SO menimpa
+Data Fisik tanpa cek kejadian sesudah baris dihitung & merebut sumber "sj". Direproduksi di sandbox:
+S1 Sisa = Baik → Allocated jadi Baik; S2 dihitung B lalu dialokasikan → Mutasi ditimpa Baik; S3 Allocated + Hilang palsu;
+S4 kode Hilang dipasang ke SJ keluar tanpa peringatan; S5 kode salah dikoreksi → kode lama terkunci Mutasi selamanya.
+Aman: Meja Mutasi tidak menyarankan ulang aset Allocated; kunci Rekap, tag Allocated, upload DAT tidak tersentuh.
+Perbaikan (Fillian pilih opsi 1 — tetap ikut KKSO, ditandai, otomatis M):
+- A. SO tahu alokasi: `getSesi` menyertakan `alokasi` (live `latestTujuanByKode`); buka SO → aset dialokasikan hasil M oleh
+  "sistem" (`otomatis_mutasi`); Sisa = Baik → dialokasikan M, lainnya B. /so/input: "→ Toko · No. SJ", chip "Dialokasikan";
+  KKSO: ✓ di kolom M + "→ Toko · No. SJ" di Keterangan + petunjuk "coret M & centang B bila barang masih ada".
+- B. Selesai: baris yang Data Fisik-nya berubah lewat SJ / edit manual SESUDAH `diisi_at` DILEWATI (status terbaru menang),
+  disimpan di `so_sesi.ringkasan.dilewati`, tampil di jendela Selesai, notifikasi, dan Laporan SO. /so/input menandai baris
+  itu "⚠ Sesudah dihitung berubah …" + chip; diisi ulang = tidak dilewati.
+- C. Kepemilikan: hasil SO / edit manual yang statusnya sama dengan status dari SJ → `sumber` tetap "sj"; pemulihan saat kode
+  dilepas hanya memakai riwayat non-SJ yang MENGUBAH status (`status_lama is distinct from status_baru`).
+- D. `patchAllocation`: kode baru di SJ keluar dengan Data Fisik Hilang/Rusak/Service/Dipinjam → 409 `butuh_konfirmasi`
+  (kirim ulang `konfirmasi: true`); Rekap Alokasi & Meja Mutasi (terapkan massal) menampilkan konfirmasi. Tidak ada peringatan
+  untuk aset yang sedang di-SO (sudah ditangani B, supaya tidak mengganggu alokasi harian).
+- KKSO: blok tanda tangan `break-inside: avoid` (tidak pernah terpotong), lembar AT Lebih 12 baris (muat 1 halaman walau
+  browser menambah header/footer cetak).
+[VERIFIKASI] Skenario S1–S6 setelah perbaikan 19/19 lolos; tes 10b SJ→Fisik 13/13; tes API SO lama: hasil identik dengan
+kode sebelum perubahan (8 gagal karena data sandbox sudah berubah, sama persis di main). UI: tanda alokasi & chip, KKSO PDF
+dengan header/footer browser 3 halaman, tanda tangan utuh; Rekap Alokasi: tolak konfirmasi → kode tidak tersimpan, setuju →
+tersimpan & Mutasi. tsc 0 error, 0 error halaman.

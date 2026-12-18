@@ -64,8 +64,11 @@ export async function syncFisikFromSJ(trx: Trx, kodes: Iterable<string | null | 
 
     // Kode tidak dipakai SJ mana pun lagi → hanya kembalikan bila status sekarang berasal dari SJ.
     if (!cur || cur.sumber !== "sj") continue;
+    // Hanya riwayat yang MENGUBAH status: SO / edit manual yang sekadar membenarkan status dari SJ (mis. SO M untuk
+    // aset yang memang dialokasikan, atau hanya mengisi lokasi) bukan "status asli" sebelum SJ (bedah 18 Des).
     const asli = await trx.selectFrom("asset_fisik_log").select(["status_baru", "lokasi_baru"])
       .where("kode_asset", "=", kode).where("sumber", "<>", "sj")
+      .where((eb) => eb("status_lama", "is distinct from", eb.ref("status_baru")))
       .orderBy("created_at", "desc").orderBy("id", "desc").limit(1).executeTakeFirst();
     // Peminjam tidak ikut disimpan di riwayat → status "dipinjam" tidak bisa dipulihkan utuh; pakai "baik".
     const pulih = asli ? (asli.status_baru === "dipinjam" ? "baik" : asli.status_baru) : null;

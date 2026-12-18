@@ -94,7 +94,11 @@ export interface AllocationPatch {
   kode_asset?: string;
   mutasi_oracle_status?: boolean;
   mutasi_wt_status?: boolean;
+  /** Sudah dikonfirmasi user: tetap pasang kode walau Data Fisik-nya Hilang / Rusak / Service / Dipinjam. */
+  konfirmasi?: boolean;
 }
+
+const FISIK_PERINGATAN: Record<string, string> = { hilang: "Hilang", rusak: "Rusak", service: "Service", dipinjam: "Dipinjam" };
 
 /** Update alokasi 1 item + tag 'Allocated' di assets_clean (dalam satu transaksi). */
 export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ success: true; tagged: boolean }> {
@@ -129,6 +133,19 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
             : "Item sudah dimutasi (kode hilang dari DAT) dan terkunci permanen.",
           409,
           { locked: true },
+        );
+      }
+    }
+
+    // Peringatan (bedah SO × Rekap Alokasi 18 Des): kode baru di SJ KELUAR yang Data Fisik-nya tidak tersedia.
+    if (newKode && newKode !== oldKode && !isJenisMasuk && !p.konfirmasi) {
+      const f = await trx.selectFrom("asset_fisik").select(["status", "peminjam", "sumber"]).where("kode_asset", "=", newKode).executeTakeFirst();
+      if (f && FISIK_PERINGATAN[f.status]) {
+        throw new ReportError(
+          `Data Fisik ${newKode}: ${FISIK_PERINGATAN[f.status]}${f.status === "dipinjam" && f.peminjam ? ` (${f.peminjam})` : ""}` +
+            `${f.sumber === "so" ? " — hasil Stock Opname" : ""}. Tetap pasang kode ini ke SJ keluar?`,
+          409,
+          { butuh_konfirmasi: true, fisik: f.status },
         );
       }
     }

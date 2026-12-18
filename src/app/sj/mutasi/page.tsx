@@ -115,10 +115,20 @@ export default function MejaMutasiPage() {
     if (kembar.size > 0) { setError(`Kode dipilih lebih dari sekali: ${[...kembar].join(", ")}`); return; }
     setBusy(true); setError(""); setNotice("");
     try {
-      const res = await fetch("/api/mutasi/terapkan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignments }) });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Gagal menerapkan.");
-      const hasil = json.hasil as { item_id: string; ok: boolean; error?: string }[];
+      const kirim = async (a: typeof assignments) => {
+        const res = await fetch("/api/mutasi/terapkan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignments: a }) });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error ?? "Gagal menerapkan.");
+        return json.hasil as { item_id: string; ok: boolean; error?: string; butuh_konfirmasi?: boolean }[];
+      };
+      let hasil = await kirim(assignments);
+      // Kode yang Data Fisik-nya Hilang / Rusak / Service / Dipinjam → konfirmasi sekali untuk semuanya, lalu kirim ulang.
+      const minta = hasil.filter((h) => h.butuh_konfirmasi);
+      if (minta.length && window.confirm(`${minta.length} kode perlu konfirmasi:\n\n${minta.map((h) => h.error).join("\n")}\n\nTetap terapkan?`)) {
+        const ulang = await kirim(assignments.filter((a) => minta.some((h) => h.item_id === a.item_id)).map((a) => ({ ...a, konfirmasi: true })));
+        const byId = new Map(ulang.map((h) => [h.item_id, h]));
+        hasil = hasil.map((h) => byId.get(h.item_id) ?? h);
+      }
       const ok = hasil.filter((h) => h.ok).length;
       const gagal = Object.fromEntries(hasil.filter((h) => !h.ok).map((h) => [h.item_id, h.error ?? "Gagal"]));
       await load();

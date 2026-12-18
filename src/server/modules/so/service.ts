@@ -3,7 +3,8 @@ import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
 import { FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
-import { SO_GUDANG, type SoAtLebihRow, type SoGudang, type SoItemRow, ringkasSO } from "@/lib/stockOpname";
+import { SO_GUDANG, type SoAtLebihRow, type SoDilewati, type SoGudang, type SoItemRow, ringkasSO } from "@/lib/stockOpname";
+import { latestTujuanByKode } from "@/server/modules/assets/queries";
 
 // ══════════════════════════════════════════════════════════════════════════
 // Stock Opname (ROADMAP 10c, ARCHITECTURE D-45).
@@ -16,6 +17,11 @@ import { SO_GUDANG, type SoAtLebihRow, type SoGudang, type SoItemRow, ringkasSO 
 // dibaca LANGSUNG dari asset_notes dan setiap edit keterangan di SO ditulis ke asset_notes (satu transaksi),
 // jadi edit di Monitoring maupun di SO saling terlihat. Saat selesai, catatan terkini disalin ke so_item
 // sebagai arsip laporan SO.
+//
+// Bersinggungan dengan Rekap Alokasi (bedah 18 Des): aset yang sedang dialokasikan (SJ keluar terakhir, belum
+// mutasi Oracle) masih ada di DAT gudang → ikut SO, diberi tanda tujuan & otomatis berhasil M (sistem); "Sisa = Baik"
+// mengisinya M, bukan B. Saat selesai, baris yang Data Fisik-nya berubah lewat SJ / edit manual SESUDAH dihitung
+// DILEWATI (tidak ditimpa) dan dicatat; hasil SO yang sama dengan status dari SJ tidak merebut sumber "sj".
 // ══════════════════════════════════════════════════════════════════════════
 
 type Trx = Transaction<DB>;
@@ -110,7 +116,15 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
     if (n === 0) {
       throw new SOError(`Tidak ada aset ${input.gudang === "SEMUA" ? "" : input.gudang + " "}${jenis.length ? `berjenis ${jenis.join(", ")} ` : ""}di DAT.`, 409);
     }
-    return { id: sesi.id, nomor: sesi.nomor, jumlah: n };
+    // Aset yang sedang dialokasikan (SJ keluar) → hasil awal M oleh sistem; checker mengubah ke B bila barang masih ada.
+    const dialokasikan = [...(await latestTujuanByKode()).keys()];
+    let otomatisM = 0;
+    if (dialokasikan.length) {
+      const u = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date() })
+        .where("so_id", "=", sesi.id).where("kode_asset", "in", dialokasikan).executeTakeFirst();
+      otomatisM = Number(u.numUpdatedRows);
+    }
+    return { id: sesi.id, nomor: sesi.nomor, jumlah: n, otomatis_mutasi: otomatisM };
   });
 }
 
@@ -118,11 +132,15 @@ export async function getSesi(id: string) {
   const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).executeTakeFirst();
   if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
   const berjalan = sesi.status === "berjalan";
-  const items = await db.selectFrom("so_item as i")
-    .leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
-    .selectAll("i")
-    .select("n.catatan")
-    .where("i.so_id", "=", id).orderBy("i.kode_asset").execute();
+  const [items, alokasi] = await Promise.all([
+    db.selectFrom("so_item as i")
+      .leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
+      .leftJoin("asset_fisik as f", "f.kode_asset", "i.kode_asset")
+      .selectAll("i")
+      .select(["n.catatan", "f.status as f_status", "f.sumber as f_sumber", "f.updated_at as f_updated_at"])
+      .where("i.so_id", "=", id).orderBy("i.kode_asset").execute(),
+    latestTujuanByKode(),
+  ]);
   const at = await db.selectFrom("so_at_lebih").selectAll().where("so_id", "=", id).orderBy("created_at").execute();
   const itemRows: SoItemRow[] = items.map((i) => ({
     kode_asset: i.kode_asset, deskripsi: i.deskripsi, jenis: i.jenis, merk: i.merk, gudang: i.gudang,
@@ -130,7 +148,11 @@ export async function getSesi(id: string) {
     status_awal: i.status_awal as FisikStatus | null, lokasi_awal: i.lokasi_awal, hasil: i.hasil as FisikStatus | null,
     lokasi: i.lokasi, peminjam: i.peminjam,
     keterangan: berjalan ? (i.catatan ?? "") : i.keterangan, diisi_oleh: i.diisi_oleh, diisi_at: iso(i.diisi_at),
+    alokasi: alokasi.get(i.kode_asset) ?? null,
+    konflik: berjalan && i.hasil && i.diisi_at && i.f_updated_at && i.f_sumber !== "so" && new Date(i.f_updated_at) > new Date(i.diisi_at)
+      ? { status: i.f_status as FisikStatus, sumber: i.f_sumber ?? "", at: iso(i.f_updated_at)! } : null,
   }));
+  const tersimpan = (sesi.ringkasan ?? null) as { dilewati?: SoDilewati[] } | null;
   const atRows: SoAtLebihRow[] = at.map((a) => ({
     id: a.id, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number, kode_label: a.kode_label,
     kondisi: a.kondisi as SoAtLebihRow["kondisi"], qty: a.qty, lokasi: a.lokasi, keterangan: a.keterangan, created_by: a.created_by,
@@ -138,6 +160,7 @@ export async function getSesi(id: string) {
   return {
     sesi: { ...sesi, created_at: iso(sesi.created_at), finished_at: iso(sesi.finished_at) },
     items: itemRows, at_lebih: atRows, ringkasan: ringkasSO(itemRows, atRows),
+    dilewati: tersimpan?.dilewati ?? [],
   };
 }
 
@@ -259,9 +282,18 @@ export async function isiMassal(id: string, m: SoMassal, by: string) {
 export async function isiSisaBaik(id: string, by: string) {
   return db.transaction().execute(async (trx) => {
     await lockBerjalan(trx, id);
+    // Aset yang sedang dialokasikan (SJ keluar) → M, bukan B: barangnya memang sudah / akan keluar gudang.
+    const dialokasikan = [...(await latestTujuanByKode()).keys()];
+    let mutasi = 0;
+    if (dialokasikan.length) {
+      const m = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: by, diisi_at: new Date() })
+        .where("so_id", "=", id).where("hasil", "is", null).where("kode_asset", "in", dialokasikan).executeTakeFirst();
+      mutasi = Number(m.numUpdatedRows);
+    }
     const r = await trx.updateTable("so_item").set({ hasil: "baik", diisi_oleh: by, diisi_at: new Date() })
       .where("so_id", "=", id).where("hasil", "is", null).executeTakeFirst();
-    return { diisi: Number(r.numUpdatedRows) };
+    const baik = Number(r.numUpdatedRows);
+    return { diisi: baik + mutasi, baik, mutasi };
   });
 }
 
@@ -298,6 +330,18 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
       throw new SOError(`${ring.kosong} aset belum diisi hasilnya.`, 409, { kosong: ring.kosong });
     }
 
+    // Dilewati: Data Fisik berubah lewat SJ / edit manual SESUDAH baris dihitung → kejadian yang lebih baru menang.
+    const lewat = await sql<{ kode_asset: string; hasil: FisikStatus; status: FisikStatus; sumber: string; updated_at: Date }>`
+      select i.kode_asset, i.hasil, f.status, f.sumber, f.updated_at
+      from so_item i join asset_fisik f on f.kode_asset = i.kode_asset
+      where i.so_id = ${id} and i.hasil is not null and i.diisi_at is not null
+        and f.sumber <> 'so' and f.updated_at > i.diisi_at
+      order by i.kode_asset`.execute(trx);
+    const dilewati: SoDilewati[] = lewat.rows.map((r) => ({
+      kode_asset: r.kode_asset, hasil: r.hasil, status_sekarang: r.status, sumber: r.sumber, at: iso(r.updated_at)!,
+    }));
+    const skip = dilewati.map((d) => d.kode_asset);
+
     // Arsip: keterangan = Catatan Monitoring terkini (bisa diedit dari Monitoring selama SO berjalan).
     await sql`
       update so_item i set keterangan = left(coalesce((select n.catatan from asset_notes n where n.kode_asset = i.kode_asset), ''), 500)
@@ -311,13 +355,13 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
              concat_ws(' · ', nullif(case when i.hasil = 'dipinjam' then 'dipinjam ' || i.peminjam end, ''), nullif(i.keterangan, '')),
              'so', ${s.nomor}, ${by}
       from so_item i left join asset_fisik f on f.kode_asset = i.kode_asset
-      where i.so_id = ${id} and i.hasil is not null
+      where i.so_id = ${id} and i.hasil is not null and not (i.kode_asset = any(${skip}::text[]))
         and (f.status is distinct from i.hasil or (i.lokasi <> '' and i.lokasi is distinct from f.lokasi) or i.keterangan <> '')`.execute(trx);
     await sql`
       insert into asset_fisik (kode_asset, status, lokasi, peminjam, dipinjam_sejak, keterangan, sumber, updated_by, updated_at)
       select i.kode_asset, i.hasil, i.lokasi, case when i.hasil = 'dipinjam' then i.peminjam else '' end,
              case when i.hasil = 'dipinjam' then ${s.tanggal}::date end, i.keterangan, 'so', ${by}, now()
-      from so_item i where i.so_id = ${id} and i.hasil is not null
+      from so_item i where i.so_id = ${id} and i.hasil is not null and not (i.kode_asset = any(${skip}::text[]))
       on conflict (kode_asset) do update set
         status = excluded.status,
         lokasi = case when excluded.lokasi <> '' then excluded.lokasi else asset_fisik.lokasi end,
@@ -325,12 +369,15 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
         dipinjam_sejak = case when excluded.status = 'dipinjam'
                               then coalesce(case when asset_fisik.status = 'dipinjam' then asset_fisik.dipinjam_sejak end, excluded.dipinjam_sejak) end,
         keterangan = case when excluded.keterangan <> '' then excluded.keterangan else asset_fisik.keterangan end,
-        sumber = 'so', updated_by = excluded.updated_by, updated_at = now()`.execute(trx);
+        -- hasil SO sama dengan status dari Surat Jalan → sumber tetap "sj" (koreksi kode di Rekap Alokasi tetap bisa
+        -- mengembalikan statusnya); selain itu SO yang memiliki status ini.
+        sumber = case when asset_fisik.sumber = 'sj' and asset_fisik.status = excluded.status then 'sj' else 'so' end,
+        updated_by = excluded.updated_by, updated_at = now()`.execute(trx);
 
     await trx.updateTable("so_sesi").set({
-      status: "selesai", finished_by: by, finished_at: new Date(), ringkasan: JSON.stringify(ring),
+      status: "selesai", finished_by: by, finished_at: new Date(), ringkasan: JSON.stringify({ ...ring, dilewati }),
     }).where("id", "=", id).execute();
-    return ring;
+    return { ...ring, dilewati };
   });
 }
 

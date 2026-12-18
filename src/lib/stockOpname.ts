@@ -9,7 +9,17 @@ export interface SoItemRow {
   biaya_perolehan: number; jumlah_tercatat: number; status_awal: FisikStatus | null; lokasi_awal: string;
   hasil: FisikStatus | null; lokasi: string; peminjam: string; keterangan: string;
   diisi_oleh: string | null; diisi_at: string | null;
+  /** Sedang dialokasikan: SJ keluar terakhir untuk kode ini (dibaca langsung, bukan snapshot). */
+  alokasi?: SoAlokasi | null;
+  /** Data Fisik berubah (Surat Jalan / manual) SESUDAH baris ini dihitung → dilewati saat SO diselesaikan. */
+  konflik?: SoKonflik | null;
 }
+
+export interface SoAlokasi { kode: string; nama: string; no_sj: string; tanggal: string }
+export interface SoKonflik { status: FisikStatus; sumber: string; at: string }
+/** Baris yang tidak diterapkan ke Data Fisik saat SO diselesaikan (disimpan di ringkasan sesi). */
+export interface SoDilewati { kode_asset: string; hasil: FisikStatus; status_sekarang: FisikStatus; sumber: string; at: string }
+export const SUMBER_FISIK_LABEL: Record<string, string> = { sj: "Surat Jalan", manual: "edit manual (Monitoring / Data Fisik)", so: "Stock Opname" };
 
 export interface SoAtLebihRow {
   id: string; jenis: string; merk: string; serial_number: string; kode_label: string;

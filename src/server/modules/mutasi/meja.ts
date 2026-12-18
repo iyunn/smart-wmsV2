@@ -103,10 +103,10 @@ export async function cariAset(q: string) {
     .slice(0, 30);
 }
 
-export interface TerapkanHasil { item_id: string; ok: boolean; error?: string }
+export interface TerapkanHasil { item_id: string; ok: boolean; error?: string; butuh_konfirmasi?: boolean }
 
 /** Simpan kode aset untuk beberapa item sekaligus. Tiap item divalidasi & disimpan terpisah. */
-export async function terapkanKode(assignments: { item_id: string; kode_asset: string }[], by = ""): Promise<TerapkanHasil[]> {
+export async function terapkanKode(assignments: { item_id: string; kode_asset: string; konfirmasi?: boolean }[], by = ""): Promise<TerapkanHasil[]> {
   const all = await listReportItems();
   const byId = new Map(all.map((it) => [it.item_id, it]));
   const datKode = new Set((await db.selectFrom("assets_raw").select("kode_asset").execute()).map((r) => r.kode_asset));
@@ -126,12 +126,14 @@ export async function terapkanKode(assignments: { item_id: string; kode_asset: s
     if (pemakai && it.kode_asset.trim() !== kode) { fail(`Kode ${kode} sudah dipakai di ${pemakai}.`); continue; }
     if (dalamBatch.has(kode)) { fail(`Kode ${kode} dipilih dua kali.`); continue; }
     try {
-      await patchAllocation({ item_id: it.item_id, kode_asset: kode }, by);
+      await patchAllocation({ item_id: it.item_id, kode_asset: kode, konfirmasi: a.konfirmasi === true }, by);
       dalamBatch.set(kode, it.item_id);
       dipakai.set(kode, it.no_sj);
       hasil.push({ item_id: it.item_id, ok: true });
     } catch (err) {
-      fail(err instanceof ReportError ? err.message : "Gagal menyimpan.");
+      if (err instanceof ReportError && err.extra?.butuh_konfirmasi) {
+        hasil.push({ item_id: a.item_id, ok: false, error: err.message, butuh_konfirmasi: true });
+      } else fail(err instanceof ReportError ? err.message : "Gagal menyimpan.");
     }
   }
   return hasil;

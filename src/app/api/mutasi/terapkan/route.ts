@@ -5,7 +5,10 @@ import { terapkanKode } from "@/server/modules/mutasi/meja";
 
 // POST /api/mutasi/terapkan { assignments: [{ item_id, kode_asset }] } → { hasil: [{ item_id, ok, error? }] }  (9t)
 const Body = z.object({
-  assignments: z.array(z.object({ item_id: z.uuid("Item tidak valid."), kode_asset: z.string().trim().min(1, "Kode aset kosong.").max(40) }).strict())
+  assignments: z.array(z.object({
+    item_id: z.uuid("Item tidak valid."), kode_asset: z.string().trim().min(1, "Kode aset kosong.").max(40),
+    konfirmasi: z.boolean().optional(), // tetap pasang walau Data Fisik Hilang/Rusak/Service/Dipinjam
+  }).strict())
     .min(1, "Tidak ada yang diterapkan.").max(500, "Maksimal 500 item sekali terapkan."),
 }).strict();
 

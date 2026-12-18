@@ -117,9 +117,12 @@ export async function updateFisik(
         || (old.dipinjam_sejak ?? null) !== (sejak ?? null) || old.keterangan !== keterangan;
       if (!berubah) continue;
 
+      // Status tidak berubah & berasal dari Surat Jalan (mis. hanya lokasi diisi) → sumber tetap "sj", supaya koreksi
+      // kode di Rekap Alokasi tetap bisa mengembalikan statusnya (bedah SO × Rekap Alokasi 18 Des).
+      const sumberBaru = old && old.sumber === "sj" && old.status === status ? "sj" : sumber;
       await trx.insertInto("asset_fisik")
-        .values({ kode_asset: kode, status, lokasi, peminjam, dipinjam_sejak: sejak, keterangan, sumber, updated_by: by, updated_at: new Date() })
-        .onConflict((oc) => oc.column("kode_asset").doUpdateSet({ status, lokasi, peminjam, dipinjam_sejak: sejak, keterangan, sumber, updated_by: by, updated_at: new Date() }))
+        .values({ kode_asset: kode, status, lokasi, peminjam, dipinjam_sejak: sejak, keterangan, sumber: sumberBaru, updated_by: by, updated_at: new Date() })
+        .onConflict((oc) => oc.column("kode_asset").doUpdateSet({ status, lokasi, peminjam, dipinjam_sejak: sejak, keterangan, sumber: sumberBaru, updated_by: by, updated_at: new Date() }))
         .execute();
       if (!old || old.status !== status || old.lokasi !== lokasi || (patch.keterangan !== undefined && old.keterangan !== keterangan)) {
         await trx.insertInto("asset_fisik_log").values({

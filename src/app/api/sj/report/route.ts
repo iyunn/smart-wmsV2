@@ -5,6 +5,8 @@ import { ReportError, listReportItems, patchAllocation, type AllocationPatch } f
 // GET   /api/sj/report → { items, total } — 1 baris per item SJ (Rekap Alokasi & export Excel)
 // PATCH /api/sj/report { item_id, kode_asset?, mutasi_oracle_status?, mutasi_wt_status? }
 //       → { success, tagged } | 409 { error, locked: true } bila item sudah terkunci
+//       | 409 { error, butuh_konfirmasi: true } bila Data Fisik kode baru Hilang/Rusak/Service/Dipinjam → kirim ulang
+//         dengan { konfirmasi: true } setelah user setuju
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
@@ -28,6 +30,7 @@ export async function PATCH(req: Request) {
         kode_asset: b.kode_asset,
         mutasi_oracle_status: b.mutasi_oracle_status,
         mutasi_wt_status: b.mutasi_wt_status,
+        konfirmasi: b.konfirmasi === true,
       }, user.username),
     );
   } catch (err) {

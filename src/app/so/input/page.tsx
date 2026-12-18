@@ -28,8 +28,10 @@ const KEY: Record<string, FisikStatus> = { b: "baik", m: "mutasi", h: "hilang", 
 const PAGE = 100;
 const GRID = "grid grid-cols-[22px_118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)]";
 type GudangF = "all" | "CGA1" | "CGA2" | "CGA3";
-/** Nilai lama satu baris untuk Urungkan — hanya kolom yang berubah. */
-type Snap = { kode_asset: string; hasil?: FisikStatus | null; peminjam?: string; lokasi?: string; keterangan?: string };
+/** Nilai lama satu baris untuk Urungkan — hanya kolom yang berubah. `harapan` = nilai yang diisi aksi itu: bila nilai
+ *  sekarang sudah lain (diubah user lain / Monitoring), server melewati baris itu supaya isian orang lain tidak terhapus. */
+type Harapan = { hasil?: FisikStatus | null; lokasi?: string; keterangan?: string };
+type Snap = { kode_asset: string; hasil?: FisikStatus | null; peminjam?: string; lokasi?: string; keterangan?: string; harapan?: Harapan };
 type Kolom = "hasil" | "lokasi" | "keterangan";
 const MAKS_URUNG = 50;
 function potret(rows: (SoItemRow | undefined)[], kolom: Kolom[]): Snap[] {
@@ -39,6 +41,19 @@ function potret(rows: (SoItemRow | undefined)[], kolom: Kolom[]): Snap[] {
     ...(kolom.includes("lokasi") ? { lokasi: r.lokasi } : {}),
     ...(kolom.includes("keterangan") ? { keterangan: r.keterangan } : {}),
   }));
+}
+/** Tempelkan nilai sesudah aksi (dari data terbaru) sebagai `harapan` tiap baris. */
+function beriHarapan(sebelum: Snap[], sesudah: (SoItemRow | undefined)[], kolom: Kolom[]): Snap[] {
+  const by = new Map(sesudah.filter((r): r is SoItemRow => !!r).map((r) => [r.kode_asset, r]));
+  return sebelum.map((s) => {
+    const r = by.get(s.kode_asset);
+    if (!r) return s;
+    const h: Harapan = {};
+    if (kolom.includes("hasil")) h.hasil = r.hasil;
+    if (kolom.includes("lokasi")) h.lokasi = r.lokasi;
+    if (kolom.includes("keterangan")) h.keterangan = r.keterangan;
+    return { ...s, harapan: h };
+  });
 }
 const kolomDari = (p: object): Kolom[] => (["hasil", "lokasi", "keterangan"] as Kolom[]).filter((k) => k in p || (k === "hasil" && "peminjam" in p));
 const waktu = (iso: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
@@ -75,10 +90,13 @@ function InputSO() {
   const pilihOtomatis = useRef(false); // pilihan dibuat oleh Shift+klik D (bukan dicentang user) → dilepas setelah terisi
   const cariRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async () => {
+  const muatTerakhir = useRef<Data | null>(null); // data hasil muat terakhir (untuk nilai "harapan" Urungkan)
+  const load = useCallback(async (): Promise<Data | null> => {
     const res = await fetch(`/api/so?id=${encodeURIComponent(id)}`, { cache: "no-store" });
     const json = await res.json().catch(() => ({}));
-    if (res.ok) { setData(json); setError(""); } else setError(json.error ?? "Gagal memuat stock opname.");
+    if (res.ok) { setData(json); setError(""); muatTerakhir.current = json; return json; }
+    setError(json.error ?? "Gagal memuat stock opname.");
+    return null;
   }, [id]);
   useEffect(() => { if (id) load(); }, [id, load]);
 
@@ -99,7 +117,8 @@ function InputSO() {
     setRowErr((e) => { const n = { ...e }; delete n[kode]; return n; });
     setData((d) => d && { ...d, items: d.items.map((i) => i.kode_asset === kode ? { ...i, ...json } : i) });
     const apa = "hasil" in patch ? (patch.hasil ? FISIK_LABEL[patch.hasil].kode : "hasil dikosongkan") : "lokasi" in patch ? "lokasi" : "keterangan";
-    catatUrung(`${kode} → ${apa}`, potret([prev], kolomDari(patch)));
+    const kol = kolomDari(patch);
+    catatUrung(`${kode} → ${apa}`, beriHarapan(potret([prev], kol), [prev && { ...prev, ...json }], kol));
   }, [catatUrung, data, id, terkunci]);
 
   const setHasil = useCallback((it: SoItemRow, h: FisikStatus) => {
@@ -167,11 +186,13 @@ function InputSO() {
     const json = await res.json().catch(() => ({}));
     setSibuk(false);
     if (!res.ok) { setError(json.error ?? "Gagal mengisi."); return false; }
-    await load();
+    const baru = await load();
     const apa = patch.hasil !== undefined ? (patch.hasil ? `hasil ${FISIK_LABEL[patch.hasil].kode} (${FISIK_LABEL[patch.hasil].label})` : "hasil dikosongkan")
       : patch.lokasi !== undefined ? `lokasi "${patch.lokasi.trim() || "—"}"` : `keterangan "${(patch.keterangan ?? "").trim() || "—"}"`;
     setNotice(`${json.diubah} aset diisi ${apa}. Ctrl+Z untuk mengurungkan.`);
-    catatUrung(`${kodes.length} aset → ${apa}`, sebelum);
+    const kol = kolomDari(patch);
+    const sesudah = new Map((baru?.items ?? []).map((i) => [i.kode_asset, i]));
+    catatUrung(`${kodes.length} aset → ${apa}`, beriHarapan(sebelum, kodes.map((k) => sesudah.get(k)), kol));
     return true;
   }, [catatUrung, id, items, load, terkunci]);
 
@@ -187,7 +208,8 @@ function InputSO() {
     if (!res.ok) { setError(json.error ?? "Gagal mengurungkan."); return; }
     setRiwayat((h) => h.slice(0, -1));
     await load();
-    setNotice(`Diurungkan: ${last.label}.`);
+    const lewat: string[] = json.dilewati ?? [];
+    setNotice(`Diurungkan: ${last.label}.${lewat.length ? ` ${lewat.length} baris tidak diubah karena sudah diisi ulang oleh user lain / Monitoring: ${lewat.slice(0, 5).join(", ")}${lewat.length > 5 ? " …" : ""}.` : ""}`);
   }, [id, load, riwayat, sibuk, terkunci]);
 
   useEffect(() => {
@@ -305,7 +327,11 @@ function InputSO() {
                         if (n === 0 || !window.confirm(`Tandai ${n} aset yang belum diisi sebagai B (Baik)?${nAlok ? ` ${nAlok} di antaranya sedang dialokasikan (SJ keluar) → diisi M (Mutasi).` : ""} Pastikan aset yang hilang/rusak/dll sudah ditandai.`)) return;
                         const sebelum = potret(items.filter((i) => !i.hasil), ["hasil"]);
                         const r = await aksi({ aksi: "isi_sisa_baik" });
-                        if (r) { setNotice(`${r.baik} aset ditandai Baik${r.mutasi ? `, ${r.mutasi} aset dialokasikan ditandai Mutasi` : ""}. Ctrl+Z untuk mengurungkan.`); catatUrung(`Sisa = Baik (${r.diisi} aset)`, sebelum); }
+                        if (r) {
+                          setNotice(`${r.baik} aset ditandai Baik${r.mutasi ? `, ${r.mutasi} aset dialokasikan ditandai Mutasi` : ""}. Ctrl+Z untuk mengurungkan.`);
+                          const sesudah = new Map((muatTerakhir.current?.items ?? []).map((i) => [i.kode_asset, i]));
+                          catatUrung(`Sisa = Baik (${r.diisi} aset)`, beriHarapan(sebelum, sebelum.map((s) => sesudah.get(s.kode_asset)), ["hasil"]));
+                        }
                       }} className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-heading">Sisa = Baik</button>
                       <button onClick={() => { if (window.confirm("Batalkan stock opname ini? Hasil yang sudah diisi tidak diterapkan ke Data Fisik.")) aksi({ aksi: "batal" }); }}
                         className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-danger-700">Batalkan</button>

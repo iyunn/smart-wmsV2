@@ -307,6 +307,10 @@ const AllocationCell = memo(({
         const merged: AllocationState = { ...next, mutasi_wt: mutasiWTRef.current };
         lastSaved.current = merged;
         onSaved(itemId, merged);
+      } else if (res.status === 409 && json.dipakai) {
+        // ditolak server: kode sudah dipakai item lain (mis. diisi dari tab / user lain)
+        setDupError(true);
+        setDupHolder(json.dipakai);
       } else if (res.status === 409) {
         setKode(lastSaved.current.kode_asset);
         setMutasi(lastSaved.current.mutasi_oracle);

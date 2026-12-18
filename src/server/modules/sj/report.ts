@@ -137,6 +137,26 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
       }
     }
 
+    // Kode ganda (bedah 18 Des): dulu hanya dicek di browser → dua tab / dua user bisa memasang kode yang sama.
+    // Aturan sama dengan Rekap Alokasi & Meja Mutasi: kode yang dipakai item lain yang BELUM dianggap mutasi
+    // (keluar: kode masih di DAT; masuk: kode belum di DAT) tidak boleh dipakai lagi. Dikunci per kode → aman dari balapan.
+    if (newKode && newKode !== oldKode) {
+      await sql`select pg_advisory_xact_lock(hashtext(${"smartwms:kode-sj:" + newKode}))`.execute(trx);
+      const lain = await trx.selectFrom("surat_jalan_items as i").innerJoin("surat_jalan as s", "s.id", "i.sj_id")
+        .select(["s.no_sj", "s.jenis"]).where("i.kode_asset", "=", newKode).where("i.id", "<>", p.item_id).execute();
+      if (lain.length) {
+        const [diDat, adaDat] = await Promise.all([
+          trx.selectFrom("assets_raw").select("id").where("kode_asset", "=", newKode).executeTakeFirst(),
+          trx.selectFrom("assets_raw").select("id").limit(1).executeTakeFirst(),
+        ]);
+        const aktif = lain.find((o) => {
+          const mutasi = o.jenis === "masuk" ? !!adaDat && !!diDat : !!adaDat && !diDat;
+          return !mutasi;
+        });
+        if (aktif) throw new ReportError(`Kode ${newKode} sudah dipakai di ${aktif.no_sj}.`, 409, { dipakai: aktif.no_sj });
+      }
+    }
+
     // Peringatan (bedah SO × Rekap Alokasi 18 Des): kode baru di SJ KELUAR yang Data Fisik-nya tidak tersedia.
     if (newKode && newKode !== oldKode && !isJenisMasuk && !p.konfirmasi) {
       const f = await trx.selectFrom("asset_fisik").select(["status", "peminjam", "sumber"]).where("kode_asset", "=", newKode).executeTakeFirst();

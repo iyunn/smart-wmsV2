@@ -213,7 +213,12 @@ async function ubahItem(trx: Trx, id: string, kode: string, p: SoItemPatch, by: 
   return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
 }
 
-export interface SoPulihRow extends SoItemPatch { kode_asset: string }
+export interface SoPulihRow extends SoItemPatch {
+  kode_asset: string;
+  /** Nilai yang diisi oleh aksi yang diurungkan. Bila nilai sekarang sudah berbeda (diubah user lain / Monitoring),
+   *  baris dilewati supaya isian orang lain tidak ikut terhapus. */
+  harapan?: { hasil?: FisikStatus | null; lokasi?: string; keterangan?: string };
+}
 
 /**
  * Urungkan (Ctrl+Z di halaman isi SO): kembalikan nilai lama tiap baris — nilainya boleh berbeda per baris.
@@ -223,11 +228,26 @@ export async function pulihkanItem(id: string, rows: SoPulihRow[], by: string) {
   if (rows.length === 0) throw new SOError("Tidak ada yang diurungkan.");
   return db.transaction().execute(async (trx) => {
     await lockBerjalan(trx, id);
+    const kodes = rows.map((r) => r.kode_asset.trim());
+    const sekarang = new Map((await trx.selectFrom("so_item as i").leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
+      .select(["i.kode_asset", "i.hasil", "i.lokasi", "n.catatan"]).where("i.so_id", "=", id).where("i.kode_asset", "in", kodes)
+      .execute()).map((r) => [r.kode_asset, r]));
+    const dilewati: string[] = [];
+    let dipulihkan = 0;
     for (const r of rows) {
-      const { kode_asset, ...p } = r;
-      await ubahItem(trx, id, kode_asset.trim(), p, by);
+      const { kode_asset, harapan, ...p } = r;
+      const kode = kode_asset.trim();
+      const cur = sekarang.get(kode);
+      if (cur && harapan) {
+        const beda = (harapan.hasil !== undefined && (cur.hasil ?? null) !== (harapan.hasil ?? null))
+          || (harapan.lokasi !== undefined && cur.lokasi !== harapan.lokasi.trim())
+          || (harapan.keterangan !== undefined && (cur.catatan ?? "") !== harapan.keterangan.trim());
+        if (beda) { dilewati.push(kode); continue; }
+      }
+      await ubahItem(trx, id, kode, p, by);
+      dipulihkan++;
     }
-    return { dipulihkan: rows.length };
+    return { dipulihkan, dilewati };
   });
 }
 

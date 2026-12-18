@@ -4544,3 +4544,19 @@ versi di Riwayat Update.
 [VERIFIKASI] Tes 95/95, tsc 0 error. cek-kredit: teks diubah → exit 1; dihapus dari Sidebar → exit 1; CRLF = LF. UI: kredit
 di login/Sidebar/Tentang; ringkasan di Dashboard & Data Fisik (data uji: 100% dicek, 1 perlu dicek > 90 hari, 1 hilang
 Rp 6 jt, 3 R/S, pinjaman terlama 46 hari, 2 mutasi), 0 error halaman.
+
+### 18 Des 2026 — Perbaikan celah bedah ulang: kode ganda, Urungkan lintas user, Live Stock "Tersedia" (opsi A)
+- **Kode ganda:** `patchAllocation` menolak kode yang masih dipakai item SJ lain yang belum dianggap mutasi (aturan sama
+  dengan Rekap Alokasi & Meja Mutasi) → 409 `{ dipakai: no_sj }`; dikunci `pg_advisory_xact_lock` per kode (aman dari
+  dua user bersamaan). Rekap Alokasi menampilkan pesan "dipakai di …" dari server.
+- **Urungkan lintas user:** baris Urungkan membawa `harapan` (nilai yang diisi aksi itu); `pulihkanItem` melewati baris
+  yang nilainya sudah berbeda (hasil / lokasi / keterangan = Catatan Monitoring) → `{ dipulihkan, dilewati }`, ditampilkan
+  di notifikasi. Klien lama tanpa `harapan` tetap jalan.
+- **Live Stock opsi A:** angka stok DAT tetap; ditambah **Tersedia** (tidak dialokasikan & Data Fisik Baik / belum dicek,
+  aturan saran Meja Mutasi) per jenis & total, plus rincian dialokasikan / fisik bukan Baik. Header: "stok DAT n · tersedia m",
+  daftar jenis: "x siap · n", panel detail: "Tersedia x — CGA1 · CGA2 · dialokasikan · fisik bukan Baik".
+[VERIFIKASI] API 11/11 (kode ganda 409 & bersamaan 200/409, simpan ulang kode sendiri boleh; Urungkan melewati H user lain &
+keterangan dari Monitoring; tersedia + dialokasikan + fisik = total DAT). UI: Rekap halaman lama ditolak server dengan pesan
+pemakai; Live Stock menampilkan Tersedia. tsc 0 error, 0 error halaman.
+Catatan aturan lama (tidak diubah): item SJ keluar lama dianggap "aktif" lagi bila kodenya kembali ke DAT, jadi aset yang
+pernah dikirim lalu kembali tidak bisa dipasang ke SJ keluar baru sampai item lama itu ditangani.

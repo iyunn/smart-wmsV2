@@ -18,7 +18,8 @@ import {
 //   POST { id, aksi: "at_lebih_tambah", jenis, merk?, serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
 //   POST { id, aksi: "at_lebih_hapus", at_id }
 //   POST { id, aksi: "isi_massal", kodes[], hasil?, lokasi?, peminjam?, keterangan? }  → banyak baris, nilai sama
-//   POST { id, aksi: "pulihkan", rows: [{ kode_asset, hasil?, lokasi?, peminjam?, keterangan? }] }  → urungkan (Ctrl+Z)
+//   POST { id, aksi: "pulihkan", rows: [{ kode_asset, hasil?, lokasi?, peminjam?, keterangan?, harapan? }] }  → urungkan
+//        (Ctrl+Z); baris yang nilainya sudah bukan `harapan` (diubah user lain) dilewati → { dipulihkan, dilewati }
 //   Keterangan = Catatan Monitoring (asset_notes) — edit di sini juga mengubah Catatan di Monitoring.
 //   PATCH { id, kode_asset, hasil?, lokasi?, peminjam?, keterangan? }   → isi hasil satu aset
 const UUID = z.uuid("Sesi tidak valid.");
@@ -57,6 +58,11 @@ const Aksi = z.discriminatedUnion("aksi", [
       lokasi: z.string().max(100).optional(),
       peminjam: z.string().max(150).optional(),
       keterangan: z.string().max(500).optional(),
+      harapan: z.object({
+        hasil: z.enum(FISIK_STATUS).nullable().optional(),
+        lokasi: z.string().max(100).optional(),
+        keterangan: z.string().max(500).optional(),
+      }).strict().optional(),
     }).strict()).min(1, "Tidak ada yang diurungkan.").max(10000),
   }).strict(),
 ], { error: "Aksi tidak dikenal." });

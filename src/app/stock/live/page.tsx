@@ -40,10 +40,14 @@ interface JenisStock {
   prodsusCga1: number;
   prodsusCga2: number;
   prodsusBreakdown: SubCoceCount[];
+  /** siap kirim: tidak dialokasikan & Data Fisik Baik / belum dicek (opsi A, bedah 18 Des) */
+  tersedia: number; tersediaCga1: number; tersediaCga2: number;
+  dialokasikan: number; fisikBermasalah: number;
 }
 interface LiveStockData {
   jenisList: JenisStock[];
   totalStock: number;
+  totalTersedia: number;
   totalCGA1: number;
   totalCGA2: number;
   updatedAt: string | null;
@@ -117,6 +121,7 @@ function LiveStockPage() {
         setData({
           jenisList: json.jenisList ?? [],
           totalStock: json.totalStock ?? 0,
+          totalTersedia: json.totalTersedia ?? 0,
           totalCGA1: json.totalCGA1 ?? 0,
           totalCGA2: json.totalCGA2 ?? 0,
           updatedAt: json.updatedAt ?? null,
@@ -266,6 +271,7 @@ function LiveStockPage() {
               </div>
               <span className="text-[15px]" style={{ color: "var(--text-muted)" }}>
                 Live Stock — CGA1 + CGA2 · DAT update: {formatUpdatedAt(data?.updatedAt ?? null)}
+                {data && <> · stok DAT {data.totalStock.toLocaleString()} · <b data-testid="ls-total-tersedia">tersedia {data.totalTersedia.toLocaleString()}</b></>}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -357,9 +363,16 @@ function LiveStockPage() {
                               title={j.jenis}>
                               {j.jenis}
                             </span>
-                            <span className="text-[clamp(13px,1vw,16px)] font-mono font-semibold shrink-0"
-                              style={{ color: active ? "var(--accent)" : "var(--text-muted)" }}>
-                              {j.total.toLocaleString()}
+                            <span className="flex items-baseline gap-1.5 shrink-0" title={`Stok DAT ${j.total} · tersedia ${j.tersedia}`}>
+                              {j.tersedia !== j.total && (
+                                <span className="text-[clamp(11px,0.8vw,13px)] font-mono" style={{ color: "var(--text-dim)" }} data-testid="ls-tersedia">
+                                  {j.tersedia.toLocaleString()} siap ·
+                                </span>
+                              )}
+                              <span className="text-[clamp(13px,1vw,16px)] font-mono font-semibold"
+                                style={{ color: active ? "var(--accent)" : "var(--text-muted)" }}>
+                                {j.total.toLocaleString()}
+                              </span>
                             </span>
                           </button>
                         );
@@ -388,6 +401,17 @@ function LiveStockPage() {
                             {selected.total.toLocaleString()}
                           </span>
                           <span className="text-[22px]" style={{ color: "var(--text-dim)" }}>item</span>
+                        </div>
+                        {/* Opsi A: stok DAT tetap (cocok dengan Oracle) + yang benar-benar siap kirim */}
+                        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="ls-detail-tersedia">
+                          <span className="text-[clamp(15px,1.6vw,22px)] font-semibold" style={{ color: "var(--text)" }}>
+                            Tersedia <span className="font-mono">{selected.tersedia.toLocaleString()}</span>
+                          </span>
+                          <span className="text-[clamp(12px,1.1vw,15px)]" style={{ color: "var(--text-muted)" }}>
+                            CGA1 {selected.tersediaCga1.toLocaleString()} · CGA2 {selected.tersediaCga2.toLocaleString()}
+                            {selected.dialokasikan > 0 && <> · dialokasikan {selected.dialokasikan.toLocaleString()}</>}
+                            {selected.fisikBermasalah > 0 && <> · fisik bukan Baik {selected.fisikBermasalah.toLocaleString()}</>}
+                          </span>
                         </div>
                         <h2 className="mt-[clamp(0.5rem,1.5vmin,1.25rem)] font-bold leading-tight break-words" style={{ color: "var(--text)", fontSize: "clamp(1.5rem, 3.5vw, 3rem)" }}>
                           {selected.jenis}

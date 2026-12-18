@@ -63,3 +63,38 @@ export function urutKKSO<T extends Pick<SoItemRow, "jenis" | "merk" | "gudang" |
     || urutGudang(a.gudang) - urutGudang(b.gudang)
     || b.kode_asset.localeCompare(a.kode_asset, "en", { numeric: true }));
 }
+
+export interface SummaryMerk { merk: string; unit: number }
+export interface SummaryJenis { jenis: string; total: number; merk: SummaryMerk[] }
+export interface SummaryGudang { gudang: string; total: number; jenis: SummaryJenis[] }
+
+/**
+ * Lembar Summary KKSO: jumlah aset per gudang → jenis barang → merk (1 kode aset = 1 unit).
+ * Jenis & merk digabung tanpa beda huruf besar/kecil (ditampilkan huruf besar), urutan sama dengan urutKKSO.
+ * `gudangWajib` = gudang yang tetap ditampilkan walau kosong (mis. sesi "SEMUA" → CGA1, CGA2, CGA3).
+ */
+export function summaryPerGudang(
+  items: Pick<SoItemRow, "jenis" | "merk" | "gudang" | "kode_asset">[], gudangWajib: string[] = [],
+): SummaryGudang[] {
+  const peta = new Map<string, Map<string, Map<string, number>>>();
+  for (const g of gudangWajib) peta.set(kunci(g), new Map());
+  for (const it of urutKKSO(items)) {
+    const g = kunci(it.gudang) || "-";
+    const j = kunci(it.jenis) || "(TANPA JENIS)";
+    const m = kunci(it.merk) || "(TANPA MERK)";
+    if (!peta.has(g)) peta.set(g, new Map());
+    const pj = peta.get(g)!;
+    if (!pj.has(j)) pj.set(j, new Map());
+    const pm = pj.get(j)!;
+    pm.set(m, (pm.get(m) ?? 0) + 1);
+  }
+  return [...peta.entries()]
+    .sort((a, b) => urutGudang(a[0]) - urutGudang(b[0]) || a[0].localeCompare(b[0]))
+    .map(([gudang, pj]) => {
+      const jenis = [...pj.entries()].map(([nama, pm]) => {
+        const merk = [...pm.entries()].map(([m, unit]) => ({ merk: m, unit }));
+        return { jenis: nama, total: merk.reduce((n, x) => n + x.unit, 0), merk };
+      });
+      return { gudang, total: jenis.reduce((n, x) => n + x.total, 0), jenis };
+    });
+}

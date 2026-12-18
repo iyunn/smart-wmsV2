@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { ringkasSO, urutKKSO } from "./stockOpname";
+import { ringkasSO, summaryPerGudang, urutKKSO } from "./stockOpname";
 
 describe("stockOpname", () => {
+  it("summaryPerGudang: per gudang → jenis → merk, gabung huruf besar/kecil, gudang wajib tetap muncul", () => {
+    const s = summaryPerGudang([
+      { kode_asset: "A1", jenis: "Gun Scanner", merk: "Honeywell", gudang: "CGA1" },
+      { kode_asset: "A2", jenis: "GUN SCANNER", merk: "HONEYWELL", gudang: "CGA1" },
+      { kode_asset: "A3", jenis: "GUN SCANNER", merk: "ZEBRA", gudang: "CGA1" },
+      { kode_asset: "A4", jenis: "PRINTER THERMAL", merk: "", gudang: "CGA1" },
+      { kode_asset: "A5", jenis: "PRINTER THERMAL", merk: "EPSON", gudang: "CGA3" },
+    ], ["CGA1", "CGA2", "CGA3"]);
+    expect(s.map((g) => [g.gudang, g.total])).toEqual([["CGA1", 4], ["CGA2", 0], ["CGA3", 1]]);
+    expect(s[0].jenis).toEqual([
+      { jenis: "GUN SCANNER", total: 3, merk: [{ merk: "HONEYWELL", unit: 2 }, { merk: "ZEBRA", unit: 1 }] },
+      { jenis: "PRINTER THERMAL", total: 1, merk: [{ merk: "(TANPA MERK)", unit: 1 }] },
+    ]);
+  });
   it("ringkasSO menghitung terisi, per hasil, berubah (belum dicek → baik tidak dihitung), AT Lebih", () => {
     const r = ringkasSO([
       { hasil: "baik", status_awal: null },

@@ -4404,3 +4404,13 @@ urutan KKSO = jenis → merk → gudang → kode aset terbesar dulu (Z–A); hal
 - `/so/input`: daftar diurutkan `urutKKSO` + kolom Gudang berwarna.
 [VERIFIKASI] Tes urutKKSO baru (8 kasus), tsc 0 error. E2E: sesi SEMUA gudang 4 jenis → urutan /so/input = KKSO =
 ORDER BY upper(jenis), upper(merk), gudang, kode desc di SQL; PDF KKSO dicek (warna CGA1 hijau, CGA2 oranye, CGA3 merah).
+
+### 18 Des 2026 — 10c revisi 2: lembar Summary di KKSO
+Permintaan Fillian: 1 lembar tambahan di KKSO berisi summary SO — per gudang (CGA1/CGA2/CGA3 berdampingan): Jenis
+Barang | Total Item | Merk | Unit.
+- `summaryPerGudang` (`src/lib/stockOpname.ts`): gudang → jenis → merk, 1 kode aset = 1 unit; jenis/merk digabung tanpa
+  beda huruf besar/kecil; merk kosong = "(TANPA MERK)"; sesi "SEMUA" selalu menampilkan 3 gudang (kosong = "Tidak ada aset").
+- `/so/cetak?jenis=kkso`: `SummaryLembar` di halaman baru (break-before: page) setelah tanda tangan; judul gudang berwarna
+  khas; baris Jumlah per gudang. Tidak muncul di Laporan.
+[VERIFIKASI] Tes summaryPerGudang, tsc 0 error. E2E sesi 4 jenis semua gudang: CGA1 9 (GUN SCANNER 3 = HONEYWELL 1 +
+ZEBRA 2, …), CGA2 1, CGA3 1 = 11 aset; PDF dicek — summary di halaman sendiri, 0 error halaman.

@@ -7,7 +7,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
-import { GUDANG_WARNA_CETAK, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
+import { GUDANG_WARNA_CETAK, type SoAtLebihRow, type SoItemRow, type SoRingkasan, summaryPerGudang, urutKKSO } from "@/lib/stockOpname";
 
 interface Sesi { nomor: string; gudang: string; jenis_filter: string[]; tanggal: string; petugas: string; catatan: string; status: string; finished_by: string | null; finished_at: string | null }
 interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan }
@@ -64,6 +64,12 @@ function Cetak() {
         .so-print .meta td { border: none; padding: 1px 8px 1px 0; }
         .so-print .ttd td { border: none; text-align: center; padding-top: 4px; width: 33%; }
         .so-print .sec { margin-top: 12px; font-weight: bold; }
+        .so-print .halaman-baru { break-before: page; page-break-before: always; padding-top: 4px; }
+        .so-print .sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-top: 8px; }
+        .so-print .sum-grid table { table-layout: auto; }
+        .so-print .sum-gd { font-size: 11pt; font-weight: bold; margin-bottom: 3px; }
+        .so-print .jml { background: #f3f3f3; font-weight: bold; }
+        @media screen { .so-print .halaman-baru { margin-top: 28px; border-top: 2px dashed #999; padding-top: 18px; } }
         .no-print { margin-bottom: 12px; display: flex; gap: 8px; align-items: center; }
         .no-print button { padding: 6px 14px; border: 1px solid #333; background: #fff; cursor: pointer; border-radius: 6px; font-size: 10pt; }
         @media print { .no-print { display: none; } .so-print { padding: 0; } }
@@ -96,6 +102,8 @@ function Cetak() {
         <tr><td>(................................)</td><td>(................................)</td><td>(................................)</td></tr>
         <tr><td>Petugas SO</td><td>Pemeriksa</td><td>Kepala / SPV GA</td></tr>
       </tbody></table>
+
+      {jenis === "kkso" && <SummaryLembar sesi={sesi} rows={rows} gudang={gudang} />}
     </div>
   );
 }
@@ -103,6 +111,51 @@ function Cetak() {
 /** Gudang DAT kode aset, teks berwarna khas CGA1 (hijau) / CGA2 (oranye) / CGA3 (merah). */
 function GudangCell({ g }: { g: string }) {
   return <td className="gd" style={{ color: GUDANG_WARNA_CETAK[g] ?? "#000" }}>{g}</td>;
+}
+
+/** Lembar tambahan KKSO: summary jumlah aset per gudang → jenis → merk (dicetak di halaman terpisah). */
+function SummaryLembar({ sesi, rows, gudang }: { sesi: Sesi; rows: SoItemRow[]; gudang: string }) {
+  const wajib = sesi.gudang === "SEMUA" ? ["CGA1", "CGA2", "CGA3"] : [sesi.gudang];
+  const data = summaryPerGudang(rows, wajib);
+  return (
+    <section className="halaman-baru" aria-label="Summary stock opname">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div>
+          <h1>SUMMARY STOCK OPNAME</h1>
+          <div>Jumlah aset menurut DAT per gudang, jenis barang, dan merk (1 kode aset = 1 unit)</div>
+        </div>
+        <table className="meta" style={{ width: "auto" }}><tbody>
+          <tr><td>No. SO</td><td>: <b className="mono">{sesi.nomor}</b></td></tr>
+          <tr><td>Gudang</td><td>: {gudang}</td></tr>
+          {sesi.jenis_filter.length > 0 && <tr><td>Jenis</td><td>: {sesi.jenis_filter.join(", ")}</td></tr>}
+          <tr><td>Tanggal</td><td>: {tglPanjang(sesi.tanggal)}</td></tr>
+          <tr><td>Total</td><td>: <b>{rows.length}</b> aset</td></tr>
+        </tbody></table>
+      </div>
+      <div className="sum-grid">
+        {data.map((g) => (
+          <div key={g.gudang} data-summary-gudang={g.gudang}>
+            <div className="sum-gd" style={{ color: GUDANG_WARNA_CETAK[g.gudang] ?? "#000" }}>{g.gudang}</div>
+            <table>
+              <thead><tr><th>Jenis Barang</th><th style={{ width: 44 }}>Total Item</th><th>Merk</th><th style={{ width: 36 }}>Unit</th></tr></thead>
+              <tbody>
+                {g.jenis.length === 0 && <tr><td colSpan={4} className="c" style={{ color: "#555" }}>Tidak ada aset</td></tr>}
+                {g.jenis.flatMap((j) => j.merk.map((m, i) => (
+                  <tr key={`${j.jenis}|${m.merk}`}>
+                    {i === 0 && <td rowSpan={j.merk.length} style={{ verticalAlign: "top" }}>{j.jenis}</td>}
+                    {i === 0 && <td rowSpan={j.merk.length} className="c" style={{ verticalAlign: "top" }}>{j.total}</td>}
+                    <td>{m.merk}</td>
+                    <td className="c">{m.unit}</td>
+                  </tr>
+                )))}
+                <tr className="jml"><td>Jumlah</td><td className="c">{g.total}</td><td /><td className="c">{g.total}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function KKSO({ rows }: { rows: SoItemRow[] }) {

@@ -4666,3 +4666,13 @@ Fillian (screenshot SO berjalan): baris bertanda SJ / tujuan ("Dialokasikan 9") 
 M sistem tanpa alokasi dikosongkan, stabil dimuat berulang, Sisa = Baik → M/B, SO selesai tidak disinkron). UI: baris M
 "diisi sistem". Regresi: konflik-fix 19/19, fix123 11/11, fisiksj 13/13, regresi10n 12/12, hapus SO 9/9. Vitest 101/101,
 tsc 0 error.
+
+### 18 Des 2026 — Perbaikan: keterangan "hilang" di halaman isi SO saat menekan R (dan B/M/H/S/D / ubah lokasi)
+Fillian (screenshot): klik R → isian Keterangan jadi kosong.
+- Akar masalah: selama SO berjalan Keterangan dibaca dari Catatan Monitoring (`asset_notes`), tetapi jawaban `PATCH /api/so`
+  (`ubahItem`) mengirim `so_item.keterangan` (arsip, masih kosong sampai SO selesai) → halaman menimpa tampilan dengan kosong.
+  Hanya tampilan: catatan di database tidak berubah dan muncul lagi setelah halaman dimuat ulang.
+- `ubahItem` kini mengembalikan catatan terkini dari `asset_notes` (atau nilai baru bila keterangan yang diubah).
+[VERIFIKASI] Uji browser 9 skenario (R & B → catatan tetap tampil, hasil tersimpan, catatan Monitoring tidak berubah, ubah
+lokasi, Ctrl+Z, edit keterangan tetap tersimpan, reload). Kode lama: 3 gagal (bug terbukti), kode baru: 9/9. Regresi:
+konflik-fix 19/19, fix123 11/11, fisiksj 13/13, M otomatis 9/9, hapus SO 9/9. Vitest 101/101, tsc 0 error.

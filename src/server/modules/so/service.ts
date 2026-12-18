@@ -237,7 +237,12 @@ async function ubahItem(trx: Trx, id: string, kode: string, p: SoItemPatch, by: 
   await trx.updateTable("so_item").set({ ...set, ...(p.hasil !== undefined ? { alokasi_ditinjau: true } : {}) })
     .where("so_id", "=", id).where("kode_asset", "=", kode).execute();
   if (p.keterangan !== undefined) await tulisCatatan(trx, [kode], set.keterangan);
-  return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
+  // Selama SO berjalan keterangan = Catatan Monitoring (asset_notes), bukan so_item.keterangan (kosong sampai selesai).
+  // Kirim catatan terkini supaya halaman tidak menampilkan keterangan kosong setelah klik B/M/H/R/S/D atau ubah lokasi
+  // (bug 18 Des: catatan "hilang" di layar saat menekan R — data catatannya sendiri tidak berubah).
+  const keterangan = p.keterangan !== undefined ? set.keterangan
+    : ((await trx.selectFrom("asset_notes").select("catatan").where("kode_asset", "=", kode).executeTakeFirst())?.catatan ?? "");
+  return { kode_asset: kode, ...set, keterangan, diisi_at: iso(set.diisi_at) };
 }
 
 export interface SoPulihRow extends SoItemPatch {

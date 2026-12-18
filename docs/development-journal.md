@@ -4604,3 +4604,16 @@ barang masuk yang menunggu DAT. Kini dipisah: catatan "n barang masuk (SJ Peneri
 Rusak / Service" (Dashboard & Data Fisik) + sisa "sudah dimutasi keluar".
 [VERIFIKASI] Alur di atas (sandbox), catatan tampil di Dashboard & Data Fisik (3 menunggu, 2 Rusak/Service). Regresi:
 SO×Rekap 19/19, celah 10m 11/11, SJ→Fisik 13/13, non-AT 12/12. Vitest 95/95, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Sidebar dikelompokkan ulang (14 menu utama → 8)
+Catatan User Fillian: menu Sidebar terlalu banyak; contoh Data Fisik & Live Stock jadi sub-menu Monitoring, Monitoring
+lama jadi sub-menu "Monitoring DAT".
+- `NAV_MENU` baru: Dashboard · **Monitoring** (Monitoring DAT, Data Fisik, Live Stock, Reconciliation) · Stock Opname ·
+  Surat Jalan Manual · Bounty Hunter · **Kelola Data** (Upload Data, Classification) · **Pengaturan** (Manajemen User*,
+  Catatan User*, Warna Tampilan) · Tentang Sistem. (* khusus Super Admin — kini bisa per sub-menu, `menuUntuk()`.)
+- id menu lama dipertahankan → tag menu (menu_tag) & penanda menu aktif tidak berubah; id baru hanya grup `grup-*`.
+  Ikon baru: data (Kelola Data), gear (Pengaturan). Judul halaman /monitoring → "Monitoring DAT"; daftar di Tentang ikut.
+[VERIFIKASI] Tes navMenu (grup, id lama tetap, sub-menu Super Admin tersaring). UI: admin biasa tidak melihat Manajemen User /
+Catatan User (grup Pengaturan hanya Warna Tampilan), Super Admin melihat semua; grup halaman aktif terbuka otomatis
+(/fisik → Monitoring, /admin/catatan → Pengaturan, /monitoring → Monitoring); grup dibuka/tutup; mode ciut menampilkan ikon
+& titik tag. Regresi tag menu (Atur tag, badge) lolos. Vitest 96/96, tsc 0 error, 0 error halaman.

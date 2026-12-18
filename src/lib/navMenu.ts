@@ -4,9 +4,13 @@
 
 export type NavIcon =
   | "dashboard" | "upload" | "monitor" | "fisik" | "so" | "stock" | "reconciliation" | "classification"
-  | "sj" | "target" | "users" | "notes" | "palette" | "info";
+  | "sj" | "target" | "users" | "notes" | "palette" | "info" | "data" | "gear";
 
-export interface NavChild { id: string; label: string; href: string }
+export interface NavChild {
+  id: string; label: string; href: string;
+  /** hanya Super Admin */
+  adminOnly?: boolean;
+}
 export interface NavMenu {
   id: string;
   label: string;
@@ -17,15 +21,20 @@ export interface NavMenu {
   adminOnly?: boolean;
 }
 
+// Pengelompokan ulang 18 Des (Catatan User "SIDE BAR - PENGELOMPOKAN ULANG"): 14 menu utama → 8.
+// id menu lama DIPERTAHANKAN (dipakai tag menu & penanda menu aktif) — yang baru hanya id grup "grup-*".
 export const NAV_MENU: NavMenu[] = [
-  { id: "dashboard",      label: "Dashboard",      icon: "dashboard",      href: "/" },
-  { id: "upload",         label: "Upload Data",    icon: "upload",         href: "/upload" },
-  { id: "monitoring",     label: "Monitoring",     icon: "monitor",        href: "/monitoring" },
-  { id: "fisik",          label: "Data Fisik",     icon: "fisik",          href: "/fisik" },
-  { id: "so",             label: "Stock Opname",   icon: "so",             href: "/so" },
-  { id: "stock-live",     label: "Live Stock",     icon: "stock",          href: "/stock/live" },
-  { id: "reconciliation", label: "Reconciliation", icon: "reconciliation", href: "/reconciliation" },
-  { id: "classification", label: "Classification", icon: "classification", href: "/review" },
+  { id: "dashboard", label: "Dashboard", icon: "dashboard", href: "/" },
+  {
+    id: "grup-monitoring", label: "Monitoring", icon: "monitor",
+    children: [
+      { id: "monitoring",     label: "Monitoring DAT", href: "/monitoring" },
+      { id: "fisik",          label: "Data Fisik",     href: "/fisik" },
+      { id: "stock-live",     label: "Live Stock",     href: "/stock/live" },
+      { id: "reconciliation", label: "Reconciliation", href: "/reconciliation" },
+    ],
+  },
+  { id: "so", label: "Stock Opname", icon: "so", href: "/so" },
   {
     id: "sj", label: "Surat Jalan Manual", icon: "sj",
     children: [
@@ -46,9 +55,21 @@ export const NAV_MENU: NavMenu[] = [
       { id: "bounty-as",   label: "Master AS",     href: "/bounty/as" },
     ],
   },
-  { id: "admin-users",   label: "Manajemen User", icon: "users",   href: "/admin/users",    adminOnly: true },
-  { id: "admin-catatan", label: "Catatan User",   icon: "notes",   href: "/admin/catatan",  adminOnly: true },
-  { id: "tema",          label: "Warna Tampilan", icon: "palette", href: "/pengaturan/tema" },
+  {
+    id: "grup-data", label: "Kelola Data", icon: "data",
+    children: [
+      { id: "upload",         label: "Upload Data",    href: "/upload" },
+      { id: "classification", label: "Classification", href: "/review" },
+    ],
+  },
+  {
+    id: "grup-pengaturan", label: "Pengaturan", icon: "gear",
+    children: [
+      { id: "admin-users",   label: "Manajemen User", href: "/admin/users",   adminOnly: true },
+      { id: "admin-catatan", label: "Catatan User",   href: "/admin/catatan", adminOnly: true },
+      { id: "tema",          label: "Warna Tampilan", href: "/pengaturan/tema" },
+    ],
+  },
   {
     id: "tentang", label: "Tentang Sistem", icon: "info",
     children: [
@@ -57,6 +78,14 @@ export const NAV_MENU: NavMenu[] = [
     ],
   },
 ];
+
+/** Menu yang terlihat untuk peran ini: menu / sub-menu khusus Super Admin disaring, grup kosong disembunyikan. */
+export function menuUntuk(superAdmin: boolean, menu: NavMenu[] = NAV_MENU): NavMenu[] {
+  return menu
+    .filter((m) => !m.adminOnly || superAdmin)
+    .map((m) => (m.children ? { ...m, children: m.children.filter((c) => !c.adminOnly || superAdmin) } : m))
+    .filter((m) => !m.children || m.children.length > 0);
+}
 
 /**
  * Pilihan kolom "Halaman" Catatan User: semua menu yang bisa dibuka (sub-menu memakai namanya sendiri —

@@ -762,7 +762,7 @@ export default function MonitoringPage() {
     <div className="flex h-screen overflow-hidden bg-[#080e18] text-white">
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar title="Monitoring" />
+        <Topbar title="Monitoring DAT" />
         <main className="flex-1 overflow-y-auto px-6 py-5">
 
           {/* Header */}

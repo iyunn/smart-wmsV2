@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/SessionContext";
-import { MENU_TAGS, MENU_TAG_LABEL, type MenuTagKind, NAV_MENU } from "@/lib/navMenu";
+import { MENU_TAGS, MENU_TAG_LABEL, type MenuTagKind, NAV_MENU, menuUntuk } from "@/lib/navMenu";
 import { KREDIT } from "@/lib/credit";
 
 // Hook ringan untuk timestamp upload DAT & LPP — dipanggil di Sidebar
@@ -77,7 +77,7 @@ type NavItem = {
   label: string;
   icon: React.ReactNode;
   href?: string;
-  children?: { id: string; label: string; href: string }[];
+  children?: { id: string; label: string; href: string; adminOnly?: boolean }[];
   adminOnly?: boolean;
 };
 
@@ -156,6 +156,17 @@ const icons = {
       <path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" />
     </svg>
   ),
+  data: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" /><path d="M4.5 5.5v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V5.5" /><path d="M4.5 12v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V12" />
+    </svg>
+  ),
+  gear: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </svg>
+  ),
   info: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" />
@@ -182,6 +193,9 @@ const icons = {
 
 // Daftar menu ada di src/lib/navMenu.ts (dipakai juga pilihan Halaman di Catatan User).
 const navItems: NavItem[] = NAV_MENU.map((m) => ({ ...m, icon: (icons as Record<string, React.ReactNode>)[m.icon] }));
+/** Menu sesuai peran (sub-menu khusus Super Admin disaring) — urutan & ikon sama dengan navItems. */
+const navItemsUntuk = (superAdmin: boolean): NavItem[] =>
+  menuUntuk(superAdmin).map((m) => ({ ...m, icon: (icons as Record<string, React.ReactNode>)[m.icon] }));
 
 function getActiveId(pathname: string): string {
   if (pathname.startsWith("/sj/buat"))     return "sj-buat";
@@ -281,8 +295,7 @@ export default function Sidebar() {
         {aturTag && !collapsed && isSuperAdmin ? (
           <TagEditor tags={tags} error={tagErr}
             onChange={async (id, tag) => setTagErr((await ubahTag(id, tag)) ?? "")} />
-        ) : navItems
-          .filter(item => !item.adminOnly || isSuperAdmin)
+        ) : navItemsUntuk(isSuperAdmin)
           .map(item => (
             <NavLinkOrGroup
               key={item.id}

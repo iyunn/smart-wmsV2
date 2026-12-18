@@ -4560,3 +4560,21 @@ keterangan dari Monitoring; tersedia + dialokasikan + fisik = total DAT). UI: Re
 pemakai; Live Stock menampilkan Tersedia. tsc 0 error, 0 error halaman.
 Catatan aturan lama (tidak diubah): item SJ keluar lama dianggap "aktif" lagi bila kodenya kembali ke DAT, jadi aset yang
 pernah dikirim lalu kembali tidak bisa dipasang ke SJ keluar baru sampai item lama itu ditangani.
+
+### 18 Des 2026 — Bug "double kode aset" C06.052933: kode di barang NON-AT ikut dihitung
+Catatan User Fillian: C06.052933 tidak bisa dimutasi hari ini karena terdeteksi dipakai record lama (Agustus) yang kolom
+AT-nya TIDAK dicentang. Akar: kode tersimpan di item non-AT (data lama / AT dilepas sesudah kode diisi; kolom kode di
+Rekap terkunci untuk non-AT sehingga tidak bisa dibersihkan) dan SEMUA aturan menghitung item tanpa melihat `is_aktiva`.
+Sejak cek kode ganda pindah ke server (10m) baris itu memblokir.
+- Aturan baru: **kode di item non-AT diabaikan** di Rekap Alokasi (usedKodes & cek server), Meja Mutasi (`activeKodes`),
+  `latestTujuanByKode` (tujuan Monitoring, alokasi SO, Live Stock, pool Meja Mutasi), tag Allocated (patchAllocation,
+  `clearUnusedAllocatedTags`, upload DAT), Data Fisik dari SJ (`syncFisikFromSJ`), rekonsiliasi.
+- `patchAllocation`: item non-AT menolak kode baru (400) tapi boleh dikosongkan. Rekap: baris non-AT yang masih menyimpan
+  kode tampil dicoret + tombol × "Bersihkan". Edit SJ: centang AT dilepas / dipasang pada item ber-kode → kode itu
+  dihitung ulang (tag & Data Fisik).
+- Migrasi **0012_kode_non_at**: membereskan data TURUNAN dari item non-AT (tag Allocated dilepas bila tak ada item AT;
+  Data Fisik bersumber SJ dihitung ulang / dikembalikan / dihapus = belum dicek, dicatat di riwayat). Data SJ tidak diubah.
+[VERIFIKASI] Skenario bug direproduksi (SJ Agustus, item non-AT ber-kode + tag + Fisik Mutasi): migrasi → tag lepas, Fisik
+belum dicek, aset AT pembanding tidak tersentuh, data SJ utuh; kode bisa dipasang ke SJ keluar baru; non-AT isi kode 400 /
+kosongkan 200; edit SJ lepas/pasang AT dihitung ulang (8/8). UI Rekap: baris dicoret + × membersihkan. Regresi: bentrok
+SO×Rekap 19/19, celah 10m 11/11, SJ→Fisik 13/13. Vitest 95/95, tsc 0 error.

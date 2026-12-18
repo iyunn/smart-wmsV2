@@ -36,7 +36,7 @@ export async function latestTujuanByKode(): Promise<Map<string, TujuanAlokasi>> 
     from surat_jalan_items i
     join surat_jalan s on s.id = i.sj_id
     left join sj_tujuan t on t.id = s.tujuan_id
-    where i.kode_asset is not null and i.kode_asset <> ''
+    where i.kode_asset is not null and i.kode_asset <> '' and i.is_aktiva  -- non-AT: kode diabaikan
     order by i.kode_asset, s.tanggal desc, s.created_at desc`.execute(db);
   const map = new Map<string, TujuanAlokasi>();
   for (const r of rows.rows) {

@@ -17,6 +17,7 @@ export async function runReconciliation() {
       .innerJoin("surat_jalan as s", "s.id", "i.sj_id")
       .select(["i.kode_asset", "i.jenis", "i.merk"])
       .where("i.kode_asset", "is not", null)
+      .where("i.is_aktiva", "=", true) // barang non-AT: kode diabaikan
       .orderBy("i.kode_asset")
       .orderBy("s.tanggal")
       .orderBy("s.created_at")

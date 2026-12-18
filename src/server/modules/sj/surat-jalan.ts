@@ -180,7 +180,8 @@ const itemFormFields = (item: SJItemInput, idx: number) => {
 async function clearUnusedAllocatedTags(trx: Trx, kodes: Iterable<string>) {
   for (const kode of new Set(kodes)) {
     if (!kode) continue;
-    const stillUsed = await trx.selectFrom("surat_jalan_items").select("id").where("kode_asset", "=", kode).limit(1).executeTakeFirst();
+    const stillUsed = await trx.selectFrom("surat_jalan_items").select("id").where("kode_asset", "=", kode)
+      .where("is_aktiva", "=", true).limit(1).executeTakeFirst();
     if (stillUsed) continue;
     await trx
       .updateTable("assets_clean")
@@ -225,7 +226,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
 
     const existing = await trx
       .selectFrom("surat_jalan_items")
-      .select(["id", "jenis", "kode_asset", "kondisi"])
+      .select(["id", "jenis", "kode_asset", "kondisi", "is_aktiva"])
       .where("sj_id", "=", id)
       .orderBy("urutan")
       .orderBy("id")
@@ -264,6 +265,12 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
         }
       }
       if (it.kondisi !== undefined && cleanKondisi(it.kondisi) !== (match.kondisi ?? null)) kodeSentuh.push(match.kode_asset);
+      // Centang AT berubah pada item ber-kode → kode itu mulai / berhenti dihitung (barang non-AT: kode diabaikan).
+      const kodeItem = (match.kode_asset ?? "").trim();
+      if (kodeItem && it.is_aktiva !== undefined && !!it.is_aktiva !== !!match.is_aktiva) {
+        kodeSentuh.push(kodeItem);
+        if (!it.is_aktiva) kodeLepas.push(kodeItem);
+      }
       await trx.updateTable("surat_jalan_items").set(set).where("id", "=", match.id).execute();
     }
 

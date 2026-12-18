@@ -226,7 +226,7 @@ export async function commitDATUpload(uploadId: string, by: string, confirm: boo
           select kode_asset from (
             select distinct on (i.kode_asset) i.kode_asset, s.jenis
             from surat_jalan_items i join surat_jalan s on s.id = i.sj_id
-            where i.kode_asset is not null and i.kode_asset <> ''
+            where i.kode_asset is not null and i.kode_asset <> '' and i.is_aktiva
             order by i.kode_asset, s.tanggal desc, s.created_at desc
           ) latest
           where coalesce(latest.jenis, 'keluar') = 'keluar'

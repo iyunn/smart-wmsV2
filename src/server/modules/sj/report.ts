@@ -108,7 +108,7 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
     const old = await trx
       .selectFrom("surat_jalan_items as i")
       .innerJoin("surat_jalan as s", "s.id", "i.sj_id")
-      .select(["i.kode_asset", "s.jenis"])
+      .select(["i.kode_asset", "i.is_aktiva", "s.jenis"])
       .where("i.id", "=", p.item_id)
       .forUpdate("i")
       .executeTakeFirst();
@@ -116,6 +116,8 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
 
     const oldKode = (old.kode_asset ?? "").trim();
     const isJenisMasuk = old.jenis === "masuk";
+    // Barang non-AT tidak memakai kode aset; mengosongkan kode lama tetap boleh (membersihkan data lama).
+    if (!old.is_aktiva && newKode) throw new ReportError("Barang non-AT tidak memakai kode aset.", 400);
 
     // Lock guard: evaluasi state LAMA. Reset (kode kosong + mutasi false) selalu boleh.
     const isReset = !newKode && !p.mutasi_oracle_status;
@@ -143,7 +145,8 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
     if (newKode && newKode !== oldKode) {
       await sql`select pg_advisory_xact_lock(hashtext(${"smartwms:kode-sj:" + newKode}))`.execute(trx);
       const lain = await trx.selectFrom("surat_jalan_items as i").innerJoin("surat_jalan as s", "s.id", "i.sj_id")
-        .select(["s.no_sj", "s.jenis"]).where("i.kode_asset", "=", newKode).where("i.id", "<>", p.item_id).execute();
+        .select(["s.no_sj", "s.jenis"]).where("i.kode_asset", "=", newKode).where("i.id", "<>", p.item_id)
+        .where("i.is_aktiva", "=", true).execute();
       if (lain.length) {
         const [diDat, adaDat] = await Promise.all([
           trx.selectFrom("assets_raw").select("id").where("kode_asset", "=", newKode).executeTakeFirst(),
@@ -196,7 +199,8 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
 
     // Tag lama dibersihkan bila kode lama tidak dipakai item SJ lain.
     if (oldKode && oldKode !== newKode) {
-      const stillUsed = await trx.selectFrom("surat_jalan_items").select("id").where("kode_asset", "=", oldKode).limit(1).executeTakeFirst();
+      const stillUsed = await trx.selectFrom("surat_jalan_items").select("id").where("kode_asset", "=", oldKode)
+        .where("is_aktiva", "=", true).limit(1).executeTakeFirst();
       if (!stillUsed) {
         await trx
           .updateTable("assets_clean")

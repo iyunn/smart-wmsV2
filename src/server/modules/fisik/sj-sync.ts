@@ -28,6 +28,7 @@ export async function syncFisikFromSJ(trx: Trx, kodes: Iterable<string | null | 
     .select(["i.kode_asset", "i.kondisi", "s.jenis", "s.no_sj"])
     .distinctOn("i.kode_asset")
     .where("i.kode_asset", "in", list)
+    .where("i.is_aktiva", "=", true) // barang non-AT tidak memakai kode aset → tidak memengaruhi Data Fisik
     .where("s.status", "<>", "draft")
     .orderBy("i.kode_asset")
     .orderBy("s.tanggal", "desc")

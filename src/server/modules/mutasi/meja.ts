@@ -23,7 +23,8 @@ function activeKodes(items: Awaited<ReturnType<typeof listReportItems>>, exceptI
   const s = new Map<string, string>();
   for (const it of items) {
     const k = it.kode_asset.trim();
-    if (k && !it.is_mutated && it.item_id !== exceptItemId && !s.has(k)) s.set(k, it.no_sj);
+    // barang non-AT tidak memakai kode aset → kodenya diabaikan
+    if (k && it.is_aktiva && !it.is_mutated && it.item_id !== exceptItemId && !s.has(k)) s.set(k, it.no_sj);
   }
   return s;
 }

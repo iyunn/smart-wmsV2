@@ -382,6 +382,23 @@ const AllocationCell = memo(({
     );
   }
 
+  // Non-AT tapi masih menyimpan kode (data lama / AT dilepas setelah kode diisi): kode DIABAIKAN di semua aturan.
+  // Tampilkan dicoret + tombol untuk membersihkannya.
+  if (!isAktiva && kode.trim()) {
+    return (
+      <div className="flex items-center gap-1.5" data-testid="kode-non-at">
+        <span className="w-[110px] truncate rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[10px] text-white/30 line-through"
+          title={`Kode ${kode} tersimpan di barang non-AT — diabaikan (tidak dihitung dipakai / dialokasikan).`}>
+          {kode}
+        </span>
+        <button type="button" disabled={saving} aria-label={`Bersihkan kode ${kode} dari barang non-AT`}
+          title="Hapus kode dari baris non-AT ini"
+          onClick={async () => { await persist({ kode_asset: "", mutasi_oracle: false }); setKode(""); }}
+          className="rounded px-1 text-[11px] text-white/40 hover:bg-white/10 hover:text-white">×</button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center gap-2">
       <div className="relative">
@@ -664,6 +681,8 @@ export default function SJReportPage() {
   const usedKodes = useMemo(() => {
     const s = new Map<string, string>();
     for (const it of items) {
+      // Barang non-AT tidak memakai kode aset → kodenya (bila ada, mis. data lama) diabaikan (bug 18 Des: C06.052933).
+      if (!it.is_aktiva) continue;
       const override = allocOverride[it.item_id];
       const kode = override ? override.kode_asset : it.kode_asset;
       if (!kode || !kode.trim()) continue;

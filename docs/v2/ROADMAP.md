@@ -493,6 +493,8 @@ berisi posisi barang), bukan penanda barang terpakai.
 - Revisi 18 Des: KKSO & halaman isi SO diurutkan **jenis → merk → gudang (CGA1→CGA3) → kode aset terbesar dulu**;
   kolom **Gudang** berwarna khas CGA1/CGA2/CGA3 di KKSO, Laporan, dan halaman isi SO
 - Revisi 18 Des (2): KKSO + lembar **Summary Stock Opname** — per gudang: jenis barang, total item, merk, unit
+- Revisi 18 Des (3): isi SO **massal** (Shift+klik hasil / centang baris → hasil, lokasi, keterangan), filter gudang;
+  **Keterangan SO = Catatan Monitoring** (satu data); kotak isian pudar + tombol ×
 
 ### 10f — Versi sistem + menu Tentang Sistem ✅ (kode) 🚧 (deploy, bersama 10a–10c) (permintaan Fillian 18 Des)
 - Format versi **`V<update besar>.<DDMMYY>.<kode commit GitHub>`**, mis. `V2.181226.a986fc3`. Mayor dari

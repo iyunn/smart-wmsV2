@@ -2,6 +2,9 @@
 
 // Stock Opname — isi hasil (ROADMAP 10c). Cara cepat dari KKSO kertas: ketik kode aset → Enter → tekan
 // B / H / R / S / M / D. Setiap perubahan langsung tersimpan. AT Lebih dicatat di bagian bawah.
+// Isi banyak sekaligus: klik hasil di satu baris lalu Shift+klik hasil di baris lain (semua baris di antaranya),
+// atau centang baris (Shift+klik = rentang) lalu pakai bar "dipilih" (hasil / lokasi / keterangan).
+// Keterangan = Catatan di Monitoring (satu data, edit di mana pun berubah di keduanya).
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -21,6 +24,8 @@ const HASIL_CLS: Record<FisikStatus, string> = {
 };
 const KEY: Record<string, FisikStatus> = { b: "baik", m: "mutasi", h: "hilang", r: "rusak", s: "service", d: "dipinjam" };
 const PAGE = 100;
+const GRID = "grid grid-cols-[22px_118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)]";
+type GudangF = "all" | "CGA1" | "CGA2" | "CGA3";
 const waktu = (iso: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
   .format(new Date(iso)).replace(":", ".");
 type Filter = "all" | "kosong" | FisikStatus;
@@ -41,6 +46,14 @@ function InputSO() {
   const [aktif, setAktif] = useState<string | null>(null);
   const [selesaiOpen, setSelesaiOpen] = useState(false);
   const [pinjamFor, setPinjamFor] = useState<string | null>(null); // baris yang sedang diisi peminjamnya (hasil D)
+  const [gudangF, setGudangF] = useState<GudangF>("all");
+  const [sel, setSel] = useState<Set<string>>(new Set());          // baris yang dicentang (isi massal)
+  const [anchor, setAnchor] = useState<string | null>(null);       // baris terakhir diklik — titik awal Shift+klik
+  const [massalPinjam, setMassalPinjam] = useState(false);         // bar massal sedang menunggu peminjam (hasil D)
+  const [mLokasi, setMLokasi] = useState("");
+  const [mKet, setMKet] = useState("");
+  const [sibuk, setSibuk] = useState(false);
+  const pilihOtomatis = useRef(false); // pilihan dibuat oleh Shift+klik D (bukan dicentang user) → dilepas setelah terisi
   const cariRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -90,12 +103,76 @@ function InputSO() {
     return r;
   }, [items]);
 
+  const perGudang = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const i of items) m[i.gudang] = (m[i.gudang] ?? 0) + 1;
+    return m;
+  }, [items]);
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return items.filter((i) =>
       (filter === "all" || (filter === "kosong" ? !i.hasil : i.hasil === filter)) &&
-      (!s || [i.kode_asset, i.deskripsi, i.lokasi, i.jenis].some((v) => v.toLowerCase().includes(s))));
-  }, [items, filter, q]);
+      (gudangF === "all" || i.gudang === gudangF) &&
+      (!s || [i.kode_asset, i.deskripsi, i.lokasi, i.jenis, i.merk, i.keterangan].some((v) => v.toLowerCase().includes(s))));
+  }, [items, filter, gudangF, q]);
+  useEffect(() => { setSel(new Set()); setMassalPinjam(false); }, [filter, gudangF, q]);
+
+  /** Kode baris dari a sampai b (urutan tampilan saat ini, lintas halaman). */
+  const rentang = useCallback((a: string, b: string) => {
+    const ia = filtered.findIndex((i) => i.kode_asset === a);
+    const ib = filtered.findIndex((i) => i.kode_asset === b);
+    if (ia < 0 || ib < 0) return [b];
+    const [lo, hi] = ia < ib ? [ia, ib] : [ib, ia];
+    return filtered.slice(lo, hi + 1).map((i) => i.kode_asset);
+  }, [filtered]);
+
+  const isiMassal = useCallback(async (kodes: string[], patch: { hasil?: FisikStatus | null; lokasi?: string; peminjam?: string; keterangan?: string }) => {
+    if (terkunci || kodes.length === 0) return false;
+    const byKode = new Map(items.map((i) => [i.kode_asset, i]));
+    if (patch.hasil) {
+      const timpa = kodes.filter((k) => { const h = byKode.get(k)?.hasil; return h && h !== patch.hasil; }).length;
+      if (timpa > 0 && !window.confirm(`${timpa} dari ${kodes.length} aset sudah berisi hasil lain. Ganti semuanya menjadi ${FISIK_LABEL[patch.hasil].kode} (${FISIK_LABEL[patch.hasil].label})?`)) return false;
+    }
+    if (patch.keterangan !== undefined) {
+      const t = patch.keterangan.trim();
+      const timpa = kodes.filter((k) => { const v = byKode.get(k)?.keterangan ?? ""; return v !== "" && v !== t; }).length;
+      if (timpa > 0 && !window.confirm(`${timpa} aset sudah punya keterangan (= Catatan di Monitoring) dan akan ${t ? "diganti" : "dikosongkan"}. Lanjutkan?`)) return false;
+    }
+    setSibuk(true); setError(""); setNotice("");
+    const res = await fetch("/api/so", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, aksi: "isi_massal", kodes, ...patch }) });
+    const json = await res.json().catch(() => ({}));
+    setSibuk(false);
+    if (!res.ok) { setError(json.error ?? "Gagal mengisi."); return false; }
+    await load();
+    const apa = patch.hasil !== undefined ? (patch.hasil ? `hasil ${FISIK_LABEL[patch.hasil].kode} (${FISIK_LABEL[patch.hasil].label})` : "hasil dikosongkan")
+      : patch.lokasi !== undefined ? `lokasi "${patch.lokasi.trim() || "—"}"` : `keterangan "${(patch.keterangan ?? "").trim() || "—"}"`;
+    setNotice(`${json.diubah} aset diisi ${apa}.`);
+    return true;
+  }, [id, items, load, terkunci]);
+
+  const klikCentang = (kode: string, shift: boolean) => {
+    pilihOtomatis.current = false;
+    setSel((prev) => {
+      const n = new Set(prev);
+      if (shift && anchor) { for (const k of rentang(anchor, kode)) n.add(k); }
+      else if (n.has(kode)) n.delete(kode); else n.add(kode);
+      return n;
+    });
+    setAnchor(kode);
+  };
+  const klikHasil = (it: SoItemRow, h: FisikStatus, shift: boolean) => {
+    if (shift && anchor && anchor !== it.kode_asset) {
+      const r = rentang(anchor, it.kode_asset);
+      setAnchor(it.kode_asset);
+      if (h === "dipinjam") { pilihOtomatis.current = true; setSel(new Set(r)); setMassalPinjam(true); return; } // peminjam diisi di bar
+      void isiMassal(r, { hasil: h });
+      return;
+    }
+    setAnchor(it.kode_asset);
+    setHasil(it, h);
+  };
+  const semuaTerpilih = filtered.length > 0 && filtered.every((i) => sel.has(i.kode_asset));
+  const pilihan = useMemo(() => filtered.filter((i) => sel.has(i.kode_asset)).map((i) => i.kode_asset), [filtered, sel]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const shown = filtered.slice((page - 1) * PAGE, page * PAGE);
   useEffect(() => { setPage(1); }, [filter, q]);
@@ -190,6 +267,17 @@ function InputSO() {
                     Terakhir diisi: <b className="text-body">{terakhir.diisi_oleh}</b> · {waktu(terakhir.diisi_at!)} · <span className="font-mono">{terakhir.kode_asset}</span>
                   </p>
                 )}
+                {Object.keys(perGudang).length > 1 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter gudang">
+                    <span className="mr-1 text-[11px] font-semibold uppercase tracking-widest text-dim">Gudang</span>
+                    {(["all", "CGA1", "CGA2", "CGA3"] as GudangF[]).filter((g) => g === "all" || perGudang[g]).map((g) => (
+                      <button key={g} role="tab" aria-selected={gudangF === g} onClick={() => setGudangF(g)}
+                        className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${gudangF === g ? "border-brand-500/50 bg-brand-50" : "border-line hover:text-heading"} ${g === "all" ? (gudangF === g ? "text-brand-700" : "text-muted") : GUDANG_WARNA_KELAS[g]}`}>
+                        {g === "all" ? `Semua ${items.length}` : `${g} ${perGudang[g]}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter hasil">
                   {(["all", "kosong", ...FISIK_STATUS] as Filter[]).map((f) => (
                     <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
@@ -207,17 +295,72 @@ function InputSO() {
                   className="min-w-[320px] flex-1 rounded-lg border border-line-strong bg-field px-3 py-2 font-mono text-[13px] text-body placeholder:font-sans placeholder:text-dim" />
                 {aktif && <span className="text-[12px] text-brand-700">Aktif: <b className="font-mono">{aktif}</b> — tekan B / H / R / S / M / D</span>}
               </div>
+              {!terkunci && (
+                <p className="-mt-2 text-[12px] text-dim" data-testid="so-tip-massal">
+                  Isi banyak sekaligus: klik <b>B</b> di satu baris, lalu <b>Shift + klik B</b> di baris lain — semua baris di antaranya terisi Baik
+                  (berlaku juga M/H/R/S/D). Atau centang baris (Shift + klik = rentang, kotak paling atas = semua hasil filter) lalu isi hasil / lokasi / keterangan di bar biru.
+                </p>
+              )}
 
               <section className="rounded-2xl border border-line bg-surface" aria-label="Daftar aset SO">
-                <div className="grid grid-cols-[118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] gap-3 border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-widest text-dim">
+                {pilihan.length > 0 && !terkunci && (
+                  <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-t-2xl border-b border-brand-500/40 bg-brand-50 px-4 py-2.5 text-[12px] text-body" role="toolbar" aria-label="Isi massal">
+                    <b className="text-brand-700" data-testid="so-dipilih">{pilihan.length} aset dipilih</b>
+                    <span className="flex items-center gap-1">
+                      <span className="text-muted">Hasil</span>
+                      {FISIK_STATUS.map((h) => (
+                        <button key={h} type="button" disabled={sibuk} aria-label={`Massal ${FISIK_LABEL[h].label}`} title={FISIK_LABEL[h].label}
+                          onClick={() => { if (h === "dipinjam") { setMassalPinjam(true); return; } setMassalPinjam(false); void isiMassal(pilihan, { hasil: h }); }}
+                          className={`h-7 w-8 rounded-md border font-mono text-[12px] font-bold ${HASIL_CLS[h]} ${h === "dipinjam" && massalPinjam ? "ring-2 ring-plum-500/60" : ""}`}>
+                          {FISIK_LABEL[h].kode}
+                        </button>
+                      ))}
+                      <button type="button" disabled={sibuk} onClick={() => void isiMassal(pilihan, { hasil: null })}
+                        className="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-muted hover:text-heading">Kosongkan</button>
+                    </span>
+                    {massalPinjam && (
+                      <input autoFocus maxLength={150} placeholder="Peminjam (toko / departemen) lalu Enter" aria-label="Peminjam massal"
+                        onKeyDown={async (e) => {
+                          if (e.key === "Escape") setMassalPinjam(false);
+                          if (e.key === "Enter") {
+                            const v = (e.target as HTMLInputElement).value.trim();
+                            if (v && await isiMassal(pilihan, { hasil: "dipinjam", peminjam: v })) {
+                              setMassalPinjam(false);
+                              if (pilihOtomatis.current) { pilihOtomatis.current = false; setSel(new Set()); }
+                            }
+                          }
+                        }}
+                        className="w-64 rounded-md border border-plum-500/50 bg-field px-2 py-1 text-[12px] text-body" />
+                    )}
+                    <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); if (await isiMassal(pilihan, { lokasi: mLokasi })) setMLokasi(""); }}>
+                      <span className="text-muted">Lokasi</span>
+                      <input value={mLokasi} onChange={(e) => setMLokasi(e.target.value)} maxLength={100} placeholder="mis. Rak A / Gudang CGA1" aria-label="Lokasi massal"
+                        className="w-44 rounded-md border border-line bg-field px-2 py-1 text-[12px] text-body" />
+                      <button disabled={sibuk} className="rounded-md bg-brand-500 px-2.5 py-1 text-[11px] font-semibold text-white">Terapkan</button>
+                    </form>
+                    <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); if (await isiMassal(pilihan, { keterangan: mKet })) setMKet(""); }}>
+                      <span className="text-muted">Keterangan</span>
+                      <input value={mKet} onChange={(e) => setMKet(e.target.value)} maxLength={500} placeholder="kosong = hapus keterangan" aria-label="Keterangan massal"
+                        className="w-48 rounded-md border border-line bg-field px-2 py-1 text-[12px] text-body" />
+                      <button disabled={sibuk} className="rounded-md bg-brand-500 px-2.5 py-1 text-[11px] font-semibold text-white">Terapkan</button>
+                    </form>
+                    <button type="button" onClick={() => { setSel(new Set()); setMassalPinjam(false); pilihOtomatis.current = false; }} className="ml-auto text-[12px] font-semibold text-muted hover:text-heading">Batal pilih</button>
+                  </div>
+                )}
+                <div className={`${GRID} gap-3 border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-widest text-dim`}>
+                  <input type="checkbox" checked={semuaTerpilih} disabled={terkunci || filtered.length === 0} aria-label="Pilih semua aset hasil filter"
+                    title={`Pilih semua ${filtered.length} aset hasil filter`}
+                    onChange={() => setSel(semuaTerpilih ? new Set() : new Set(filtered.map((i) => i.kode_asset)))} className="h-3.5 w-3.5 accent-brand-500" />
                   <span>Kode aset</span><span>Gudang</span><span>Deskripsi</span><span>Sebelum</span><span className="text-right">Rasio</span><span>Hasil</span><span>Lokasi</span><span>Keterangan</span>
                 </div>
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-line select-none" data-so-list>
                   {shown.map((it) => {
                     const rasio = rasioNilai(it.biaya_perolehan, it.jumlah_tercatat);
                     return (
                       <li key={it.kode_asset} data-kode={it.kode_asset}
-                        className={`grid grid-cols-[118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] items-center gap-3 px-4 py-1.5 ${aktif === it.kode_asset ? "bg-brand-50 ring-2 ring-inset ring-brand-500/50" : ""}`}>
+                        className={`${GRID} items-center gap-3 px-4 py-1.5 ${aktif === it.kode_asset ? "bg-brand-50 ring-2 ring-inset ring-brand-500/50" : sel.has(it.kode_asset) ? "bg-brand-50/60" : ""}`}>
+                        <input type="checkbox" checked={sel.has(it.kode_asset)} disabled={terkunci} aria-label={`Pilih ${it.kode_asset}`}
+                          onChange={() => undefined} onClick={(e) => klikCentang(it.kode_asset, e.shiftKey)} className="h-3.5 w-3.5 accent-brand-500" />
                         <span className="font-mono text-[12px] font-semibold text-heading">{it.kode_asset}</span>
                         <span className={`text-[11px] font-bold ${GUDANG_WARNA_KELAS[it.gudang] ?? "text-muted"}`}>{it.gudang}</span>
                         <span className="min-w-0">
@@ -248,19 +391,17 @@ function InputSO() {
                         <span className={`text-right font-mono text-[11px] ${rasio === 0 ? "font-semibold text-danger-700" : "text-muted"}`}>{rasio === null ? "—" : `${rasio}%`}</span>
                         <span className="flex gap-1">
                           {FISIK_STATUS.map((h) => (
-                            <button key={h} type="button" disabled={terkunci} onClick={() => setHasil(it, h)} aria-pressed={it.hasil === h}
+                            <button key={h} type="button" disabled={terkunci || sibuk} onClick={(e) => klikHasil(it, h, e.shiftKey)} aria-pressed={it.hasil === h}
                               aria-label={`${FISIK_LABEL[h].label} ${it.kode_asset}`} title={FISIK_LABEL[h].label}
                               className={`h-7 w-8 rounded-md border font-mono text-[12px] font-bold transition-colors disabled:cursor-default ${it.hasil === h ? HASIL_CLS[h] : "border-line text-dim hover:text-heading"}`}>
                               {FISIK_LABEL[h].kode}
                             </button>
                           ))}
                         </span>
-                        <input defaultValue={it.lokasi} disabled={terkunci} maxLength={100} aria-label={`Lokasi ${it.kode_asset}`} placeholder="—"
-                          onBlur={(e) => { if (e.target.value.trim() !== it.lokasi) simpan(it.kode_asset, { lokasi: e.target.value }); }}
-                          className="min-w-0 rounded-md border border-line bg-field px-2 py-1 text-[12px] text-body disabled:bg-transparent" />
-                        <input defaultValue={it.keterangan} disabled={terkunci} maxLength={500} aria-label={`Keterangan ${it.kode_asset}`} placeholder="—"
-                          onBlur={(e) => { if (e.target.value.trim() !== it.keterangan) simpan(it.kode_asset, { keterangan: e.target.value }); }}
-                          className="min-w-0 rounded-md border border-line bg-field px-2 py-1 text-[12px] text-body disabled:bg-transparent" />
+                        <Isian value={it.lokasi} disabled={terkunci} max={100} label={`Lokasi ${it.kode_asset}`}
+                          onSave={(v) => simpan(it.kode_asset, { lokasi: v })} />
+                        <Isian value={it.keterangan} disabled={terkunci} max={500} label={`Keterangan ${it.kode_asset}`} title="Sama dengan Catatan di halaman Monitoring"
+                          onSave={(v) => simpan(it.kode_asset, { keterangan: v })} />
                       </li>
                     );
                   })}
@@ -287,6 +428,34 @@ function InputSO() {
           onSelesai={async (izinkan) => { const r = await aksi({ aksi: "selesai", izinkan_kosong: izinkan }); setSelesaiOpen(false); if (r) setNotice("Stock opname selesai — Data Fisik sudah diperbarui."); }} />
       )}
     </div>
+  );
+}
+
+/** Kotak isian baris: teks dibuat pudar (tegas saat diketik) + tombol × untuk mengosongkan. Simpan saat blur / Enter. */
+function Isian({ value, onSave, disabled, max, label, title }: { value: string; onSave: (v: string) => void; disabled: boolean; max: number; label: string; title?: string }) {
+  const [v, setV] = useState(value);
+  const fokus = useRef(false);
+  useEffect(() => { if (!fokus.current) setV(value); }, [value]);
+  return (
+    <span className="relative flex min-w-0 items-center" title={title}>
+      <input value={v} disabled={disabled} maxLength={max} aria-label={label} placeholder="—"
+        onChange={(e) => setV(e.target.value)}
+        onFocus={() => { fokus.current = true; }}
+        onBlur={() => { fokus.current = false; if (v.trim() !== value) onSave(v.trim()); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { setV(value); setTimeout(() => (e.target as HTMLInputElement).blur(), 0); }
+        }}
+        className="w-full min-w-0 rounded-md border border-line bg-field py-1 pl-2 pr-6 text-[12px] text-muted/80 transition-colors placeholder:text-dim focus:text-heading disabled:bg-transparent" />
+      {v !== "" && !disabled && (
+        <button type="button" aria-label={`Kosongkan ${label}`} title="Kosongkan"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { setV(""); if (value !== "") onSave(""); }}
+          className="absolute right-1 flex h-4 w-4 items-center justify-center rounded-full text-dim hover:bg-line hover:text-heading">
+          <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      )}
+    </span>
   );
 }
 

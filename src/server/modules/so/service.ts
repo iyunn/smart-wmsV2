@@ -11,6 +11,11 @@ import { SO_GUDANG, type SoAtLebihRow, type SoGudang, type SoItemRow, ringkasSO 
 //   → selesai: hasil diterapkan ke Data Fisik (sumber 'so', ref nomor SO) dalam SATU transaksi, sesi terkunci.
 // Sesi bisa dibatasi jenis barang (mis. hanya "GUN SCANNER"). Dua sesi berjalan bentrok bila gudangnya
 // bersinggungan (SEMUA bersinggungan dengan semua) DAN jenisnya bersinggungan (tanpa filter = semua jenis).
+//
+// Keterangan = Catatan Monitoring (asset_notes), permintaan Fillian 18 Des: selama sesi berjalan keterangan
+// dibaca LANGSUNG dari asset_notes dan setiap edit keterangan di SO ditulis ke asset_notes (satu transaksi),
+// jadi edit di Monitoring maupun di SO saling terlihat. Saat selesai, catatan terkini disalin ke so_item
+// sebagai arsip laporan SO.
 // ══════════════════════════════════════════════════════════════════════════
 
 type Trx = Transaction<DB>;
@@ -112,13 +117,19 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
 export async function getSesi(id: string) {
   const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).executeTakeFirst();
   if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
-  const items = await db.selectFrom("so_item").selectAll().where("so_id", "=", id).orderBy("kode_asset").execute();
+  const berjalan = sesi.status === "berjalan";
+  const items = await db.selectFrom("so_item as i")
+    .leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
+    .selectAll("i")
+    .select("n.catatan")
+    .where("i.so_id", "=", id).orderBy("i.kode_asset").execute();
   const at = await db.selectFrom("so_at_lebih").selectAll().where("so_id", "=", id).orderBy("created_at").execute();
   const itemRows: SoItemRow[] = items.map((i) => ({
     kode_asset: i.kode_asset, deskripsi: i.deskripsi, jenis: i.jenis, merk: i.merk, gudang: i.gudang,
     tanggal_dokumen: i.tanggal_dokumen, biaya_perolehan: Number(i.biaya_perolehan), jumlah_tercatat: Number(i.jumlah_tercatat),
     status_awal: i.status_awal as FisikStatus | null, lokasi_awal: i.lokasi_awal, hasil: i.hasil as FisikStatus | null,
-    lokasi: i.lokasi, peminjam: i.peminjam, keterangan: i.keterangan, diisi_oleh: i.diisi_oleh, diisi_at: iso(i.diisi_at),
+    lokasi: i.lokasi, peminjam: i.peminjam,
+    keterangan: berjalan ? (i.catatan ?? "") : i.keterangan, diisi_oleh: i.diisi_oleh, diisi_at: iso(i.diisi_at),
   }));
   const atRows: SoAtLebihRow[] = at.map((a) => ({
     id: a.id, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number, kode_label: a.kode_label,
@@ -135,6 +146,17 @@ async function lockBerjalan(trx: Trx, id: string) {
   if (!s) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
   if (s.status !== "berjalan") throw new SOError(`Sesi ${s.nomor} sudah ${s.status}, tidak bisa diubah.`, 409);
   return s;
+}
+
+/** Tulis Catatan Monitoring (asset_notes) — kosong = hapus, sama dengan saveAssetNote. */
+async function tulisCatatan(trx: Trx, kodes: string[], catatan: string) {
+  const t = catatan.trim();
+  if (kodes.length === 0) return;
+  if (!t) { await trx.deleteFrom("asset_notes").where("kode_asset", "in", kodes).execute(); return; }
+  await trx.insertInto("asset_notes")
+    .values(kodes.map((k) => ({ kode_asset: k, catatan: t, updated_at: new Date() })))
+    .onConflict((oc) => oc.column("kode_asset").doUpdateSet({ catatan: t, updated_at: new Date() }))
+    .execute();
 }
 
 export interface SoItemPatch { hasil?: FisikStatus | null; lokasi?: string; peminjam?: string; keterangan?: string }
@@ -157,7 +179,55 @@ export async function updateItem(id: string, kode: string, p: SoItemPatch, by: s
     };
     if (set.lokasi.length > 100 || set.keterangan.length > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
     await trx.updateTable("so_item").set(set).where("so_id", "=", id).where("kode_asset", "=", kode).execute();
+    if (p.keterangan !== undefined) await tulisCatatan(trx, [kode], set.keterangan);
     return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
+  });
+}
+
+export interface SoMassal { kodes: string[]; hasil?: FisikStatus | null; lokasi?: string; peminjam?: string; keterangan?: string }
+
+/**
+ * Isi banyak baris sekaligus dengan nilai yang sama (Shift+klik / pilih baris → hasil, lokasi, keterangan).
+ * Semua kode harus ada di sesi ini; satu transaksi. Hasil D wajib ada peminjam.
+ */
+export async function isiMassal(id: string, m: SoMassal, by: string) {
+  const kodes = [...new Set(m.kodes.map((k) => k.trim()).filter(Boolean))];
+  if (kodes.length === 0) throw new SOError("Tidak ada aset yang dipilih.");
+  if (m.hasil === undefined && m.lokasi === undefined && m.keterangan === undefined) throw new SOError("Tidak ada yang diubah.");
+  if (m.hasil != null && !FISIK_STATUS.includes(m.hasil)) throw new SOError("Hasil tidak dikenal.");
+  const peminjam = (m.peminjam ?? "").trim();
+  if (m.hasil === "dipinjam" && !peminjam) throw new SOError("Hasil D (Dipinjam) wajib diisi peminjamnya.");
+  const lokasi = m.lokasi?.trim();
+  const ket = m.keterangan?.trim();
+  if ((lokasi?.length ?? 0) > 100 || (ket?.length ?? 0) > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
+
+  return db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    const ada = await trx.selectFrom("so_item").select("kode_asset").where("so_id", "=", id).where("kode_asset", "in", kodes).forUpdate().execute();
+    if (ada.length !== kodes.length) {
+      const s = new Set(ada.map((a) => a.kode_asset));
+      const luar = kodes.filter((k) => !s.has(k));
+      throw new SOError(`Kode tidak ada di daftar SO ini: ${luar.slice(0, 5).join(", ")}${luar.length > 5 ? ` (+${luar.length - 5})` : ""}.`, 404);
+    }
+    const now = new Date();
+    let q = trx.updateTable("so_item").where("so_id", "=", id).where("kode_asset", "in", kodes);
+    if (m.hasil !== undefined) {
+      q = q.set({
+        hasil: m.hasil, peminjam: m.hasil === "dipinjam" ? peminjam : "",
+        diisi_oleh: m.hasil ? by : null, diisi_at: m.hasil ? now : null,
+      });
+    } else {
+      // baris yang sudah berhasil → tercatat diisi ulang oleh user ini
+      q = q.set({
+        diisi_oleh: sql<string | null>`case when hasil is null then null else ${by} end`,
+        diisi_at: sql<Date | null>`case when hasil is null then null else ${now}::timestamptz end`,
+      });
+    }
+    if (lokasi !== undefined) q = q.set({ lokasi });
+    if (ket !== undefined) q = q.set({ keterangan: ket });
+    const r = await q.executeTakeFirst();
+    if (ket !== undefined) await tulisCatatan(trx, kodes, ket);
+    return { diubah: Number(r.numUpdatedRows) };
   });
 }
 
@@ -203,6 +273,11 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
     if (ring.kosong > 0 && !izinkanKosong) {
       throw new SOError(`${ring.kosong} aset belum diisi hasilnya.`, 409, { kosong: ring.kosong });
     }
+
+    // Arsip: keterangan = Catatan Monitoring terkini (bisa diedit dari Monitoring selama SO berjalan).
+    await sql`
+      update so_item i set keterangan = left(coalesce((select n.catatan from asset_notes n where n.kode_asset = i.kode_asset), ''), 500)
+      where i.so_id = ${id}`.execute(trx);
 
     // Riwayat dulu (butuh nilai lama), lalu upsert Data Fisik.
     await sql`

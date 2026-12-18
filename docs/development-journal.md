@@ -4414,3 +4414,22 @@ Barang | Total Item | Merk | Unit.
   khas; baris Jumlah per gudang. Tidak muncul di Laporan.
 [VERIFIKASI] Tes summaryPerGudang, tsc 0 error. E2E sesi 4 jenis semua gudang: CGA1 9 (GUN SCANNER 3 = HONEYWELL 1 +
 ZEBRA 2, …), CGA2 1, CGA3 1 = 11 aset; PDF dicek — summary di halaman sendiri, 0 error halaman.
+
+### 18 Des 2026 — 10c revisi 3: isi SO massal, Keterangan = Catatan Monitoring, kotak isian
+Permintaan Fillian (halaman /so/input): (1) Keterangan sama dengan Catatan Monitoring, edit di salah satu → keduanya
+berubah; (2) isi banyak baris sekaligus (Shift+klik B dari atas ke bawah, juga lokasi), isi satu-satu tetap ada;
+(3) teks kotak isian dipudarkan + tombol × untuk mengosongkan. Revisi Monitoring (kolom Fisik/Lokasi/Last Update)
+dikerjakan tahap berikutnya.
+- Server (`so/service.ts`): selama sesi berjalan `getSesi` membaca keterangan dari `asset_notes`; `updateItem` &
+  `isiMassal` menulis `asset_notes` dalam transaksi yang sama (kosong = hapus, seperti `saveAssetNote`). Saat selesai,
+  catatan terkini disalin ke `so_item.keterangan` (arsip laporan, maks 500). Edit Monitoring tidak perlu diubah.
+- `isiMassal` + `POST /api/so {aksi:"isi_massal", kodes[≤10.000], hasil?|lokasi?|keterangan?, peminjam?}`: semua kode
+  wajib ada di sesi (404 bila tidak), D wajib peminjam, satu UPDATE set-based.
+- `/so/input`: kolom centang (Shift = rentang, kotak atas = semua hasil filter), Shift+klik tombol hasil = isi rentang
+  dari baris terakhir diklik (D → minta peminjam di bar), bar "n aset dipilih" (hasil B..D/Kosongkan, Lokasi, Keterangan),
+  konfirmasi bila menimpa hasil lain / keterangan yang sudah ada, filter Gudang CGA1/2/3, cari juga merk & keterangan.
+  Komponen `Isian`: teks `text-muted/80` (tegas saat fokus), tombol ×, simpan saat blur/Enter, Esc = batal.
+[VERIFIKASI] E2E: Monitoring→SO & SO→Monitoring (inline & massal) sinkron; Shift+klik B 5 baris; filter CGA1 + pilih
+semua + lokasi massal hanya CGA1 (9); Shift+klik D → peminjam → 2 baris dipinjam & pilihan dilepas; × mengosongkan
+lokasi; API: kode di luar sesi 404, D tanpa peminjam 400, sesi selesai 409; selesai → arsip = catatan saat selesai
+(edit Monitoring sesudahnya tidak mengubah arsip). 0 error halaman, tsc 0 error.

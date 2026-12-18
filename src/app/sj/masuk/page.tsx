@@ -73,6 +73,7 @@ function TerimaBarangContent() {
         is_aktiva:     it.is_aktiva ?? false,
         keterangan:    it.keterangan ?? "",
         kode_asset:    it.kode_asset ?? "",
+        kondisi:       it.kondisi ?? "baik",
       }));
       setItems(existingItems.length > 0 ? existingItems : [createEmptyItem(1)]);
       setHydrated(true);

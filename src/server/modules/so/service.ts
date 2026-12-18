@@ -1,0 +1,243 @@
+import "server-only";
+import { type Transaction, sql } from "kysely";
+import { db } from "@/server/db";
+import type { DB } from "@/server/db/types";
+import { FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
+import { SO_GUDANG, type SoAtLebihRow, type SoGudang, type SoItemRow, ringkasSO } from "@/lib/stockOpname";
+
+// ══════════════════════════════════════════════════════════════════════════
+// Stock Opname (ROADMAP 10c, ARCHITECTURE D-45).
+//   buka sesi → snapshot aset DAT gudang itu ke so_item → cetak KKSO → isi hasil B/H/R/S/M/D (+ AT Lebih)
+//   → selesai: hasil diterapkan ke Data Fisik (sumber 'so', ref nomor SO) dalam SATU transaksi, sesi terkunci.
+// Sesi bisa dibatasi jenis barang (mis. hanya "GUN SCANNER"). Dua sesi berjalan bentrok bila gudangnya
+// bersinggungan (SEMUA bersinggungan dengan semua) DAN jenisnya bersinggungan (tanpa filter = semua jenis).
+// ══════════════════════════════════════════════════════════════════════════
+
+type Trx = Transaction<DB>;
+
+export class SOError extends Error {
+  constructor(message: string, readonly status = 400, readonly extra?: Record<string, unknown>) {
+    super(message);
+  }
+}
+
+const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
+
+async function nextNomor(trx: Trx, tanggal: string): Promise<string> {
+  const prefix = `SO/CGA/${tanggal.slice(0, 4)}/${tanggal.slice(5, 7)}/`;
+  await sql`select pg_advisory_xact_lock(hashtext(${prefix}))`.execute(trx);
+  const last = await trx.selectFrom("so_sesi").select("nomor").where("nomor", "like", `${prefix}%`).orderBy("nomor", "desc").limit(1).executeTakeFirst();
+  const n = last ? Number(last.nomor.slice(prefix.length)) + 1 : 1;
+  return prefix + String(n).padStart(2, "0");
+}
+
+export async function listSesi() {
+  const rows = await db
+    .selectFrom("so_sesi as s")
+    .leftJoin("so_item as i", "i.so_id", "s.id")
+    .select([
+      "s.id", "s.nomor", "s.gudang", "s.jenis_filter", "s.tanggal", "s.petugas", "s.catatan", "s.status", "s.created_by", "s.created_at",
+      "s.finished_by", "s.finished_at",
+      sql<number>`count(i.kode_asset)::int`.as("total"),
+      sql<number>`count(i.hasil)::int`.as("terisi"),
+    ])
+    .groupBy("s.id")
+    .orderBy("s.created_at", "desc")
+    .execute();
+  return rows.map((r) => ({ ...r, created_at: iso(r.created_at), finished_at: iso(r.finished_at) }));
+}
+
+const normJenis = (j: string) => j.trim().replace(/\s+/g, " ").toUpperCase();
+
+/** Jenis barang yang ada di DAT untuk gudang itu (+ jumlah aset) — pilihan "SO per jenis".
+ *  Dikelompokkan tanpa beda huruf besar/kecil & spasi ganda, sama dengan pencocokan saat sesi dibuka. */
+export async function jenisTersedia(gudang: SoGudang) {
+  const filter = gudang === "SEMUA" ? sql`true` : sql`upper(regexp_replace(coalesce(r.toko, ''), '\\s', '', 'g')) like ${gudang + "%"}`;
+  const r = await sql<{ jenis: string; n: number }>`
+    select upper(regexp_replace(coalesce(nullif(btrim(c.jenis), ''), '(tanpa jenis)'), '\\s+', ' ', 'g')) as jenis, count(*)::int as n
+    from assets_raw r left join assets_clean c on c.raw_id = r.id
+    where coalesce(r.kode_asset, '') <> '' and ${filter}
+    group by 1 order by 1`.execute(db);
+  return r.rows;
+}
+
+export async function createSesi(input: { gudang: SoGudang; tanggal: string; petugas?: string; catatan?: string; jenis?: string[] }, by: string) {
+  if (!SO_GUDANG.includes(input.gudang)) throw new SOError("Gudang tidak dikenal.");
+  const jenis = [...new Set((input.jenis ?? []).map(normJenis).filter(Boolean))];
+  if (jenis.length > 50) throw new SOError("Maksimal 50 jenis barang per sesi.");
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext('smartwms:so-buka'))`.execute(trx);
+    const aktif = await trx.selectFrom("so_sesi").select(["nomor", "gudang", "jenis_filter"]).where("status", "=", "berjalan").execute();
+    const bentrok = aktif.find((a) => {
+      const gudangSama = a.gudang === input.gudang || a.gudang === "SEMUA" || input.gudang === "SEMUA";
+      const jA = (a.jenis_filter ?? []).map(normJenis);
+      const jenisSama = jA.length === 0 || jenis.length === 0 || jA.some((j) => jenis.includes(j));
+      return gudangSama && jenisSama;
+    });
+    if (bentrok) {
+      const j = (bentrok.jenis_filter ?? []).length ? ` · ${bentrok.jenis_filter.join(", ")}` : "";
+      throw new SOError(`Masih ada stock opname berjalan untuk ${bentrok.gudang}${j} (${bentrok.nomor}) yang mencakup aset yang sama. Selesaikan atau batalkan dulu.`, 409);
+    }
+
+    const nomor = await nextNomor(trx, input.tanggal);
+    const sesi = await trx.insertInto("so_sesi").values({
+      nomor, gudang: input.gudang, jenis_filter: jenis, tanggal: input.tanggal,
+      petugas: (input.petugas ?? "").trim(), catatan: (input.catatan ?? "").trim(), created_by: by,
+    }).returning(["id", "nomor"]).executeTakeFirstOrThrow();
+
+    // Snapshot aset DAT gudang ini (+ status fisik saat ini) — KKSO dicetak dari snapshot.
+    const filter = input.gudang === "SEMUA" ? sql`true` : sql`upper(regexp_replace(coalesce(r.toko, ''), '\\s', '', 'g')) like ${input.gudang + "%"}`;
+    const filterJenis = jenis.length === 0 ? sql`true`
+      : sql`upper(regexp_replace(btrim(coalesce(nullif(btrim(c.jenis), ''), '(tanpa jenis)')), '\\s+', ' ', 'g')) = any(${jenis}::text[])`;
+    const res = await sql`
+      insert into so_item (so_id, kode_asset, deskripsi, jenis, merk, gudang, tanggal_dokumen, biaya_perolehan, jumlah_tercatat,
+                           status_awal, lokasi_awal, lokasi, peminjam)
+      select ${sesi.id}, r.kode_asset, coalesce(r.deskripsi, ''), coalesce(c.jenis, ''), coalesce(c.merk, ''),
+             coalesce(substring(upper(regexp_replace(coalesce(r.toko, ''), '\\s', '', 'g')) from 'CGA[123]'), coalesce(r.toko, '')),
+             coalesce(r.tanggal_dokumen, ''), coalesce(r.biaya_perolehan, 0), coalesce(r.jumlah_tercatat, 0),
+             f.status, coalesce(f.lokasi, ''), coalesce(f.lokasi, ''), ''
+      from assets_raw r
+      left join assets_clean c on c.raw_id = r.id
+      left join asset_fisik f on f.kode_asset = r.kode_asset
+      where coalesce(r.kode_asset, '') <> '' and ${filter} and ${filterJenis}
+      on conflict do nothing`.execute(trx);
+    const n = Number(res.numAffectedRows ?? 0);
+    if (n === 0) {
+      throw new SOError(`Tidak ada aset ${input.gudang === "SEMUA" ? "" : input.gudang + " "}${jenis.length ? `berjenis ${jenis.join(", ")} ` : ""}di DAT.`, 409);
+    }
+    return { id: sesi.id, nomor: sesi.nomor, jumlah: n };
+  });
+}
+
+export async function getSesi(id: string) {
+  const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).executeTakeFirst();
+  if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
+  const items = await db.selectFrom("so_item").selectAll().where("so_id", "=", id).orderBy("kode_asset").execute();
+  const at = await db.selectFrom("so_at_lebih").selectAll().where("so_id", "=", id).orderBy("created_at").execute();
+  const itemRows: SoItemRow[] = items.map((i) => ({
+    kode_asset: i.kode_asset, deskripsi: i.deskripsi, jenis: i.jenis, merk: i.merk, gudang: i.gudang,
+    tanggal_dokumen: i.tanggal_dokumen, biaya_perolehan: Number(i.biaya_perolehan), jumlah_tercatat: Number(i.jumlah_tercatat),
+    status_awal: i.status_awal as FisikStatus | null, lokasi_awal: i.lokasi_awal, hasil: i.hasil as FisikStatus | null,
+    lokasi: i.lokasi, peminjam: i.peminjam, keterangan: i.keterangan, diisi_oleh: i.diisi_oleh, diisi_at: iso(i.diisi_at),
+  }));
+  const atRows: SoAtLebihRow[] = at.map((a) => ({
+    id: a.id, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number, kode_label: a.kode_label,
+    kondisi: a.kondisi as SoAtLebihRow["kondisi"], qty: a.qty, lokasi: a.lokasi, keterangan: a.keterangan, created_by: a.created_by,
+  }));
+  return {
+    sesi: { ...sesi, created_at: iso(sesi.created_at), finished_at: iso(sesi.finished_at) },
+    items: itemRows, at_lebih: atRows, ringkasan: ringkasSO(itemRows, atRows),
+  };
+}
+
+async function lockBerjalan(trx: Trx, id: string) {
+  const s = await trx.selectFrom("so_sesi").select(["id", "nomor", "status", "tanggal"]).where("id", "=", id).forUpdate().executeTakeFirst();
+  if (!s) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
+  if (s.status !== "berjalan") throw new SOError(`Sesi ${s.nomor} sudah ${s.status}, tidak bisa diubah.`, 409);
+  return s;
+}
+
+export interface SoItemPatch { hasil?: FisikStatus | null; lokasi?: string; peminjam?: string; keterangan?: string }
+
+export async function updateItem(id: string, kode: string, p: SoItemPatch, by: string) {
+  if (p.hasil != null && !FISIK_STATUS.includes(p.hasil)) throw new SOError("Hasil tidak dikenal.");
+  return db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    const cur = await trx.selectFrom("so_item").selectAll().where("so_id", "=", id).where("kode_asset", "=", kode).forUpdate().executeTakeFirst();
+    if (!cur) throw new SOError(`Kode ${kode} tidak ada di daftar SO ini (catat sebagai AT Lebih bila fisiknya ada).`, 404);
+    const hasil = p.hasil !== undefined ? p.hasil : (cur.hasil as FisikStatus | null);
+    const peminjam = hasil === "dipinjam" ? (p.peminjam ?? cur.peminjam).trim() : "";
+    if (hasil === "dipinjam" && !peminjam) throw new SOError("Hasil D (Dipinjam) wajib diisi peminjamnya.");
+    const set = {
+      hasil, peminjam,
+      lokasi: (p.lokasi ?? cur.lokasi).trim(),
+      keterangan: (p.keterangan ?? cur.keterangan).trim(),
+      diisi_oleh: hasil ? by : null,
+      diisi_at: hasil ? new Date() : null,
+    };
+    if (set.lokasi.length > 100 || set.keterangan.length > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
+    await trx.updateTable("so_item").set(set).where("so_id", "=", id).where("kode_asset", "=", kode).execute();
+    return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
+  });
+}
+
+/** Semua baris yang belum diisi → Baik (dipakai setelah barang yang bermasalah sudah ditandai). */
+export async function isiSisaBaik(id: string, by: string) {
+  return db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    const r = await trx.updateTable("so_item").set({ hasil: "baik", diisi_oleh: by, diisi_at: new Date() })
+      .where("so_id", "=", id).where("hasil", "is", null).executeTakeFirst();
+    return { diisi: Number(r.numUpdatedRows) };
+  });
+}
+
+export async function addAtLebih(id: string, a: Omit<SoAtLebihRow, "id" | "created_by">, by: string) {
+  return db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    const row = await trx.insertInto("so_at_lebih").values({
+      so_id: id, jenis: a.jenis.trim(), merk: a.merk.trim(), serial_number: a.serial_number.trim(), kode_label: a.kode_label.trim(),
+      kondisi: a.kondisi, qty: a.qty, lokasi: a.lokasi.trim(), keterangan: a.keterangan.trim(), created_by: by,
+    }).returning("id").executeTakeFirstOrThrow();
+    return { id: row.id };
+  });
+}
+
+export async function deleteAtLebih(id: string, atId: string) {
+  await db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    await trx.deleteFrom("so_at_lebih").where("id", "=", atId).where("so_id", "=", id).execute();
+  });
+}
+
+/**
+ * Selesaikan SO: hasil → Data Fisik (sumber 'so', ref nomor). Baris kosong menolak penyelesaian kecuali
+ * `izinkanKosong` (baris kosong tidak mengubah Data Fisik). Lokasi kosong di SO tidak menghapus lokasi lama.
+ */
+export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean) {
+  return db.transaction().execute(async (trx) => {
+    const s = await lockBerjalan(trx, id);
+    const items = await trx.selectFrom("so_item").select(["hasil", "status_awal"]).where("so_id", "=", id).execute();
+    const at = await trx.selectFrom("so_at_lebih").select("qty").where("so_id", "=", id).execute();
+    const ring = ringkasSO(items.map((i) => ({ hasil: i.hasil as FisikStatus | null, status_awal: i.status_awal as FisikStatus | null })), at);
+    if (ring.terisi === 0) throw new SOError("Belum ada hasil yang diisi.");
+    if (ring.kosong > 0 && !izinkanKosong) {
+      throw new SOError(`${ring.kosong} aset belum diisi hasilnya.`, 409, { kosong: ring.kosong });
+    }
+
+    // Riwayat dulu (butuh nilai lama), lalu upsert Data Fisik.
+    await sql`
+      insert into asset_fisik_log (kode_asset, status_lama, status_baru, lokasi_lama, lokasi_baru, catatan, sumber, ref, oleh)
+      select i.kode_asset, f.status, i.hasil, f.lokasi,
+             case when i.lokasi <> '' then i.lokasi else coalesce(f.lokasi, '') end,
+             concat_ws(' · ', nullif(case when i.hasil = 'dipinjam' then 'dipinjam ' || i.peminjam end, ''), nullif(i.keterangan, '')),
+             'so', ${s.nomor}, ${by}
+      from so_item i left join asset_fisik f on f.kode_asset = i.kode_asset
+      where i.so_id = ${id} and i.hasil is not null
+        and (f.status is distinct from i.hasil or (i.lokasi <> '' and i.lokasi is distinct from f.lokasi) or i.keterangan <> '')`.execute(trx);
+    await sql`
+      insert into asset_fisik (kode_asset, status, lokasi, peminjam, dipinjam_sejak, keterangan, sumber, updated_by, updated_at)
+      select i.kode_asset, i.hasil, i.lokasi, case when i.hasil = 'dipinjam' then i.peminjam else '' end,
+             case when i.hasil = 'dipinjam' then ${s.tanggal}::date end, i.keterangan, 'so', ${by}, now()
+      from so_item i where i.so_id = ${id} and i.hasil is not null
+      on conflict (kode_asset) do update set
+        status = excluded.status,
+        lokasi = case when excluded.lokasi <> '' then excluded.lokasi else asset_fisik.lokasi end,
+        peminjam = excluded.peminjam,
+        dipinjam_sejak = case when excluded.status = 'dipinjam'
+                              then coalesce(case when asset_fisik.status = 'dipinjam' then asset_fisik.dipinjam_sejak end, excluded.dipinjam_sejak) end,
+        keterangan = case when excluded.keterangan <> '' then excluded.keterangan else asset_fisik.keterangan end,
+        sumber = 'so', updated_by = excluded.updated_by, updated_at = now()`.execute(trx);
+
+    await trx.updateTable("so_sesi").set({
+      status: "selesai", finished_by: by, finished_at: new Date(), ringkasan: JSON.stringify(ring),
+    }).where("id", "=", id).execute();
+    return ring;
+  });
+}
+
+export async function batalSesi(id: string, by: string) {
+  await db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    await trx.updateTable("so_sesi").set({ status: "batal", finished_by: by, finished_at: new Date() }).where("id", "=", id).execute();
+  });
+}

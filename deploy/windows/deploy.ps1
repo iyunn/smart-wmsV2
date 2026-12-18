@@ -9,7 +9,7 @@
 #   1. Ambil kode dari GitHub ke C:\SmartWMS\src (clone terpisah - folder dev tidak disentuh;
 #      yang dirilis = yang sudah di-push, bukan perubahan lokal yang belum di-commit)
 #   2. npm ci + next build (standalone)
-#   3. Salin hasil build ke C:\SmartWMS\releases\<tanggal>-<commit>
+#   3. Salin hasil build ke C:\SmartWMS\releases\<tanggal>-<commit> (+ release.json, build-info.json = versi & riwayat)
 #   4. Backup database (bila backup.ps1 sudah ada - Tahap 6b)
 #   5. Stop service -> migrasi database -> arahkan C:\SmartWMS\app ke rilis baru -> start
 #   6. Cek /api/health; gagal -> otomatis kembali ke rilis sebelumnya
@@ -80,6 +80,16 @@ Copy-Tree (Join-Path $SW.Src '.next\static') (Join-Path $relDir '.next\static')
 if (Test-Path (Join-Path $SW.Src 'public')) { Copy-Tree (Join-Path $SW.Src 'public') (Join-Path $relDir 'public') }
 $info = [ordered]@{ release = $release; commit = $commit; ref = $Ref; subject = $subject; builtAt = (Get-Date).ToString('o') }
 [IO.File]::WriteAllText((Join-Path $relDir 'release.json'), ($info | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+# Versi sistem + riwayat update dari git log (menu Tentang Sistem, ROADMAP 10f). Gagal = deploy tetap jalan.
+Push-Location $SW.Src
+try {
+  $env:GIT_BIN = $git
+  Invoke-Native $node @('--import', 'tsx', 'scripts/build-info.ts', (Join-Path $relDir 'build-info.json')) 'Info versi'
+} catch {
+  Write-Warn "build-info.json gagal dibuat ($($_.Exception.Message)) - versi tampil 'dev', Riwayat Update kosong."
+} finally {
+  Pop-Location
+}
 # Next.js menulis cache runtime di .next\cache -> akun service perlu hak ubah di situ saja
 $cacheDir = Join-Path $relDir '.next\cache'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null

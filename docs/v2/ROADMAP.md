@@ -432,10 +432,11 @@ Alur manual sekarang (±1.578 aset/bulan): cari item belum mutasi di Rekap Aloka
 Monitoring, atau aset sejenis yang masih kosong) → tempel ke Rekap → Oracle Forms: Find Assets (Asset Number,
 Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Account & Location (Shift+F5 dari baris
 1, ganti segmen Toko / Cost Center / Karyawan) → Done → centang di SmartWMS. Fokus Oracle dulu, WT menyusul.
+- Status: **dalam pengembangan** (label di menu & halaman, keputusan Fillian 18 Des) — dilanjutkan setelah Data Fisik
 - **9t-1 ✅ antrean + saran kode aset**: menu Surat Jalan Manual → **Meja Mutasi** (`/sj/mutasi`). Item aktiva di
   SJ keluar (bukan draft) yang belum mutasi Oracle, dikelompokkan per SJ. Saran kode otomatis: SN di deskripsi
   DAT (huruf/angka, ≥ 5 karakter) → kalau tidak ada, aset sejenis yang bebas (tidak Allocated, tidak dipakai SJ
-  aktif, tanpa Kode Tujuan, tanpa catatan Monitoring) dari CGA1 (barang baru) / CGA2 (bekas), merk sama
+  aktif, tanpa Kode Tujuan; sejak 10a: fisik Baik / belum dicek — catatan Monitoring tidak lagi dipakai) dari CGA1 (barang baru) / CGA2 (bekas), merk sama
   diutamakan, kode terlama dulu; CGA3 tidak pernah. Kode bisa diganti manual / "Cari aset…"; diterapkan
   sekaligus (server cek: ada di DAT, tidak dipakai SJ lain yang belum mutasi, tidak dobel). Info stok kurang.
   Tab "Siap mutasi Oracle": salin kode aset & kode tujuan, tombol Oracle ✓
@@ -444,6 +445,67 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   string Expense Account & Location yang sudah benar
 - **9t-3 (opsional)**: pengetik otomatis Oracle (AutoHotkey) yang berhenti sebelum Done
 - **Web Tracking**: setelah Oracle selesai (Fillian akan kirim screenshot per langkah)
+
+## Tahap 10 — Data Fisik & Stock Opname (permintaan Fillian 18 Des)
+Data utama ke-3 di samping DAT (Oracle) dan LPP (Web Tracking). Catatan Monitoring tetap catatan bebas (sering
+berisi posisi barang), bukan penanda barang terpakai.
+
+### 10a — Data Fisik ✅ (kode) 🚧 (deploy)
+- Menu **Data Fisik** (`/fisik`): semua aset DAT + status fisik **B**aik / **M**utasi / **H**ilang / **R**usak /
+  **S**ervice / **D**ipinjam (tidak ada data = "Belum dicek"), lokasi di gudang, peminjam + tanggal (wajib bila
+  Dipinjam), keterangan, rasio nilai buku (tercatat ÷ perolehan; 0% = saatnya diremajakan)
+- Filter status (dengan jumlah), gudang, jenis, cari; pilih banyak → ubah sekaligus; klik baris → detail + riwayat
+  (siapa, kapan, dari → ke, sumber manual / SO / SJ)
+- Data Fisik disimpan per kode aset, tetap ada saat DAT diganti
+- Meja Mutasi: saran kode memakai Data Fisik (Baik / belum dicek), bukan catatan Monitoring
+- Migrasi `0008_asset_fisik`
+
+### 10b — Otomatis dari Surat Jalan ✅ (kode) 🚧 (deploy, bersama 10a)
+- Kode aset di **SJ keluar** → fisik **Mutasi**. **SJ masuk** → kolom baru **Kondisi** per barang AT di form
+  Penerimaan Barang (Baik / Rusak / Service; kosong = Baik), karena barang kembali tidak selalu baik
+- Status diturunkan dari transaksi SJ terakhir kode itu (tanggal terbaru; SJ draft diabaikan), dihitung ulang hanya
+  saat ada kejadian SJ untuk kode itu: SJ dibuat / dihapus, kode diisi / diganti (Rekap Alokasi, Meja Mutasi, form),
+  kondisi diubah, item ditambah / dibuang, atau tanggal / status / jenis SJ berubah. Edit biasa (pembawa, qty) dan
+  centang Oracle/WT tidak menimpa status yang diubah manual
+- Kode dilepas dari semua SJ → status kembali ke status manual / SO terakhir; tidak ada → "Belum dicek"
+- Pengisian awal saat migrasi: kode yang transaksi SJ terakhirnya keluar → Mutasi (data fisik yang sudah ada tidak
+  disentuh; SJ masuk lama tidak diisi karena kondisinya tidak diketahui)
+- Migrasi `0009_fisik_dari_sj` (kolom `surat_jalan_items.kondisi` + pengisian awal)
+
+### 10c — Stock Opname + KKSO ✅ (kode) 🚧 (deploy, bersama 10a + 10b)
+- Menu **Stock Opname** (`/so`): buka sesi per gudang (CGA1 / CGA2 / CGA3 / Semua), nomor `SO/CGA/YYYY/MM/NN`.
+  Daftar aset = **snapshot DAT** saat sesi dibuka (+ status & lokasi fisik terakhir)
+- **SO per jenis barang** (permintaan Fillian 18 Des): saat membuka sesi bisa centang satu / beberapa jenis (mis. hanya
+  GUN SCANNER; daftar jenis + jumlah aset per gudang, tanpa beda huruf besar/kecil); kosong = semua jenis. Beberapa
+  sesi boleh berjalan bersamaan selama gudang ATAU jenisnya tidak bersinggungan. Jenis tampil di daftar, halaman isi
+  hasil, KKSO, dan laporan
+- **KKSO** (cetak / simpan PDF, A4 lanskap, urut lokasi → jenis → kode): kode aset, deskripsi, tgl perolehan
+  (= Tgl Dokumen DAT), rasio nilai buku, lokasi, kotak B / H / R / S / M / D, keterangan, 8 baris kosong AT Lebih,
+  tanda tangan Dibuat / Diperiksa / Mengetahui
+- **Isi hasil** (`/so/input`): klik B/H/R/S/M/D per baris, atau ketik kode aset → Enter → tekan huruf (cepat dari
+  KKSO kertas); D wajib isi peminjam; lokasi & keterangan per baris; tersimpan otomatis; filter belum diisi / per
+  hasil; "Sisa = Baik"; keterangan **terakhir diisi** (siapa, kapan, kode) + per baris "diisi oleh · jam"; **AT Lebih** (jenis, merk, SN, kode di label, kondisi, qty, lokasi, keterangan)
+- **Selesaikan**: hasil → Data Fisik dalam satu transaksi (sumber SO + nomor di riwayat; lokasi kosong tidak menghapus
+  lokasi lama); baris kosong boleh dibiarkan (tidak mengubah Data Fisik) dengan konfirmasi; sesi terkunci.
+  **Laporan hasil SO** (ringkasan per hasil, aset selain Baik, AT Lebih, tanda tangan). Batalkan = tidak diterapkan
+- Migrasi `0010_stock_opname`
+
+### 10f — Versi sistem + menu Tentang Sistem ✅ (kode) 🚧 (deploy, bersama 10a–10c) (permintaan Fillian 18 Des)
+- Format versi **`V<update besar>.<DDMMYY>.<kode commit GitHub>`**, mis. `V2.181226.a986fc3`. Mayor dari
+  `MAYOR_SEJAK` di `src/lib/version.ts` (V1 = era Supabase, V2 sejak 30 Okt 2026); tanggal = tanggal commit (WIB)
+- Menu **Tentang Sistem** → **Tentang SmartWMS** (penjelasan singkat, 3 data utama, daftar menu, versi yang berjalan)
+  dan **Riwayat Update** (semua update per versi, nomor urut, jenis Fitur / Perbaikan / Peningkatan, cari, detail,
+  perubahan teknis disembunyikan bawaan). Versi juga tampil di kotak bawah Sidebar
+- Sumber riwayat = commit git: `deploy.ps1` menjalankan `scripts/build-info.ts` → `build-info.json` di folder rilis.
+  Kalimat untuk pengguna ditulis di pesan commit dengan baris **`Catatan-rilis: …`** (boleh beberapa baris); tanpa
+  itu, judul commit dipakai (awalan `feat(x):` & kode tahap dibuang)
+
+### 10d — SO dari HP lewat bot Telegram (ide, dikaji dulu) ⬜
+- Scanner barcode di PC tidak dilanjutkan (keputusan Fillian 18 Des). Label aset berisi kode aset. Kajian: server
+  harus bisa menjangkau api.telegram.org dari jaringan kantor, data aset melewati server Telegram (perlu izin),
+  dan siapa saja yang boleh memakai bot
+
+### 10e — Rekonsiliasi 3 data (DAT × LPP × Fisik) ⬜
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

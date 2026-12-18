@@ -4303,3 +4303,93 @@ tidak ikut. Terapkan kode dipakai SJ lain / tidak ada di DAT → ditolak per ite
 UI (Playwright, admin biasa): info stok kurang, Cari aset → pilih aset bercatatan (manual), kode kembar →
 tombol mati + pesan, terapkan 7 → semua pindah ke "Siap mutasi Oracle", Oracle ✓ → Rekap Alokasi
 mutasi_oracle = true, tag Allocated terpasang. 0 error halaman. `tsc` 0 error.
+
+### 18 Des 2026 — Tahap 10a: Data Fisik (+ Meja Mutasi jadi "Pengembangan")
+Fillian: catatan Monitoring tidak selalu berarti barang terpakai (sering berisi posisi), jadi jangan dipakai memilih
+kode aset. Meja Mutasi dikesampingkan dulu (label "Pengembangan"). Minta fitur "Fisik": Baik (ada), Mutasi (sudah
+dipakai), Hilang, Rusak, Service, Dipinjam (toko/departemen, berpotensi kembali); juga KKSO & stock opname →
+3 data utama: DAT, LPP, Data Fisik. Keputusan (ditanyakan): Mutasi otomatis dari SJ keluar, tapi SJ masuk tidak
+selalu Baik; input SO = cetak KKSO + input di PC, dan scan barcode/QR; temuan dicatat sebagai "AT Lebih"; format
+KKSO standar: kode aset, deskripsi, tgl perolehan, rasio penyusutan (tercatat ÷ perolehan), B/H/R/S/M/D, keterangan.
+Rencana: 10a Data Fisik → 10b otomatis dari SJ → 10c SO + KKSO → 10d scan → 10e rekonsiliasi 3 data.
+- Migrasi `0008_asset_fisik` (`asset_fisik`, `asset_fisik_log`); nama constraint tabel dibedakan dari nama
+  otomatis CHECK kolom `peminjam` (bentrok "asset_fisik_peminjam_check" saat uji pertama).
+- `src/lib/fisik.ts` (status, label/kode KKSO, `fisikTersedia`, `rasioNilai`; 2 tes).
+- `src/server/modules/fisik/service.ts` (`listFisik`, `updateFisik`, `riwayatFisik`); `/api/fisik` GET/PATCH.
+- Halaman `/fisik` + menu Sidebar "Data Fisik"; Sidebar mendukung `badge` pada sub-menu ("Pengembangan" di Meja
+  Mutasi) + banner di halaman Meja Mutasi.
+- Meja Mutasi `loadPool`: `asset_notes.catatan` diganti `asset_fisik.status` (`fisikTersedia`).
+[VERIFIKASI] Vitest 79/79. API (admin biasa): 8 aset "belum dicek"; ubah 3 → Baik + lokasi; kirim ulang sama →
+0 diubah (tanpa riwayat); Dipinjam tanpa peminjam ditolak; Dipinjam → Baik mengosongkan peminjam & tanggal; isi
+lokasi saja pada aset belum dicek → Baik; satu kode di luar DAT → seluruh permintaan batal; tanggal / status /
+kolom asing ditolak; riwayat urut terbaru. Meja Mutasi: aset Hilang tidak disarankan, aset bercatatan kini bisa
+disarankan. UI (Playwright): jumlah per status, filter Belum dicek → pilih semua → Rusak + lokasi (4 aset), Dipinjam
+tanpa peminjam ditolak lalu tersimpan, detail menampilkan riwayat, badge "Pengembangan" di menu. 0 error halaman.
+
+### 18 Des 2026 — Tahap 10b: Data Fisik otomatis dari Surat Jalan
+Fillian (dari HP, 10a belum di-apply): lanjut 10b, deploy 10a + 10b sekaligus. Tgl perolehan KKSO = Tgl Dokumen
+DAT. Label barcode berisi kode aset, tapi SO via scanner tidak dilanjutkan — rencananya SO dari HP lewat bot Telegram.
+- Migrasi `0009_fisik_dari_sj`: `surat_jalan_items.kondisi` + pengisian awal (latest keluar → mutasi, oleh "sistem").
+- `src/server/modules/fisik/sj-sync.ts` (`syncFisikFromSJ`). Dipanggil di `createSJ`, `updateSJFull` (hanya kode
+  yang tersentuh + semua kode bila tanggal/status/jenis SJ berubah), `deleteSJ`, `patchAllocation` (hanya bila
+  kode berganti). `by` = username diteruskan dari route `/api/sj`, `/api/sj/report`, `/api/mutasi/terapkan`.
+- Form Penerimaan Barang: kolom Kondisi (Baik/Rusak/Service) untuk barang AT; `SJItem.kondisi`; edit SJ masuk
+  mengisi ulang kondisi dari DB. `itemFormFields` hanya mengubah kondisi bila dikirim.
+[VERIFIKASI] Vitest 79/79. Migrasi di DB uji: kode yang sudah punya data fisik tidak disentuh, kode yang SJ
+terakhirnya masuk / hanya di draft tidak diisi, kode keluar-only → mutasi + riwayat (ref SJ). API (13/13): kode di
+SJ keluar → Mutasi dengan lokasi tetap; centang Oracle (kode sama) tidak menimpa Hilang manual; ganti kode →
+kode lama kembali ke Baik manual, kode baru Mutasi; kode tanpa riwayat manual dilepas → Belum dicek; edit pembawa
+tidak menimpa Service manual; ubah tanggal SJ → dihitung ulang; SJ masuk Rusak / tanpa kondisi → Rusak / Baik;
+kondisi tersimpan & bisa diubah ke Service; hapus SJ masuk → kembali ke Mutasi (SJ keluar sebelumnya) / Belum dicek;
+SJ draft diabaikan; riwayat mencatat sumber SJ + No. SJ. UI: edit SJ masuk menampilkan kondisi dari DB, barang
+non-AT tanpa pilihan kondisi, ubah ke Service → tersimpan. 0 error halaman. `tsc` 0 error.
+
+### 18 Des 2026 — Tahap 10c: Stock Opname + KKSO
+Fillian (masih dari HP): lanjut 10c, 10a + 10b + 10c di-apply & deploy sekaligus nanti. Bot Telegram dirancang
+setelah fitur fisik matang.
+- Migrasi `0010_stock_opname` (`so_sesi`, `so_item`, `so_at_lebih`) + types; `src/lib/stockOpname.ts`
+  (`ringkasSO`, `urutKKSO`; 2 tes); `src/server/modules/so/service.ts`; `/api/so` (GET daftar / detail, POST buka /
+  aksi, PATCH isi hasil).
+- Halaman `/so` (daftar + buka), `/so/input?id=` (isi hasil, pintasan kode → Enter → huruf; D → isian peminjam di
+  baris; AT Lebih; Sisa = Baik; Selesaikan / Batalkan), `/so/cetak?id=&jenis=kkso|laporan` (HTML cetak A4 lanskap,
+  hitam-putih, `color-scheme: light` supaya tema gelap tidak ikut tercetak). Menu Sidebar "Stock Opname".
+- Saat uji ditemukan: konten Isi Hasil bergeser ke kiri (form AT Lebih lebih lebar dari layar + scrollIntoView
+  menggulir horizontal) → form jadi flex-wrap, `overflow-x-hidden`, `inline: "nearest"`.
+[VERIFIKASI] Vitest 81/81. API (21/22 + 1 dicek manual — tes membandingkan objek Date dengan teks; di DB
+`dipinjam_sejak` = 2026-12-18 benar): buka CGA1 (6 aset, snapshot membawa lokasi & status fisik), bentrok gudang
+sama 409, kode di luar daftar 404, D tanpa peminjam 400, hasil bisa dikosongkan, AT Lebih (+ validasi), selesai
+ditolak bila ada kosong (Data Fisik tidak berubah), Sisa = Baik, selesai → Data Fisik (lokasi lama tetap bila SO
+kosong, lokasi baru dipakai, dipinjam + peminjam + tanggal SO, keterangan), riwayat hanya untuk yang berubah dengan
+ref nomor SO, sesi terkunci, nomor berurutan, batal tidak menerapkan, validasi & tanpa login 401. UI (Playwright):
+buka sesi dari modal, kode → Enter → H, D → isian peminjam terfokus, R + lokasi, kode tak dikenal → saran AT Lebih,
+AT Lebih ditambah, KKSO & laporan dicetak ke PDF dan dicek visual, selesaikan dengan 3 kosong → terkunci.
+0 error halaman. `tsc` 0 error.
+
+### 18 Des 2026 — Tahap 10c (tambahan): SO per jenis barang + keterangan terakhir diisi
+Fillian (sebelum apply): minta SO per jenis barang (mis. hari ini hanya "Gun Scanner") dan keterangan last update
+saat admin menginput hasil SO.
+- `so_sesi.jenis_filter text[]` ditambahkan langsung di migrasi 0010 (belum pernah di-deploy). `jenisTersedia`
+  (jenis + jumlah per gudang, dikelompokkan huruf besar), `createSesi` menerima `jenis`, aturan bentrok gudang × jenis.
+  API `GET /api/so?jenis_gudang=`. Modal Buka: cari & centang jenis, jumlah aset ikut berubah, tombol Buka mati bila 0.
+- Isi hasil: "Terakhir diisi: user · waktu · kode" + per baris "diisi user · waktu". Jenis tampil di daftar, header,
+  KKSO, laporan.
+[VERIFIKASI] API: daftar jenis CGA1 ("GUN SCANNER" + "Gun Scanner" digabung = 3); SO "gun scanner" → 3 aset; SO
+PRINTER CGA1 bersamaan boleh; GUN SCANNER lagi / semua jenis CGA1 → 409; SEMUA gudang jenis UPS boleh; jenis tidak
+ada di CGA2 → 409; gudang asing 400. UI: cari "gun" → centang → "1 jenis dipilih · 3 aset" → sesi 3 baris, isi B & H
+→ "Terakhir diisi: adm2 · … · C06.000403", KKSO menampilkan Jenis. Vitest 81/81, 0 error halaman, `tsc` 0 error.
+
+### 18 Des 2026 — Tahap 10f: versi sistem + menu Tentang Sistem
+Fillian (belum apply 10a–10c): minta keterangan versi format V1(update besar).DDMMYY.kode_push_github dan menu
+"Tentang Sistem" berisi (1) penjelasan singkat sistem, (2) update version — daftar update + keterangannya.
+Di-deploy bersama 10a–10c.
+- `src/lib/version.ts` (`MAYOR_SEJAK` V1 → V2 sejak 2026-10-30 = commit pertama repo V2 028f357, `formatVersi`,
+  `parseCommit`; 3 tes). Repo V2 berisi riwayat era V1 (Juni–Okt) → otomatis berlabel V1.
+- `src/server/modules/about/collect.ts` (git log → riwayat; `GIT_BIN`, `safe.directory`), `build-info.ts`
+  (`build-info.json` di cwd → git → "dev"), `scripts/build-info.ts`, `/api/about`, `versi` di `/api/freshness`.
+- `deploy.ps1`: tulis `build-info.json` ke folder rilis setelah build (gagal = peringatan).
+- Halaman `/tentang`, `/tentang/update`; Sidebar: grup "Tentang Sistem" (paling bawah) + "Versi" di kotak bawah.
+  `.gitignore`: `/build-info.json`.
+- Konvensi baru pesan commit: baris `Catatan-rilis: …` = teks untuk pengguna di Riwayat Update.
+[VERIFIKASI] Vitest 84/84. `scripts/build-info.ts` di repo uji: V2.181226.367cdf3, 209 commit (V1 170, V2 39; 56
+teknis disembunyikan). UI: versi di Tentang & Sidebar, Riwayat Update 153 / 209 dengan teknis, cari "bounty" 8,
+detail bullet, "Versi ini" pada commit berjalan. 0 error halaman. `tsc` 0 error.

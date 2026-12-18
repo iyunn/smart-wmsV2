@@ -4,7 +4,7 @@
 // Urutan kerja (meniru cara Fillian memilih kode secara manual):
 //   1. Item ber-SN: cari aset DAT yang deskripsinya memuat SN itu (huruf/angka saja, tanpa beda
 //      besar-kecil, SN minimal 5 karakter). Tepat 1 aset bebas → saran "SN cocok".
-//   2. Sisanya: aset BEBAS dengan jenis sama (merk sama bila diisi di SJ) dari gudang yang sesuai
+//   2. Sisanya: aset BEBAS (lihat PoolAsset.bebas) dengan jenis sama (merk sama bila diisi di SJ) dari gudang yang sesuai
 //      — barang baru → CGA1, bekas → CGA2. CGA3 (calon pemusnahan) tidak pernah disarankan.
 //      Kode terkecil dulu (aset paling lama masuk keluar duluan).
 //   Satu aset hanya disarankan untuk satu item. User tetap bebas mengganti kode.
@@ -23,7 +23,7 @@ export interface PoolAsset {
   jenis: string;
   merk: string;
   gudang: string;    // CGA1 / CGA2 / CGA3 (dari kolom toko DAT)
-  bebas: boolean;    // tidak Allocated, tidak dipakai item SJ aktif, tanpa catatan Monitoring
+  bebas: boolean;    // tidak Allocated, tidak dipakai item SJ aktif, tanpa Kode Tujuan, fisik Baik / belum dicek (10a)
 }
 
 export type SaranAlasan = "sn" | "sejenis" | "sejenis_merk_beda" | "sn_terpakai" | "sn_ganda" | "kosong";

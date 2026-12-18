@@ -10,15 +10,16 @@ import { useSession } from "@/components/SessionContext";
 function useFreshness() {
   const [dat, setDat] = useState<string | null>(null);
   const [lpp, setLpp] = useState<string | null>(null);
+  const [versi, setVersi] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/freshness")
       .then(r => r.json())
-      .then(j => { setDat(j.datLastUpload ?? null); setLpp(j.lppLastUpload ?? null); })
+      .then(j => { setDat(j.datLastUpload ?? null); setLpp(j.lppLastUpload ?? null); setVersi(j.versi ?? null); })
       .catch(() => {});
   }, []);
 
-  return { dat, lpp };
+  return { dat, lpp, versi };
 }
 
 function formatSidebarTime(iso: string | null): string {
@@ -33,7 +34,7 @@ type NavItem = {
   label: string;
   icon: React.ReactNode;
   href?: string;
-  children?: { id: string; label: string; href: string }[];
+  children?: { id: string; label: string; href: string; badge?: string }[];
   adminOnly?: boolean;
 };
 
@@ -107,6 +108,21 @@ const icons = {
       <path d="M12 1v3M12 20v3M1 12h3M20 12h3" />
     </svg>
   ),
+  fisik: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" />
+    </svg>
+  ),
+  info: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" />
+    </svg>
+  ),
+  so: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 3h6v3H9z" /><path d="m9 13 2 2 4-4" />
+    </svg>
+  ),
   notes: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
@@ -125,6 +141,8 @@ const navItems: NavItem[] = [
   { id: "dashboard",      label: "Dashboard",      icon: icons.dashboard,      href: "/"           },
   { id: "upload",         label: "Upload Data",    icon: icons.upload,         href: "/upload"     },
   { id: "monitoring",     label: "Monitoring",     icon: icons.monitor,        href: "/monitoring" },
+  { id: "fisik",          label: "Data Fisik",     icon: icons.fisik,          href: "/fisik"      },
+  { id: "so",             label: "Stock Opname",   icon: icons.so,             href: "/so"         },
   { id: "stock-live",     label: "Live Stock",     icon: icons.stock,          href: "/stock/live" },
   { id: "reconciliation", label: "Reconciliation", icon: icons.reconciliation, href: "/reconciliation" },
   { id: "classification", label: "Classification", icon: icons.classification, href: "/review"     },
@@ -138,7 +156,7 @@ const navItems: NavItem[] = [
       { id: "sj-list",   label: "Daftar Surat Jalan", href: "/sj/list"    },
       { id: "sj-tujuan", label: "Master Tujuan",    href: "/sj/tujuan"  },
       { id: "sj-report", label: "Rekap Alokasi",    href: "/sj/report"  },
-      { id: "sj-mutasi", label: "Meja Mutasi",      href: "/sj/mutasi"  },
+      { id: "sj-mutasi", label: "Meja Mutasi",      href: "/sj/mutasi", badge: "Pengembangan" },
       { id: "sj-pendingan", label: "Pendingan Alokasi", href: "/sj/pendingan" },
       { id: "sj-template", label: "Template Item",  href: "/sj/templates" },
     ],
@@ -155,6 +173,15 @@ const navItems: NavItem[] = [
   { id: "admin-users", label: "Manajemen User", icon: icons.users, href: "/admin/users", adminOnly: true },
   { id: "admin-catatan", label: "Catatan User", icon: icons.notes, href: "/admin/catatan", adminOnly: true },
   { id: "tema", label: "Warna Tampilan", icon: icons.palette, href: "/pengaturan/tema" },
+  {
+    id: "tentang",
+    label: "Tentang Sistem",
+    icon: icons.info,
+    children: [
+      { id: "tentang-sistem", label: "Tentang SmartWMS", href: "/tentang" },
+      { id: "tentang-update", label: "Riwayat Update",   href: "/tentang/update" },
+    ],
+  },
 ];
 
 function getActiveId(pathname: string): string {
@@ -176,6 +203,10 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/stock"))        return "stock-live";
   if (pathname.startsWith("/upload"))      return "upload";
   if (pathname.startsWith("/monitoring"))  return "monitoring";
+  if (pathname.startsWith("/fisik"))       return "fisik";
+  if (pathname.startsWith("/tentang/update")) return "tentang-update";
+  if (pathname.startsWith("/tentang"))     return "tentang-sistem";
+  if (pathname === "/so" || pathname.startsWith("/so/")) return "so";
   if (pathname.startsWith("/reconciliation")) return "reconciliation";
   if (pathname.startsWith("/review"))      return "classification";
   if (pathname === "/" || pathname.startsWith("/dashboard")) return "dashboard";
@@ -188,7 +219,7 @@ export default function Sidebar() {
   const { isSuperAdmin, signOut } = useSession();
   const [collapsed, setCollapsed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const { dat: datUpload, lpp: lppUpload } = useFreshness();
+  const { dat: datUpload, lpp: lppUpload, versi } = useFreshness();
 
   // Auto-expand kalau anak aktif
   useEffect(() => {
@@ -257,6 +288,12 @@ export default function Sidebar() {
             <p className="text-[12px] font-medium text-muted">LPP terakhir</p>
             <p className="text-[12px] font-mono text-plum-700 mt-0.5 leading-tight">{formatSidebarTime(lppUpload)}</p>
           </div>
+          {versi && (
+            <Link href="/tentang/update" title="Riwayat update" className="block">
+              <p className="text-[12px] font-medium text-muted">Versi</p>
+              <p className="text-[12px] font-mono text-heading mt-0.5 leading-tight hover:text-brand-700">{versi}</p>
+            </Link>
+          )}
         </div>
       )}
 
@@ -353,6 +390,10 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavPr
                 }`}
               >
                 {child.label}
+                {child.badge && (
+                  <span className="ml-auto rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-warning-50 text-warning-700"
+                    title="Fitur masih dalam pengembangan">{child.badge}</span>
+                )}
               </Link>
             ))}
           </div>

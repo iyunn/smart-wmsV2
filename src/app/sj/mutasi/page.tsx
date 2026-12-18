@@ -156,12 +156,16 @@ export default function MejaMutasiPage() {
               <h1 className="text-[22px] font-bold tracking-tight text-heading">Meja Mutasi Oracle</h1>
               <p className="mt-1 max-w-3xl text-[13px] text-muted">
                 Barang aktiva di SJ keluar yang belum dimutasi. Kode aset disarankan otomatis (SN di deskripsi DAT, atau aset sejenis
-                yang masih bebas: baru → CGA1, bekas → CGA2, kode terlama dulu). Periksa, ganti bila perlu, lalu terapkan.
+                yang masih bebas dan fisiknya Baik: baru → CGA1, bekas → CGA2, kode terlama dulu). Periksa, ganti bila perlu, lalu terapkan.
               </p>
             </div>
             <button onClick={load} className="rounded-xl border border-line-strong px-4 py-2 text-[13px] font-semibold text-muted hover:text-heading">Muat ulang</button>
           </div>
 
+          <p className="rounded-xl border border-warning/30 bg-warning-50 px-4 py-2.5 text-[12px] text-warning-700">
+            <b>Dalam pengembangan.</b> Saran kode aset memakai Data Fisik: hanya aset berstatus fisik Baik / belum dicek yang
+            disarankan (catatan Monitoring tidak lagi dipertimbangkan). Lembar Oracle lengkap menyusul.
+          </p>
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
           {notice && (
             <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-success/30 bg-success-50 px-4 py-3">

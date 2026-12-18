@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: p.error.issues[0]?.message ?? "Data tidak valid." }, { status: 400 });
   try {
-    return Response.json({ hasil: await terapkanKode(p.data.assignments) });
+    return Response.json({ hasil: await terapkanKode(p.data.assignments, user.username) });
   } catch (err) {
     return serverError("mutasi/terapkan", err);
   }

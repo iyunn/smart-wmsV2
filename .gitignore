@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# info versi hasil scripts/build-info.ts (deploy menulisnya di folder rilis)
+/build-info.json

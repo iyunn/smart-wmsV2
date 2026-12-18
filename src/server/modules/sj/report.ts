@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
+import { syncFisikFromSJ } from "@/server/modules/fisik/sj-sync";
 
 // Rekap Alokasi: 1 baris per item SJ + status mutasi, dan update alokasi per item.
 // Logika penguncian (K1/K2, barang masuk terbalik) identik dengan V1.
@@ -96,7 +97,7 @@ export interface AllocationPatch {
 }
 
 /** Update alokasi 1 item + tag 'Allocated' di assets_clean (dalam satu transaksi). */
-export async function patchAllocation(p: AllocationPatch): Promise<{ success: true; tagged: boolean }> {
+export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ success: true; tagged: boolean }> {
   const newKode = (p.kode_asset ?? "").trim();
 
   return db.transaction().execute(async (trx) => {
@@ -167,6 +168,9 @@ export async function patchAllocation(p: AllocationPatch): Promise<{ success: tr
           .execute();
       }
     }
+    // 10b: kode baru (keluar → mutasi / masuk → kondisi) & kode lama yang dilepas → Data Fisik.
+    // Hanya bila kodenya BERGANTI — centang Oracle/WT saja tidak menimpa status fisik yang diubah manual.
+    if (p.kode_asset !== undefined && newKode !== oldKode) await syncFisikFromSJ(trx, [newKode, oldKode], by);
     return { success: true as const, tagged };
   });
 }

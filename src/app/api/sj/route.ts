@@ -96,6 +96,7 @@ export async function PATCH(req: Request) {
         approved_by: b.approved_by, status: b.status, jenis: b.jenis,
       },
       b.items,
+      user.username,
     );
     return Response.json({ sj });
   } catch (err) {
@@ -111,7 +112,7 @@ export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return Response.json({ error: "ID wajib" }, { status: 400 });
   try {
-    await deleteSJ(id);
+    await deleteSJ(id, user.username);
     return Response.json({ success: true });
   } catch (err) {
     return serverError("sj DELETE", err);

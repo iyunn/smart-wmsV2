@@ -28,7 +28,7 @@ export async function PATCH(req: Request) {
         kode_asset: b.kode_asset,
         mutasi_oracle_status: b.mutasi_oracle_status,
         mutasi_wt_status: b.mutasi_wt_status,
-      }),
+      }, user.username),
     );
   } catch (err) {
     if (err instanceof ReportError) {

@@ -3,6 +3,7 @@ import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
 import { nextNoSJFrom, noSJPrefix } from "./no-sj";
+import { syncFisikFromSJ } from "@/server/modules/fisik/sj-sync";
 
 // Surat Jalan (keluar & masuk/Penerimaan): daftar, detail, buat, ubah, hapus.
 // Bedanya dengan V1:
@@ -84,7 +85,12 @@ export interface SJItemInput {
   is_baru?: boolean; is_aktiva?: boolean; keterangan?: string;
   /** undefined = tidak dikirim (halaman Buat SJ) → kode aset lama TIDAK diubah */
   kode_asset?: string | null;
+  /** SJ masuk (10b): kondisi barang saat diterima → Data Fisik. undefined = tidak diubah. */
+  kondisi?: "baik" | "rusak" | "service" | null;
 }
+
+const KONDISI = new Set(["baik", "rusak", "service"]);
+const cleanKondisi = (k: unknown) => (typeof k === "string" && KONDISI.has(k) ? (k as "baik" | "rusak" | "service") : null);
 
 const itemRow = (sjId: string, item: SJItemInput, idx: number) => ({
   sj_id:         sjId,
@@ -98,6 +104,7 @@ const itemRow = (sjId: string, item: SJItemInput, idx: number) => ({
   is_aktiva:     !!item.is_aktiva,
   keterangan:    item.keterangan ?? "",
   kode_asset:    (item.kode_asset ?? "").trim() || null,
+  kondisi:       cleanKondisi(item.kondisi),
 });
 
 async function asalToko(trx: Trx, tujuanId: string): Promise<string> {
@@ -131,6 +138,8 @@ export async function createSJ(h: SJHeaderInput & { jenis?: string }, items: SJI
       .executeTakeFirstOrThrow();
 
     await trx.insertInto("surat_jalan_items").values(items.map((it, i) => itemRow(sj.id, it, i))).execute();
+    // 10b: kode aset di SJ ini → Data Fisik (keluar = mutasi, masuk = kondisi saat diterima).
+    await syncFisikFromSJ(trx, items.map((it) => it.kode_asset), createdBy);
 
     // SJ masuk: item AT ditampung di staging (catatan sebelum DAT terbaru di-upload).
     if (jenis === "masuk") {
@@ -162,8 +171,9 @@ export async function patchSJHeader(id: string, set: { is_archived?: boolean; ta
 
 /** Kolom item yang diisi dari form SJ (tanpa kode aset & status mutasi — itu milik Rekap Alokasi). */
 const itemFormFields = (item: SJItemInput, idx: number) => {
-  const { sj_id: _sj, kode_asset: _k, ...rest } = itemRow("", item, idx);
-  return rest;
+  const { sj_id: _sj, kode_asset: _k, kondisi, ...rest } = itemRow("", item, idx);
+  // kondisi hanya diubah bila dikirim (form SJ Masuk); halaman Buat SJ tidak mengirimnya.
+  return item.kondisi !== undefined ? { ...rest, kondisi } : rest;
 };
 
 /** Bersihkan tag 'Allocated' untuk kode yang tidak lagi dipakai item SJ mana pun (sama dengan patchAllocation). */
@@ -192,8 +202,9 @@ const normJenis = (s: string | null | undefined) => (s ?? "").trim().toLowerCase
  * urutan bila jenisnya sama. Item yang dibuang dari form dihapus; tag Allocated kodenya dibersihkan.
  * kode_asset hanya diubah bila dikirim (form SJ Masuk); kode berubah → status mutasi Oracle direset.
  */
-export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: string }, items: SJItemInput[]) {
+export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: string }, items: SJItemInput[], by = "") {
   return db.transaction().execute(async (trx) => {
+    const sebelum = await trx.selectFrom("surat_jalan").select(["tanggal", "status", "jenis"]).where("id", "=", id).forUpdate().executeTakeFirst();
     const sj = await trx
       .updateTable("surat_jalan")
       .set({
@@ -214,7 +225,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
 
     const existing = await trx
       .selectFrom("surat_jalan_items")
-      .select(["id", "jenis", "kode_asset"])
+      .select(["id", "jenis", "kode_asset", "kondisi"])
       .where("sj_id", "=", id)
       .orderBy("urutan")
       .orderBy("id")
@@ -224,6 +235,9 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
     const used = new Set<string>();
     const clientSendsIds = items.some((it) => !!it.id);
     const kodeLepas: string[] = [];
+    // 10b: kode yang kejadian SJ-nya berubah (kode diganti, kondisi diubah, item baru/dibuang) → Data Fisik.
+    // Edit biasa (pembawa, qty, keterangan) TIDAK menimpa status fisik yang diubah manual.
+    const kodeSentuh: (string | null | undefined)[] = [];
 
     for (const [idx, it] of items.entries()) {
       let match = it.id && byId.has(it.id) && !used.has(it.id) ? byId.get(it.id) : undefined;
@@ -233,6 +247,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
       }
       if (!match) {
         await trx.insertInto("surat_jalan_items").values(itemRow(id, it, idx)).execute();
+        kodeSentuh.push(it.kode_asset);
         continue;
       }
       used.add(match.id);
@@ -245,17 +260,25 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
           set.mutasi_oracle_status = false;
           set.mutasi_oracle_at = null;
           if (kodeLama) kodeLepas.push(kodeLama);
+          kodeSentuh.push(kodeBaru, kodeLama);
         }
       }
+      if (it.kondisi !== undefined && cleanKondisi(it.kondisi) !== (match.kondisi ?? null)) kodeSentuh.push(match.kode_asset);
       await trx.updateTable("surat_jalan_items").set(set).where("id", "=", match.id).execute();
     }
 
     const dibuang = existing.filter((e) => !used.has(e.id));
     if (dibuang.length > 0) {
       await trx.deleteFrom("surat_jalan_items").where("id", "in", dibuang.map((e) => e.id)).execute();
-      for (const e of dibuang) if (e.kode_asset?.trim()) kodeLepas.push(e.kode_asset.trim());
+      for (const e of dibuang) if (e.kode_asset?.trim()) { kodeLepas.push(e.kode_asset.trim()); kodeSentuh.push(e.kode_asset); }
     }
     await clearUnusedAllocatedTags(trx, kodeLepas);
+    // Tanggal / status / jenis SJ berubah → urutan "transaksi terakhir" bisa berubah untuk SEMUA kodenya.
+    if (sebelum && (sebelum.tanggal !== sj.tanggal || sebelum.status !== sj.status || sebelum.jenis !== sj.jenis)) {
+      const semua = await trx.selectFrom("surat_jalan_items").select("kode_asset").where("sj_id", "=", id).execute();
+      kodeSentuh.push(...semua.map((k) => k.kode_asset));
+    }
+    await syncFisikFromSJ(trx, kodeSentuh, by);
 
     if (sj.jenis === "masuk") {
       // Pertahankan catatan staging lama per kode_asset.
@@ -291,11 +314,12 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
 }
 
 /** Hapus SJ (item ikut CASCADE) + item staging terkait + tag Allocated kode yang tidak dipakai lagi. */
-export async function deleteSJ(id: string) {
+export async function deleteSJ(id: string, by = "") {
   await db.transaction().execute(async (trx) => {
     const kodes = await trx.selectFrom("surat_jalan_items").select("kode_asset").where("sj_id", "=", id).execute();
     await trx.deleteFrom("staging_area").where("sj_id", "=", id).execute();
     await trx.deleteFrom("surat_jalan").where("id", "=", id).execute();
     await clearUnusedAllocatedTags(trx, kodes.map((k) => (k.kode_asset ?? "").trim()));
+    await syncFisikFromSJ(trx, kodes.map((k) => k.kode_asset), by); // 10b
   });
 }

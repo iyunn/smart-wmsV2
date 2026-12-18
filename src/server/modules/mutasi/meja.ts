@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
 import { type PoolAsset, type Saran, buildSaran } from "@/lib/mutasiSaran";
+import { type FisikStatus, fisikTersedia } from "@/lib/fisik";
 import { latestTujuanByKode } from "@/server/modules/assets/queries";
 import { ReportError, listReportItems, patchAllocation } from "@/server/modules/sj/report";
 
@@ -29,11 +30,13 @@ function activeKodes(items: Awaited<ReturnType<typeof listReportItems>>, exceptI
 
 async function loadPool(items: Awaited<ReturnType<typeof listReportItems>>): Promise<PoolAsset[]> {
   const [rows, latest] = await Promise.all([
-    sql<{ kode_asset: string; deskripsi: string | null; jenis: string | null; merk: string | null; toko: string | null; tag: string | null; catatan: string | null }>`
-      select r.kode_asset, r.deskripsi, c.jenis, c.merk, r.toko, c.tag, n.catatan
+    // 10a: catatan Monitoring TIDAK lagi dipakai (isinya bisa sekadar posisi barang). Yang menentukan
+    // adalah Data Fisik: hanya status Baik / belum dicek yang boleh disarankan.
+    sql<{ kode_asset: string; deskripsi: string | null; jenis: string | null; merk: string | null; toko: string | null; tag: string | null; fisik: string | null }>`
+      select r.kode_asset, r.deskripsi, c.jenis, c.merk, r.toko, c.tag, f.status as fisik
       from assets_raw r
       join assets_clean c on c.raw_id = r.id
-      left join asset_notes n on n.kode_asset = r.kode_asset
+      left join asset_fisik f on f.kode_asset = r.kode_asset
       where coalesce(r.kode_asset, '') <> ''`.execute(db),
     latestTujuanByKode(),
   ]);
@@ -44,7 +47,7 @@ async function loadPool(items: Awaited<ReturnType<typeof listReportItems>>): Pro
     jenis: r.jenis ?? "",
     merk: r.merk ?? "",
     gudang: gudangOf(r.toko),
-    bebas: r.tag !== "Allocated" && !aktif.has(r.kode_asset) && !latest.has(r.kode_asset) && !(r.catatan ?? "").trim(),
+    bebas: r.tag !== "Allocated" && !aktif.has(r.kode_asset) && !latest.has(r.kode_asset) && fisikTersedia(r.fisik as FisikStatus | null),
   }));
 }
 
@@ -103,7 +106,7 @@ export async function cariAset(q: string) {
 export interface TerapkanHasil { item_id: string; ok: boolean; error?: string }
 
 /** Simpan kode aset untuk beberapa item sekaligus. Tiap item divalidasi & disimpan terpisah. */
-export async function terapkanKode(assignments: { item_id: string; kode_asset: string }[]): Promise<TerapkanHasil[]> {
+export async function terapkanKode(assignments: { item_id: string; kode_asset: string }[], by = ""): Promise<TerapkanHasil[]> {
   const all = await listReportItems();
   const byId = new Map(all.map((it) => [it.item_id, it]));
   const datKode = new Set((await db.selectFrom("assets_raw").select("kode_asset").execute()).map((r) => r.kode_asset));
@@ -123,7 +126,7 @@ export async function terapkanKode(assignments: { item_id: string; kode_asset: s
     if (pemakai && it.kode_asset.trim() !== kode) { fail(`Kode ${kode} sudah dipakai di ${pemakai}.`); continue; }
     if (dalamBatch.has(kode)) { fail(`Kode ${kode} dipilih dua kali.`); continue; }
     try {
-      await patchAllocation({ item_id: it.item_id, kode_asset: kode });
+      await patchAllocation({ item_id: it.item_id, kode_asset: kode }, by);
       dalamBatch.set(kode, it.item_id);
       dipakai.set(kode, it.no_sj);
       hasil.push({ item_id: it.item_id, ok: true });

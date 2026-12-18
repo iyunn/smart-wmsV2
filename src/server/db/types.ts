@@ -49,6 +49,32 @@ export interface AppUsers {
   username: string;
 }
 
+export interface AssetFisik {
+  dipinjam_sejak: string | null;
+  keterangan: Generated<string>;
+  kode_asset: string;
+  lokasi: Generated<string>;
+  peminjam: Generated<string>;
+  status: string;
+  sumber: Generated<string>;
+  updated_at: Generated<Timestamp>;
+  updated_by: Generated<string>;
+}
+
+export interface AssetFisikLog {
+  catatan: Generated<string>;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  kode_asset: string;
+  lokasi_baru: Generated<string>;
+  lokasi_lama: string | null;
+  oleh: Generated<string>;
+  ref: Generated<string>;
+  status_baru: string;
+  status_lama: string | null;
+  sumber: Generated<string>;
+}
+
 export interface AssetNotes {
   catatan: string;
   kode_asset: string;
@@ -227,6 +253,57 @@ export interface SjTujuan {
   nama: string;
 }
 
+export interface SoAtLebih {
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  id: Generated<string>;
+  jenis: string;
+  keterangan: Generated<string>;
+  kode_label: Generated<string>;
+  kondisi: Generated<string>;
+  lokasi: Generated<string>;
+  merk: Generated<string>;
+  qty: Generated<number>;
+  serial_number: Generated<string>;
+  so_id: string;
+}
+
+export interface SoItem {
+  biaya_perolehan: Generated<number>;
+  deskripsi: Generated<string>;
+  diisi_at: Timestamp | null;
+  diisi_oleh: string | null;
+  gudang: Generated<string>;
+  hasil: string | null;
+  jenis: Generated<string>;
+  jumlah_tercatat: Generated<number>;
+  keterangan: Generated<string>;
+  kode_asset: string;
+  lokasi: Generated<string>;
+  lokasi_awal: Generated<string>;
+  merk: Generated<string>;
+  peminjam: Generated<string>;
+  so_id: string;
+  status_awal: string | null;
+  tanggal_dokumen: Generated<string>;
+}
+
+export interface SoSesi {
+  catatan: Generated<string>;
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  finished_at: Timestamp | null;
+  finished_by: string | null;
+  gudang: string;
+  id: Generated<string>;
+  jenis_filter: Generated<string[]>;
+  nomor: string;
+  petugas: Generated<string>;
+  ringkasan: Json | null;
+  status: Generated<string>;
+  tanggal: string;
+}
+
 export interface StagingArea {
   asal_toko: Generated<string | null>;
   catatan: Generated<string | null>;
@@ -265,6 +342,7 @@ export interface SuratJalanItems {
   is_baru: Generated<boolean | null>;
   jenis: string | null;
   keterangan: string | null;
+  kondisi: string | null;
   kode_asset: string | null;
   merk: string | null;
   mutasi_oracle_at: Timestamp | null;
@@ -307,6 +385,8 @@ export interface UserSessions {
 export interface DB {
   app_settings: AppSettings;
   app_users: AppUsers;
+  asset_fisik: AssetFisik;
+  asset_fisik_log: AssetFisikLog;
   asset_notes: AssetNotes;
   assets_clean: AssetsClean;
   assets_raw: AssetsRaw;
@@ -322,6 +402,9 @@ export interface DB {
   pendingan_items: PendinganItems;
   sj_item_templates: SjItemTemplates;
   sj_tujuan: SjTujuan;
+  so_at_lebih: SoAtLebih;
+  so_item: SoItem;
+  so_sesi: SoSesi;
   staging_area: StagingArea;
   surat_jalan: SuratJalan;
   surat_jalan_items: SuratJalanItems;

@@ -81,7 +81,7 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
 
   // Grid via inline style — reliable tanpa bergantung Tailwind JIT arbitrary class
   const gridStyle = {
-    gridTemplateColumns: "36px minmax(130px,1fr) minmax(130px,1fr) minmax(130px,1fr) 120px 50px 76px 44px 44px minmax(130px,1fr) 60px",
+    gridTemplateColumns: "36px minmax(130px,1fr) minmax(130px,1fr) minmax(130px,1fr) 120px 50px 76px 44px 44px 92px minmax(130px,1fr) 60px",
   };
 
   return (
@@ -97,6 +97,7 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
         <span>Satuan</span>
         <span className="text-center">Baru</span>
         <span className="text-center">AT</span>
+        <span title="Kondisi barang saat diterima — mengisi Data Fisik">Kondisi</span>
         <span>Keterangan</span>
         <span className="text-center">Aksi</span>
       </div>
@@ -164,6 +165,18 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
                   onChange={(e) => updateItem(idx, { is_aktiva: e.target.checked })}
                   className="w-4 h-4 rounded accent-blue-500 cursor-pointer" />
               </div>
+
+              {/* Kondisi (10b) — hanya untuk barang AT; mengisi status Data Fisik kode aset ini */}
+              {item.is_aktiva ? (
+                <select value={item.kondisi ?? "baik"} aria-label={`Kondisi baris ${item.urutan}`}
+                  onChange={(e) => updateItem(idx, { kondisi: e.target.value as "baik" | "rusak" | "service" })}
+                  className={`bg-white/[0.04] border border-white/[0.08] text-[12px] rounded-lg px-1.5 py-1.5 focus:outline-none focus:border-emerald-500/50 ${
+                    (item.kondisi ?? "baik") === "baik" ? "text-white/80" : "text-amber-300"}`}>
+                  <option value="baik">Baik</option>
+                  <option value="rusak">Rusak</option>
+                  <option value="service">Service</option>
+                </select>
+              ) : <span className="text-center text-[11px] text-white/25">—</span>}
 
               {/* Keterangan */}
               <input type="text" value={item.keterangan}

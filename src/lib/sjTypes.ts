@@ -38,6 +38,8 @@ export interface SJItem {
   mutasi_oracle_status?: boolean;
   mutasi_oracle_at?: string;
   kode_asset?: string;
+  /** SJ masuk (10b): kondisi barang saat diterima → Data Fisik. Kosong = baik. */
+  kondisi?: "baik" | "rusak" | "service";
   mutasi_wt_status?: boolean;
   mutasi_wt_at?: string;
 }

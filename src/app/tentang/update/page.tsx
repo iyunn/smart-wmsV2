@@ -55,7 +55,7 @@ export default function RiwayatUpdatePage() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar title="Riwayat Update" />
         <main className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="max-w-4xl space-y-4">
+          <div className="space-y-4">
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-heading">Riwayat Update</h1>
               <p className="mt-1 text-[13px] text-muted">

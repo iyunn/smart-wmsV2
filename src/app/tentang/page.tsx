@@ -33,7 +33,7 @@ export default function TentangPage() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar title="Tentang Sistem" />
         <main className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="max-w-4xl space-y-5">
+          <div className="space-y-5">
             <section className="rounded-2xl border border-line bg-surface p-6">
               <p className="text-[12px] font-semibold uppercase tracking-widest text-brand-700">Tentang SmartWMS</p>
               <h1 className="mt-1 text-[24px] font-bold tracking-tight text-heading">Smart Warehouse Management System</h1>
@@ -80,7 +80,7 @@ export default function TentangPage() {
 
             <section className="rounded-2xl border border-line bg-surface p-6">
               <h2 className="text-[16px] font-bold text-heading">Menu utama</h2>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {MODUL.map((m) => (
                   <li key={m.nama}>
                     <Link href={m.href} className="block h-full rounded-xl border border-line px-4 py-3 hover:border-brand-500/40 hover:bg-panel">

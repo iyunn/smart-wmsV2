@@ -52,6 +52,7 @@ export async function listSesi() {
       sql<number>`count(i.kode_asset)::int`.as("total"),
       sql<number>`count(i.hasil)::int`.as("terisi"),
     ])
+    .where("s.dihapus_at", "is", null) // sesi batal yang dihapus tidak tampil
     .groupBy("s.id")
     .orderBy("s.created_at", "desc")
     .execute();
@@ -129,8 +130,8 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
 }
 
 export async function getSesi(id: string) {
-  const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
+  const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).where("dihapus_at", "is", null).executeTakeFirst();
+  if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan (mungkin sudah dihapus).", 404);
   const berjalan = sesi.status === "berjalan";
   const [items, alokasi] = await Promise.all([
     db.selectFrom("so_item as i")
@@ -398,6 +399,22 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
       status: "selesai", finished_by: by, finished_at: new Date(), ringkasan: JSON.stringify({ ...ring, dilewati }),
     }).where("id", "=", id).execute();
     return { ...ring, dilewati };
+  });
+}
+
+/**
+ * Hapus SO — hanya yang sudah DIBATALKAN (tidak pernah mengubah Data Fisik). Daftar aset & AT Lebih dihapus; baris sesi
+ * tetap sebagai penanda supaya nomornya tidak dipakai ulang (KKSO-nya mungkin sudah tercetak).
+ */
+export async function hapusSesi(id: string, by: string) {
+  return db.transaction().execute(async (trx) => {
+    const s = await trx.selectFrom("so_sesi").select(["nomor", "status", "dihapus_at"]).where("id", "=", id).forUpdate().executeTakeFirst();
+    if (!s || s.dihapus_at) throw new SOError("Sesi stock opname tidak ditemukan.", 404);
+    if (s.status !== "batal") throw new SOError("Hanya stock opname yang sudah dibatalkan yang bisa dihapus.", 409);
+    await trx.deleteFrom("so_item").where("so_id", "=", id).execute();
+    await trx.deleteFrom("so_at_lebih").where("so_id", "=", id).execute();
+    await trx.updateTable("so_sesi").set({ dihapus_at: new Date(), dihapus_by: by }).where("id", "=", id).execute();
+    return { nomor: s.nomor };
   });
 }
 

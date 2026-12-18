@@ -521,6 +521,10 @@ berisi posisi barang), bukan penanda barang terpakai.
   (Perlu tindakan / Perlu dicek / Sesuai) dengan saran tindakan (`src/lib/rekon3.ts`, teruji). Tujuan alokasi & No. SJ ikut.
 - Filter tingkat / kesimpulan / gudang / cari, Export Excel (Ringkasan + Detail). Rekonsiliasi DAT vs LPP lama tetap.
 
+### 10q — Hapus Stock Opname ✅ (kode)
+- Hanya SO berstatus **Dibatalkan** (tidak pernah mengubah Data Fisik). Daftar aset & AT Lebih dihapus; baris sesi disimpan
+  sebagai penanda (`dihapus_at/by`, migrasi 0014) supaya nomor SO tidak dipakai ulang. SO Berjalan/Selesai tidak bisa dihapus.
+
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:
 - **9b-1 Preset & bagikan warna** ✅ kode — `src/lib/theme/presets.ts`: 7 preset (Bawaan, Laut, Hutan, Senja,

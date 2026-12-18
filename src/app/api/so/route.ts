@@ -4,7 +4,7 @@ import { serverError } from "@/server/http";
 import { FISIK_STATUS } from "@/lib/fisik";
 import { SO_GUDANG } from "@/lib/stockOpname";
 import {
-  SOError, addAtLebih, batalSesi, createSesi, deleteAtLebih, getSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, pulihkanItem,
+  SOError, addAtLebih, batalSesi, createSesi, deleteAtLebih, getSesi, hapusSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, pulihkanItem,
   selesaiSesi, updateItem,
 } from "@/server/modules/so/service";
 
@@ -34,6 +34,7 @@ const Aksi = z.discriminatedUnion("aksi", [
   z.object({ id: UUID, aksi: z.literal("isi_sisa_baik") }).strict(),
   z.object({ id: UUID, aksi: z.literal("selesai"), izinkan_kosong: z.boolean().optional() }).strict(),
   z.object({ id: UUID, aksi: z.literal("batal") }).strict(),
+  z.object({ id: UUID, aksi: z.literal("hapus") }).strict(), // hanya sesi yang sudah dibatalkan
   z.object({
     id: UUID, aksi: z.literal("at_lebih_tambah"),
     jenis: z.string().trim().min(1, "Jenis AT Lebih wajib diisi.").max(100),
@@ -119,6 +120,7 @@ export async function POST(req: Request) {
         case "isi_sisa_baik": return Response.json(await isiSisaBaik(b.id, user.username));
         case "selesai": return Response.json({ ringkasan: await selesaiSesi(b.id, user.username, b.izinkan_kosong === true) });
         case "batal": await batalSesi(b.id, user.username); return Response.json({ success: true });
+        case "hapus": return Response.json(await hapusSesi(b.id, user.username));
         case "at_lebih_tambah": {
           const { id, aksi: _a, ...a } = b;
           return Response.json(await addAtLebih(id, a, user.username), { status: 201 });

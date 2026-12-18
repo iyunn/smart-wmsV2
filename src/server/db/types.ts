@@ -299,6 +299,8 @@ export interface SoSesi {
   catatan: Generated<string>;
   created_at: Generated<Timestamp>;
   created_by: Generated<string>;
+  dihapus_at: Timestamp | null;
+  dihapus_by: string | null;
   finished_at: Timestamp | null;
   finished_by: string | null;
   gudang: string;

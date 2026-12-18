@@ -30,6 +30,18 @@ export default function StockOpnamePage() {
     if (res.ok) { setRows(json.sesi); setError(""); } else setError(json.error ?? "Gagal memuat stock opname.");
   }, []);
   useEffect(() => { load(); }, [load]);
+  const [notice, setNotice] = useState("");
+
+  /** Hapus SO yang sudah dibatalkan (tidak pernah mengubah Data Fisik). */
+  const hapus = async (id: string, nomor: string) => {
+    if (!window.confirm(`Hapus ${nomor}? SO ini sudah dibatalkan dan tidak pernah mengubah Data Fisik. Daftar aset & AT Lebih-nya ikut terhapus; nomornya tidak akan dipakai ulang.`)) return;
+    setError(""); setNotice("");
+    const res = await fetch("/api/so", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, aksi: "hapus" }) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) { setError(json.error ?? "Gagal menghapus."); return; }
+    setNotice(`${nomor} dihapus.`);
+    await load();
+  };
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-heading">
@@ -49,6 +61,7 @@ export default function StockOpnamePage() {
               className="rounded-xl bg-linear-to-br from-brand-500 to-brand-700 px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg">+ Buka stock opname</button>
           </div>
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
+          {notice && <p role="status" className="rounded-xl border border-success/30 bg-success-50 px-4 py-3 text-[13px] text-success-700">{notice}</p>}
 
           <section className="rounded-2xl border border-line bg-surface" aria-label="Sesi stock opname">
             <div className="grid grid-cols-[150px_120px_110px_minmax(0,1fr)_minmax(0,1.2fr)_90px_250px] gap-3 border-b border-line px-5 py-2.5 text-[11px] font-semibold uppercase tracking-widest text-dim">
@@ -78,6 +91,11 @@ export default function StockOpnamePage() {
                           <Link href={`/so/cetak?id=${s.id}&jenis=kkso`} target="_blank" className="rounded-lg border border-line px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-heading">KKSO</Link>
                           {s.status === "selesai" && <Link href={`/so/cetak?id=${s.id}&jenis=laporan`} target="_blank" className="rounded-lg border border-line px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-heading">Laporan</Link>}
                           <Link href={`/so/input?id=${s.id}`} className="rounded-lg bg-brand-50 px-2.5 py-1 text-[12px] font-semibold text-brand-700">{s.status === "berjalan" ? "Isi hasil" : "Lihat"}</Link>
+                          {s.status === "batal" && (
+                            <button type="button" aria-label={`Hapus ${s.nomor}`} data-testid="so-hapus"
+                              onClick={() => hapus(s.id, s.nomor)}
+                              className="rounded-lg border border-danger/40 px-2.5 py-1 text-[12px] font-semibold text-danger-700 hover:bg-danger-50">Hapus</button>
+                          )}
                         </span>
                       </li>
                     );

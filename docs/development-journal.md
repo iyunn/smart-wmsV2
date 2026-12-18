@@ -4634,3 +4634,19 @@ Fillian: "rekonsiliasi 3 arah bisa bro, gaskan".
 UI: default Perlu tindakan (6), chip Hilang, kartu Sesuai, cari peminjam, Excel 2 sheet, tautan dari DAT vs LPP. Regresi:
 menu aktif /reconciliation vs /3-arah, Sidebar admin & Super Admin. Ditemukan & diperbaiki saat uji: tanggal upload dari pg
 ("+00") membuat halaman error → dikirim sebagai ISO. Vitest 101/101, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Tahap 10q: Hapus Stock Opname (khusus yang dibatalkan)
+Catatan User Fillian: sediakan Delete untuk SO, demi aman hanya bila statusnya dibatalkan; ditanyakan juga kondisi SO yang
+diselesaikan padahal belum semua diisi.
+- Migrasi `0014_so_hapus`: `so_sesi.dihapus_at / dihapus_by` + constraint (hanya status `batal` yang boleh ditandai hapus).
+  Idempoten (`if not exists`).
+- `hapusSesi()` (transaksi + `FOR UPDATE`): selain `batal` → 409; hapus `so_item` & `so_at_lebih`, baris sesi tetap sebagai
+  penanda → `nextNomor` (max) tidak memakai ulang nomor yang KKSO-nya mungkin sudah tercetak. `listSesi` & `getSesi`
+  mengabaikan sesi terhapus (404). Query lain hanya membaca `berjalan`/`selesai` → tidak terpengaruh.
+- `POST /api/so { aksi: "hapus" }` (semua admin, sesuai keputusan #4). Halaman /so: tombol Hapus hanya di baris Dibatalkan
+  + konfirmasi + pesan berhasil.
+- Jawaban pertanyaan: SO yang diselesaikan dengan baris kosong → hanya baris terisi yang mengubah Data Fisik; baris kosong
+  tetap status sebelumnya (atau "belum dicek"); sesi terkunci. Usulan lanjutan (belum dikerjakan): "SO lanjutan (sisa)".
+[VERIFIKASI] Uji 9 skenario (tolak hapus Berjalan & Selesai, constraint DB, tombol hanya di Dibatalkan, hilang dari daftar,
+item terhapus, buka → 404, nomor tidak dipakai ulang, hapus ganda → 404). Regresi SO: konflik-fix 19/19, fix123 11/11,
+fisiksj 13/13, regresi10n 12/12. Vitest 101/101, tsc 0 error, 0 error halaman.

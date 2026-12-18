@@ -497,6 +497,7 @@ berisi posisi barang), bukan penanda barang terpakai.
   **Keterangan SO = Catatan Monitoring** (satu data); kotak isian pudar + tombol ×
 - Revisi 18 Des (4): **Monitoring** + kolom **Fisik** (dropdown, filter chip & flag `fisik:`), **Lokasi**, **Last Update**
   (DD-MMM-YY), Fisik/Lokasi bisa diedit (langsung jadi Last Update); hasil SO masuk saat SO diselesaikan (opsi A)
+- Revisi 18 Des (5): KKSO — **AT Lebih jadi lembar sendiri** dengan tanda tangan (tanda tangan 2×: daftar aset & AT Lebih)
 
 ### 10f — Versi sistem + menu Tentang Sistem ✅ (kode) 🚧 (deploy, bersama 10a–10c) (permintaan Fillian 18 Des)
 - Format versi **`V<update besar>.<DDMMYY>.<kode commit GitHub>`**, mis. `V2.181226.a986fc3`. Mayor dari

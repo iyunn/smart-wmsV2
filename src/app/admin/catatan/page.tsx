@@ -33,6 +33,36 @@ const STATUS_STYLE: Record<NoteStatus, string> = {
   dikerjakan: "border-accent/40 text-accent",
   selesai: "border-success/40 text-success",
 };
+// Status pakai tombol ber-ikon, bukan dropdown (Catatan User 18 Des): Proses (jam) & Selesai (centang).
+const STATUS_KET: Record<NoteStatus, string> = { baru: "Baru", dikerjakan: "Sedang dikerjakan", selesai: "Selesai" };
+const IconJam = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15.5 14" />
+  </svg>
+);
+const IconCentang = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+const IconBaru = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="12" cy="12" r="4" /></svg>
+);
+const STATUS_ICON: Record<NoteStatus, () => React.JSX.Element> = { baru: IconBaru, dikerjakan: IconJam, selesai: IconCentang };
+const STATUS_AKTIF: Record<NoteStatus, string> = {
+  baru: "border-line-strong bg-field text-heading",
+  dikerjakan: "border-accent/50 bg-accent/10 text-accent",
+  selesai: "border-success/50 bg-success/10 text-success",
+};
+
+function StatusKet({ status }: { status: NoteStatus }) {
+  const Ic = STATUS_ICON[status];
+  return (
+    <span data-status={status} className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px text-tiny font-semibold ${STATUS_STYLE[status]}`}>
+      <Ic /> {STATUS_KET[status]}
+    </span>
+  );
+}
 
 interface FormState {
   judul: string; isi: string; halaman: string; jenis: NoteJenis; prioritas: NotePrioritas; status: NoteStatus; solusi: string;
@@ -240,6 +270,7 @@ function NoteCard({ note: n, onStatus, onEdit, onDelete }: {
             <span className={`rounded-md border px-1.5 py-px text-nano font-bold uppercase tracking-wider ${JENIS_STYLE[n.jenis]}`}>{JENIS_LABEL[n.jenis]}</span>
             <span className={`text-tiny font-semibold ${PRIORITAS_STYLE[n.prioritas]}`}>● {PRIORITAS_LABEL[n.prioritas]}</span>
             {n.halaman && <span className="rounded-md bg-field px-1.5 py-px text-tiny text-muted">{n.halaman}</span>}
+            <StatusKet status={n.status} />
           </div>
           <h3 className={`mt-1 text-base2 font-semibold text-heading ${done ? "line-through decoration-1" : ""}`}>{n.judul}</h3>
           {n.isi && <p className="mt-1 whitespace-pre-wrap break-words text-small text-body">{n.isi}</p>}
@@ -255,10 +286,21 @@ function NoteCard({ note: n, onStatus, onEdit, onDelete }: {
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <select value={n.status} onChange={e => onStatus(e.target.value as NoteStatus)} aria-label="Status"
-            className={`bg-field border rounded-lg px-2 py-1 text-small font-medium focus:outline-none ${STATUS_STYLE[n.status]}`}>
-            {NOTE_STATUS.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
+          {/* Klik tombol yang sedang aktif lagi = kembali ke "Baru" */}
+          <button type="button" onClick={() => onStatus(n.status === "dikerjakan" ? "baru" : "dikerjakan")}
+            aria-pressed={n.status === "dikerjakan"} aria-label="Proses" data-testid="status-proses"
+            title={n.status === "dikerjakan" ? "Sedang dikerjakan — klik lagi untuk kembali ke Baru" : "Tandai sedang dikerjakan"}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-small font-medium transition-all ${
+              n.status === "dikerjakan" ? STATUS_AKTIF.dikerjakan : "border-line text-muted hover:text-accent hover:border-accent/40"}`}>
+            <IconJam /> Proses
+          </button>
+          <button type="button" onClick={() => onStatus(done ? "baru" : "selesai")}
+            aria-pressed={done} aria-label="Selesai" data-testid="status-selesai"
+            title={done ? "Sudah selesai — klik lagi untuk kembali ke Baru" : "Tandai selesai"}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-small font-medium transition-all ${
+              done ? STATUS_AKTIF.selesai : "border-line text-muted hover:text-success hover:border-success/40"}`}>
+            <IconCentang /> Selesai
+          </button>
           <button onClick={onEdit} className="px-2.5 py-1 rounded-lg border border-line text-small text-muted hover:text-accent hover:border-accent/40 transition-all">Edit</button>
           <button onClick={askDelete}
             className={`px-2.5 py-1 rounded-lg border text-small transition-all ${confirmDel ? "border-danger/50 bg-danger/10 text-danger font-semibold" : "border-line text-muted hover:text-danger hover:border-danger/40"}`}>
@@ -350,12 +392,21 @@ function NoteModal({ note, onClose, onSaved }: { note: UserNote | null; onClose:
             <p className="mt-0.5 text-right text-nano text-dim tabular-nums">{form.isi.length}/4000</p>
           </div>
           {note && (
-            <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[250px_1fr] gap-3">
               <div>
-                <label className="block text-small font-medium text-muted mb-1">Status</label>
-                <select value={form.status} onChange={e => set("status", e.target.value as NoteStatus)} className={inputCls}>
-                  {NOTE_STATUS.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                </select>
+                <span className="block text-small font-medium text-muted mb-1">Status</span>
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Status">
+                  {NOTE_STATUS.map(s => {
+                    const Ic = STATUS_ICON[s];
+                    return (
+                      <button key={s} type="button" role="radio" aria-checked={form.status === s} onClick={() => set("status", s)}
+                        title={STATUS_KET[s]}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-small font-medium ${form.status === s ? STATUS_AKTIF[s] : "border-line text-muted hover:text-heading"}`}>
+                        <Ic /> {s === "dikerjakan" ? "Proses" : STATUS_LABEL[s]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label className="block text-small font-medium text-muted mb-1">Solusi / catatan penyelesaian</label>

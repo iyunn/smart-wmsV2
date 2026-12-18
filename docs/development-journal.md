@@ -4483,3 +4483,18 @@ Catatan User Fillian: (1) nomor urut Riwayat Update dibalik — 1 = update perta
 hapus tag. UI: Super Admin atur Stock Opname / Data Fisik / Riwayat Update = New → admin biasa melihat badge (Riwayat
 Update sebagai titik di grup tertutup), admin tidak melihat tombol Atur tag. Riwayat Update: atas 160 (terbaru), bawah 1
 (V1.060526, commit pertama). Tes nomorUpdate & navMenu. Vitest 91/91, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Catatan User: status tombol; animasi sub-menu Sidebar; KKSO lembar AT Lebih terpisah
+Catatan User Fillian (tag "New" tidak perlu hilang otomatis):
+(1) status catatan bukan dropdown tapi tombol ber-ikon — **Proses** (jam) & **Selesai** (centang) + keterangan status;
+(2) sub-menu Sidebar membuka/menutup dengan animasi geser; (3) AT Lebih di KKSO jadi lembar sendiri, tanda tangan 2×.
+- `/admin/catatan`: kartu memakai `StatusKet` (ikon + "Baru" / "Sedang dikerjakan" / "Selesai") dan tombol Proses / Selesai
+  (aria-pressed; klik tombol yang aktif lagi = kembali ke Baru). Form Edit: pilihan status tombol (Baru / Proses / Selesai).
+- Sidebar: sub-menu selalu dirender dalam pembungkus `grid` 0fr ↔ 1fr + opacity, 300 ms ease-in-out (sama dengan ciutkan
+  Sidebar), `inert` saat tertutup, `aria-expanded`/`aria-controls`; panah ikut 300 ms. Grup halaman aktif terbuka sejak
+  render pertama (tidak beranimasi tiap pindah halaman).
+- `/so/cetak` KKSO: komponen `Kop` & `TandaTangan`; lembar 1 = daftar aset + tanda tangan, lembar 2 = **AT Lebih** (kop
+  sendiri, 15 baris isian, tanda tangan), lembar 3 = Summary.
+[VERIFIKASI] E2E: catatan Baru → Proses ("Sedang dikerjakan") → Selesai (waktu selesai tercatat) → klik Selesai lagi = Baru.
+Sub-menu Bounty: tertutup tinggi 0 & inert, 120 ms setelah klik 38 px → 64 px, tutup → 0; grup SJ aktif terbuka awal.
+PDF KKSO 3 halaman (daftar + ttd, AT Lebih + ttd, Summary). tsc 0 error, 0 error halaman.

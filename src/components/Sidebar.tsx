@@ -216,7 +216,9 @@ export default function Sidebar() {
   const activeId = getActiveId(pathname);
   const { isSuperAdmin, signOut } = useSession();
   const [collapsed, setCollapsed] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  // Grup yang memuat halaman aktif langsung terbuka sejak render pertama (tanpa animasi tiap pindah halaman).
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(navItems.filter((i) => i.children?.some((c) => c.id === activeId)).map((i) => [i.id, true])));
   const { dat: datUpload, lpp: lppUpload, versi } = useFreshness();
   const { tags, ubah: ubahTag } = useMenuTags();
   const [aturTag, setAturTag] = useState(false);
@@ -404,6 +406,8 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle, tags }:
       <div>
         <button
           onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={`submenu-${item.id}`}
           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 group relative ${
             isParentActive
               ? "text-brand-700"
@@ -416,13 +420,15 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle, tags }:
           <span className="truncate flex-1 text-left">{item.label}</span>
           <TagBadge tag={tags[item.id]} />
           {!expanded && !tags[item.id] && <TagDot tag={tagAnak} />}
-          <span className={`text-faint transition-transform ${expanded ? "rotate-180" : ""}`}>
+          <span className={`text-faint transition-transform duration-300 ease-in-out ${expanded ? "rotate-180" : ""}`}>
             {icons.chevron}
           </span>
         </button>
 
-        {/* Sub-menu */}
-        {expanded && (
+        {/* Sub-menu — slide turun/naik (tinggi 0fr ↔ 1fr), durasi & easing sama dengan ciutkan Sidebar */}
+        <div id={`submenu-${item.id}`} inert={!expanded} data-expanded={expanded}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="min-h-0 overflow-hidden">
           <div className="ml-3 mt-0.5 pl-4 border-l border-line space-y-0.5">
             {item.children!.map((child) => (
               <Link
@@ -440,7 +446,8 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle, tags }:
               </Link>
             ))}
           </div>
-        )}
+          </div>
+        </div>
       </div>
     );
   }

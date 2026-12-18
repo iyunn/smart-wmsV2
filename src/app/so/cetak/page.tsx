@@ -80,31 +80,74 @@ function Cetak() {
         <span style={{ color: "#555" }}>A4 lanskap · {rows.length} aset{jenis === "kkso" ? " · urut jenis → merk → gudang → kode (terbesar dulu)" : ""}</span>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 6 }}>
-        <div>
-          <h1>{judul}</h1>
-          <div>PT Indomarco Prismatama — General Affairs Semarang</div>
-        </div>
-        <table className="meta" style={{ width: "auto" }}><tbody>
-          <tr><td>No. SO</td><td>: <b className="mono">{sesi.nomor}</b></td></tr>
-          <tr><td>Gudang</td><td>: {gudang}</td></tr>
-          {sesi.jenis_filter.length > 0 && <tr><td>Jenis</td><td>: {sesi.jenis_filter.join(", ")}</td></tr>}
-          <tr><td>Tanggal</td><td>: {tglPanjang(sesi.tanggal)}</td></tr>
-          {sesi.petugas && <tr><td>Petugas</td><td>: {sesi.petugas}</td></tr>}
-        </tbody></table>
-      </div>
+      <Kop judul={judul} sesi={sesi} gudang={gudang} />
 
       {jenis === "kkso" ? <KKSO rows={rows} /> : <Laporan data={data} rows={rows} />}
 
-      <table className="ttd" style={{ marginTop: 22 }}><tbody>
-        <tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Mengetahui,</td></tr>
-        <tr><td style={{ height: 56 }} /><td /><td /></tr>
-        <tr><td>(................................)</td><td>(................................)</td><td>(................................)</td></tr>
-        <tr><td>Petugas SO</td><td>Pemeriksa</td><td>Kepala / SPV GA</td></tr>
-      </tbody></table>
+      <TandaTangan />
+
+      {jenis === "kkso" && (
+        // Lembar AT Lebih berdiri sendiri (Catatan User 18 Des): kop + tabel isian + tanda tangan sendiri.
+        <section className="halaman-baru" aria-label="Lembar AT Lebih">
+          <Kop judul="KERTAS KERJA STOCK OPNAME — AT LEBIH" sesi={sesi} gudang={gudang} />
+          <AtLebihLembar />
+          <TandaTangan />
+        </section>
+      )}
 
       {jenis === "kkso" && <SummaryLembar sesi={sesi} rows={rows} gudang={gudang} />}
     </div>
+  );
+}
+
+/** Kop tiap lembar: judul + identitas sesi SO. */
+function Kop({ judul, sesi, gudang }: { judul: string; sesi: Sesi; gudang: string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 6 }}>
+      <div>
+        <h1>{judul}</h1>
+        <div>PT Indomarco Prismatama — General Affairs Semarang</div>
+      </div>
+      <table className="meta" style={{ width: "auto" }}><tbody>
+        <tr><td>No. SO</td><td>: <b className="mono">{sesi.nomor}</b></td></tr>
+        <tr><td>Gudang</td><td>: {gudang}</td></tr>
+        {sesi.jenis_filter.length > 0 && <tr><td>Jenis</td><td>: {sesi.jenis_filter.join(", ")}</td></tr>}
+        <tr><td>Tanggal</td><td>: {tglPanjang(sesi.tanggal)}</td></tr>
+        {sesi.petugas && <tr><td>Petugas</td><td>: {sesi.petugas}</td></tr>}
+      </tbody></table>
+    </div>
+  );
+}
+
+function TandaTangan() {
+  return (
+    <table className="ttd" style={{ marginTop: 22 }}><tbody>
+      <tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Mengetahui,</td></tr>
+      <tr><td style={{ height: 56 }} /><td /><td /></tr>
+      <tr><td>(................................)</td><td>(................................)</td><td>(................................)</td></tr>
+      <tr><td>Petugas SO</td><td>Pemeriksa</td><td>Kepala / SPV GA</td></tr>
+    </tbody></table>
+  );
+}
+
+const BARIS_AT_LEBIH = 15;
+/** Lembar isian AT Lebih (fisik ada di gudang, tidak ada di daftar KKSO). */
+function AtLebihLembar() {
+  return (
+    <>
+      <p style={{ margin: "2px 0 6px" }}>Catat barang yang fisiknya ada di gudang tetapi <b>tidak ada di daftar KKSO</b> (tidak ada di DAT).</p>
+      <table>
+        <thead><tr>
+          <th style={{ width: 26 }}>No</th><th style={{ width: 130 }}>Jenis</th><th style={{ width: 100 }}>Merk</th><th>Serial Number</th>
+          <th style={{ width: 110 }}>Kode di label</th><th style={{ width: 40 }}>Qty</th><th style={{ width: 70 }}>Kondisi</th>
+          <th style={{ width: 90 }}>Lokasi</th><th style={{ width: 170 }}>Keterangan</th>
+        </tr></thead>
+        <tbody>{Array.from({ length: BARIS_AT_LEBIH }, (_, i) => (
+          <tr key={i}><td className="c">{i + 1}</td><td style={{ height: 22 }} /><td /><td /><td /><td /><td /><td /><td /></tr>
+        ))}</tbody>
+      </table>
+      <p style={{ marginTop: 4, fontSize: "8pt" }}>Kondisi: Baik / Rusak / Service. Kode di label = kode yang tertempel di barang (bila ada).</p>
+    </>
   );
 }
 
@@ -200,11 +243,6 @@ function KKSO({ rows }: { rows: SoItemRow[] }) {
         Rasio = nilai buku ÷ harga perolehan (0% = nilai manfaat habis).
       </p>
 
-      <div className="sec">AT LEBIH (fisik ada di gudang, tidak ada di daftar di atas)</div>
-      <table>
-        <thead><tr><th style={{ width: 26 }}>No</th><th>Jenis</th><th>Merk</th><th>Serial Number</th><th>Kode di label</th><th style={{ width: 40 }}>Qty</th><th>Kondisi</th><th>Lokasi</th><th>Keterangan</th></tr></thead>
-        <tbody>{Array.from({ length: 8 }, (_, i) => <tr key={i}><td className="c">{i + 1}</td><td style={{ height: 20 }} /><td /><td /><td /><td /><td /><td /><td /></tr>)}</tbody>
-      </table>
     </>
   );
 }

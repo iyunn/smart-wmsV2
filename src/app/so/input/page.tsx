@@ -9,7 +9,7 @@ import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
-import type { SoAtLebihRow, SoItemRow, SoRingkasan } from "@/lib/stockOpname";
+import { GUDANG_WARNA_KELAS, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
 interface Sesi { id: string; nomor: string; gudang: string; jenis_filter: string[]; tanggal: string; petugas: string; catatan: string; status: string; finished_by: string | null; finished_at: string | null }
 interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan }
@@ -80,7 +80,8 @@ function InputSO() {
     simpan(it.kode_asset, { hasil: next });
   }, [simpan, pinjamFor]);
 
-  const items = data?.items ?? [];
+  // Urutan sama dengan KKSO: jenis → merk → gudang → kode terbesar dulu.
+  const items = useMemo(() => urutKKSO(data?.items ?? []), [data?.items]);
   // Keterangan last update: baris yang paling akhir diisi.
   const terakhir = useMemo(() => items.reduce<SoItemRow | null>((a, i) => (i.diisi_at && (!a || i.diisi_at > (a.diisi_at ?? "")) ? i : a), null), [items]);
   const ring = useMemo(() => {
@@ -208,16 +209,17 @@ function InputSO() {
               </div>
 
               <section className="rounded-2xl border border-line bg-surface" aria-label="Daftar aset SO">
-                <div className="grid grid-cols-[118px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] gap-3 border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-widest text-dim">
-                  <span>Kode aset</span><span>Deskripsi</span><span>Sebelum</span><span className="text-right">Rasio</span><span>Hasil</span><span>Lokasi</span><span>Keterangan</span>
+                <div className="grid grid-cols-[118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] gap-3 border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-widest text-dim">
+                  <span>Kode aset</span><span>Gudang</span><span>Deskripsi</span><span>Sebelum</span><span className="text-right">Rasio</span><span>Hasil</span><span>Lokasi</span><span>Keterangan</span>
                 </div>
                 <ul className="divide-y divide-line">
                   {shown.map((it) => {
                     const rasio = rasioNilai(it.biaya_perolehan, it.jumlah_tercatat);
                     return (
                       <li key={it.kode_asset} data-kode={it.kode_asset}
-                        className={`grid grid-cols-[118px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] items-center gap-3 px-4 py-1.5 ${aktif === it.kode_asset ? "bg-brand-50 ring-2 ring-inset ring-brand-500/50" : ""}`}>
+                        className={`grid grid-cols-[118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)] items-center gap-3 px-4 py-1.5 ${aktif === it.kode_asset ? "bg-brand-50 ring-2 ring-inset ring-brand-500/50" : ""}`}>
                         <span className="font-mono text-[12px] font-semibold text-heading">{it.kode_asset}</span>
+                        <span className={`text-[11px] font-bold ${GUDANG_WARNA_KELAS[it.gudang] ?? "text-muted"}`}>{it.gudang}</span>
                         <span className="min-w-0">
                           <span className="block truncate text-[12px] text-body" title={it.deskripsi}>{it.deskripsi}</span>
                           {rowErr[it.kode_asset] && <span className="block text-[11px] text-danger-700">{rowErr[it.kode_asset]}</span>}

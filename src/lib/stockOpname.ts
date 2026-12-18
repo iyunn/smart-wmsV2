@@ -42,9 +42,24 @@ export function ringkasSO(items: Pick<SoItemRow, "hasil" | "status_awal">[], atL
   };
 }
 
-/** Urutan cetak KKSO: lokasi (yang kosong di akhir) → jenis → kode, supaya pemeriksa berjalan per rak. */
-export function urutKKSO<T extends Pick<SoItemRow, "lokasi_awal" | "jenis" | "kode_asset">>(items: T[]): T[] {
+/** Warna khas gudang untuk teks di kertas cetak (nilai tema terang `--cga1/2/3` di globals.css). */
+export const GUDANG_WARNA_CETAK: Record<string, string> = { CGA1: "#256647", CGA2: "#8F5716", CGA3: "#A7312A" };
+/** Kelas teks warna gudang di layar (token tema → mengikuti tema terang / gelap / kustom). */
+export const GUDANG_WARNA_KELAS: Record<string, string> = { CGA1: "text-success-700", CGA2: "text-warning-700", CGA3: "text-danger-700" };
+
+const kunci = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
+/** Bandingkan teks tanpa beda huruf besar/kecil; yang kosong selalu di akhir. */
+const banding = (a: string, b: string) => Number(!a) - Number(!b) || a.localeCompare(b, "id");
+const urutGudang = (g: string) => { const i = ["CGA1", "CGA2", "CGA3"].indexOf(kunci(g)); return i < 0 ? 9 : i; };
+
+/**
+ * Urutan KKSO & halaman isi SO (permintaan Fillian 18 Des):
+ * 1) jenis barang → 2) merk → 3) gudang (CGA1 → CGA2 → CGA3) → 4) kode aset terbesar dulu (Z–A).
+ */
+export function urutKKSO<T extends Pick<SoItemRow, "jenis" | "merk" | "gudang" | "kode_asset">>(items: T[]): T[] {
   return items.slice().sort((a, b) =>
-    Number(!a.lokasi_awal) - Number(!b.lokasi_awal) || a.lokasi_awal.localeCompare(b.lokasi_awal)
-    || a.jenis.localeCompare(b.jenis) || a.kode_asset.localeCompare(b.kode_asset));
+    banding(kunci(a.jenis), kunci(b.jenis))
+    || banding(kunci(a.merk), kunci(b.merk))
+    || urutGudang(a.gudang) - urutGudang(b.gudang)
+    || b.kode_asset.localeCompare(a.kode_asset, "en", { numeric: true }));
 }

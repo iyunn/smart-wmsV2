@@ -13,13 +13,19 @@ describe("stockOpname", () => {
     expect(r).toMatchObject({ total: 5, terisi: 4, kosong: 1, berubah: 1, at_lebih_baris: 2, at_lebih_unit: 3 });
     expect(r.per_hasil).toEqual({ baik: 2, mutasi: 1, hilang: 1, rusak: 0, service: 0, dipinjam: 0 });
   });
-  it("urutKKSO: per lokasi (kosong terakhir), lalu jenis, lalu kode", () => {
+  it("urutKKSO: jenis → merk → gudang CGA1/2/3 → kode terbesar dulu; kosong di akhir; huruf besar/kecil sama", () => {
     const x = urutKKSO([
-      { kode_asset: "K3", jenis: "PC", lokasi_awal: "" },
-      { kode_asset: "K2", jenis: "UPS", lokasi_awal: "Rak A" },
-      { kode_asset: "K1", jenis: "PC", lokasi_awal: "Rak B" },
-      { kode_asset: "K0", jenis: "PC", lokasi_awal: "Rak A" },
+      { kode_asset: "C06.000001", jenis: "", merk: "", gudang: "CGA1" },
+      { kode_asset: "C06.015352", jenis: "Gun Scanner", merk: "HONEYWELL", gudang: "CGA2" },
+      { kode_asset: "C06.041201", jenis: "GUN SCANNER", merk: "Honeywell", gudang: "CGA1" },
+      { kode_asset: "C06.040573", jenis: "GUN SCANNER", merk: "HONEYWELL", gudang: "CGA1" },
+      { kode_asset: "C06.038291", jenis: "GUN SCANNER", merk: "ZEBRA", gudang: "CGA1" },
+      { kode_asset: "C06.039206", jenis: "GUN SCANNER", merk: "", gudang: "CGA1" },
+      { kode_asset: "C06.050000", jenis: "GUN SCANNER", merk: "HONEYWELL", gudang: "CGA3" },
+      { kode_asset: "C01.000010", jenis: "CPU", merk: "DELL", gudang: "CGA3" },
     ]);
-    expect(x.map((i) => i.kode_asset)).toEqual(["K0", "K2", "K1", "K3"]);
+    expect(x.map((i) => i.kode_asset)).toEqual([
+      "C01.000010", "C06.041201", "C06.040573", "C06.015352", "C06.050000", "C06.038291", "C06.039206", "C06.000001",
+    ]);
   });
 });

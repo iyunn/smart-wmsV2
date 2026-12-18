@@ -7,7 +7,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
-import { type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
+import { GUDANG_WARNA_CETAK, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
 interface Sesi { nomor: string; gudang: string; jenis_filter: string[]; tanggal: string; petugas: string; catatan: string; status: string; finished_by: string | null; finished_at: string | null }
 interface Data { sesi: Sesi; items: SoItemRow[]; at_lebih: SoAtLebihRow[]; ringkasan: SoRingkasan }
@@ -50,7 +50,7 @@ function Cetak() {
         @page { size: A4 landscape; margin: 10mm; }
         :root { color-scheme: light !important; }
         html, body { background: #fff !important; }
-        .so-print { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; padding: 16px; min-height: 100vh; }
+        .so-print { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; padding: 16px; min-height: 100vh; }
         .so-print h1 { font-size: 13pt; margin: 0; letter-spacing: .5px; }
         .so-print table { width: 100%; border-collapse: collapse; }
         .so-print th, .so-print td { border: 1px solid #000; padding: 3px 4px; vertical-align: middle; }
@@ -60,6 +60,7 @@ function Cetak() {
         .so-print .nw { white-space: nowrap; }
         .so-print .c { text-align: center; } .so-print .r { text-align: right; } .so-print .mono { font-family: "Courier New", monospace; }
         .so-print .kotak { width: 22px; }
+        .so-print .gd { font-weight: bold; text-align: center; white-space: nowrap; }
         .so-print .meta td { border: none; padding: 1px 8px 1px 0; }
         .so-print .ttd td { border: none; text-align: center; padding-top: 4px; width: 33%; }
         .so-print .sec { margin-top: 12px; font-weight: bold; }
@@ -70,7 +71,7 @@ function Cetak() {
 
       <div className="no-print">
         <button onClick={() => window.print()}>Cetak / Simpan PDF</button>
-        <span style={{ color: "#555" }}>A4 lanskap · {rows.length} aset{jenis === "kkso" ? " · urut per lokasi → jenis → kode" : ""}</span>
+        <span style={{ color: "#555" }}>A4 lanskap · {rows.length} aset{jenis === "kkso" ? " · urut jenis → merk → gudang → kode (terbesar dulu)" : ""}</span>
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 6 }}>
@@ -99,6 +100,11 @@ function Cetak() {
   );
 }
 
+/** Gudang DAT kode aset, teks berwarna khas CGA1 (hijau) / CGA2 (oranye) / CGA3 (merah). */
+function GudangCell({ g }: { g: string }) {
+  return <td className="gd" style={{ color: GUDANG_WARNA_CETAK[g] ?? "#000" }}>{g}</td>;
+}
+
 function KKSO({ rows }: { rows: SoItemRow[] }) {
   return (
     <>
@@ -107,6 +113,7 @@ function KKSO({ rows }: { rows: SoItemRow[] }) {
           <tr>
             <th rowSpan={2} style={{ width: 26 }}>No</th>
             <th rowSpan={2} style={{ width: 92 }}>Kode Aset</th>
+            <th rowSpan={2} style={{ width: 46 }}>Gudang</th>
             <th rowSpan={2}>Deskripsi</th>
             <th rowSpan={2} style={{ width: 84 }}>Tgl Perolehan</th>
             <th rowSpan={2} style={{ width: 44 }}>Rasio</th>
@@ -123,6 +130,7 @@ function KKSO({ rows }: { rows: SoItemRow[] }) {
               <tr key={r.kode_asset}>
                 <td className="c">{i + 1}</td>
                 <td className="mono">{r.kode_asset}</td>
+                <GudangCell g={r.gudang} />
                 <td>{r.deskripsi}</td>
                 <td className="c nw">{r.tanggal_dokumen}</td>
                 <td className="r">{rasio === null ? "-" : `${rasio}%`}</td>
@@ -170,12 +178,12 @@ function Laporan({ data, rows }: { data: Data; rows: SoItemRow[] }) {
       <div className="sec">ASET DENGAN HASIL SELAIN BAIK ({selisih.length})</div>
       {selisih.length === 0 ? <p>Tidak ada.</p> : (
         <table style={{ marginTop: 4 }}>
-          <thead><tr><th style={{ width: 26 }}>No</th><th style={{ width: 92 }}>Kode Aset</th><th>Deskripsi</th><th style={{ width: 84 }}>Tgl Perolehan</th><th style={{ width: 44 }}>Rasio</th><th style={{ width: 80 }}>Sebelum</th><th style={{ width: 70 }}>Hasil</th><th>Lokasi / Peminjam</th><th>Keterangan</th></tr></thead>
+          <thead><tr><th style={{ width: 26 }}>No</th><th style={{ width: 92 }}>Kode Aset</th><th style={{ width: 46 }}>Gudang</th><th>Deskripsi</th><th style={{ width: 84 }}>Tgl Perolehan</th><th style={{ width: 44 }}>Rasio</th><th style={{ width: 80 }}>Sebelum</th><th style={{ width: 70 }}>Hasil</th><th>Lokasi / Peminjam</th><th>Keterangan</th></tr></thead>
           <tbody>{selisih.map((x, i) => {
             const rasio = rasioNilai(x.biaya_perolehan, x.jumlah_tercatat);
             return (
               <tr key={x.kode_asset}>
-                <td className="c">{i + 1}</td><td className="mono">{x.kode_asset}</td><td>{x.deskripsi}</td><td className="c nw">{x.tanggal_dokumen}</td>
+                <td className="c">{i + 1}</td><td className="mono">{x.kode_asset}</td><GudangCell g={x.gudang} /><td>{x.deskripsi}</td><td className="c nw">{x.tanggal_dokumen}</td>
                 <td className="r">{rasio === null ? "-" : `${rasio}%`}</td><td>{FISIK_LABEL[x.status_awal ?? "belum"].label}</td>
                 <td><b>{FISIK_LABEL[x.hasil!].label}</b></td><td>{x.hasil === "dipinjam" ? x.peminjam : x.lokasi}</td><td>{x.keterangan}</td>
               </tr>

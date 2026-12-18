@@ -4393,3 +4393,14 @@ Di-deploy bersama 10a–10c.
 [VERIFIKASI] Vitest 84/84. `scripts/build-info.ts` di repo uji: V2.181226.367cdf3, 209 commit (V1 170, V2 39; 56
 teknis disembunyikan). UI: versi di Tentang & Sidebar, Riwayat Update 153 / 209 dengan teknis, cari "bounty" 8,
 detail bullet, "Versi ini" pada commit berjalan. 0 error halaman. `tsc` 0 error.
+
+### 18 Des 2026 — 10c revisi: urutan & kolom Gudang di KKSO / isi SO
+Permintaan Fillian (setelah deploy 10a–10f): KKSO diberi kolom gudang DAT (CGA1/CGA2/CGA3) berwarna khas gudang;
+urutan KKSO = jenis → merk → gudang → kode aset terbesar dulu (Z–A); halaman isi SO ikut urutan yang sama.
+- `urutKKSO` (`src/lib/stockOpname.ts`): jenis & merk tanpa beda huruf besar/kecil, kosong di akhir; gudang CGA1→CGA3;
+  kode menurun (numeric). `GUDANG_WARNA_CETAK` (nilai tema terang --cga1/2/3) untuk kertas, `GUDANG_WARNA_KELAS`
+  (text-success/warning/danger-700 = token --cga1/2/3) untuk layar.
+- `/so/cetak`: kolom **Gudang** setelah Kode Aset (KKSO & tabel selisih Laporan), `print-color-adjust: exact`.
+- `/so/input`: daftar diurutkan `urutKKSO` + kolom Gudang berwarna.
+[VERIFIKASI] Tes urutKKSO baru (8 kasus), tsc 0 error. E2E: sesi SEMUA gudang 4 jenis → urutan /so/input = KKSO =
+ORDER BY upper(jenis), upper(merk), gudang, kode desc di SQL; PDF KKSO dicek (warna CGA1 hijau, CGA2 oranye, CGA3 merah).

@@ -276,6 +276,7 @@ export interface SoAtLebih {
 }
 
 export interface SoItem {
+  alokasi_ditinjau: Generated<boolean>;
   biaya_perolehan: Generated<number>;
   deskripsi: Generated<string>;
   diisi_at: Timestamp | null;

@@ -19,7 +19,8 @@ import { latestTujuanByKode } from "@/server/modules/assets/queries";
 // sebagai arsip laporan SO.
 //
 // Bersinggungan dengan Rekap Alokasi (bedah 18 Des): aset yang sedang dialokasikan (SJ keluar terakhir, belum
-// mutasi Oracle) masih ada di DAT gudang → ikut SO, diberi tanda tujuan & otomatis berhasil M (sistem); "Sisa = Baik"
+// mutasi Oracle) masih ada di DAT gudang → ikut SO, diberi tanda tujuan & otomatis berhasil M (sistem) — saat SO dibuka
+// DAN setiap halaman isi SO dibuka (sinkronAlokasiM, 0015: juga SO lama & alokasi baru); "Sisa = Baik"
 // mengisinya M, bukan B. Saat selesai, baris yang Data Fisik-nya berubah lewat SJ / edit manual SESUDAH dihitung
 // DILEWATI (tidak ditimpa) dan dicatat; hasil SO yang sama dengan status dari SJ tidak merebut sumber "sj".
 // ══════════════════════════════════════════════════════════════════════════
@@ -121,7 +122,7 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
     const dialokasikan = [...(await latestTujuanByKode()).keys()];
     let otomatisM = 0;
     if (dialokasikan.length) {
-      const u = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date() })
+      const u = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date(), alokasi_ditinjau: true })
         .where("so_id", "=", sesi.id).where("kode_asset", "in", dialokasikan).executeTakeFirst();
       otomatisM = Number(u.numUpdatedRows);
     }
@@ -129,10 +130,34 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
   });
 }
 
+/**
+ * Sinkron hasil M otomatis dengan Rekap Alokasi selama SO berjalan (dipanggil saat halaman isi SO dibuka):
+ *  - aset yang (kini) dialokasikan, hasil masih kosong & belum pernah ditinjau → M oleh sistem;
+ *  - M oleh sistem yang alokasinya sudah tidak ada (SJ dihapus / dirilis) & belum disentuh user → dikosongkan lagi.
+ * Baris yang hasilnya pernah diisi/dikosongkan user (alokasi_ditinjau) tidak diisi ulang.
+ */
+async function sinkronAlokasiM(id: string) {
+  const dialokasikan = [...(await latestTujuanByKode()).keys()];
+  await db.transaction().execute(async (trx) => {
+    const s = await trx.selectFrom("so_sesi").select("status").where("id", "=", id).forUpdate().executeTakeFirst();
+    if (s?.status !== "berjalan") return;
+    if (dialokasikan.length) {
+      await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date(), alokasi_ditinjau: true })
+        .where("so_id", "=", id).where("hasil", "is", null).where("alokasi_ditinjau", "=", false)
+        .where("kode_asset", "in", dialokasikan).execute();
+    }
+    let lepas = trx.updateTable("so_item").set({ hasil: null, diisi_oleh: null, diisi_at: null, alokasi_ditinjau: false })
+      .where("so_id", "=", id).where("diisi_oleh", "=", "sistem").where("hasil", "=", "mutasi");
+    if (dialokasikan.length) lepas = lepas.where("kode_asset", "not in", dialokasikan);
+    await lepas.execute();
+  });
+}
+
 export async function getSesi(id: string) {
   const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).where("dihapus_at", "is", null).executeTakeFirst();
   if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan (mungkin sudah dihapus).", 404);
   const berjalan = sesi.status === "berjalan";
+  if (berjalan) await sinkronAlokasiM(id);
   const [items, alokasi] = await Promise.all([
     db.selectFrom("so_item as i")
       .leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
@@ -209,7 +234,8 @@ async function ubahItem(trx: Trx, id: string, kode: string, p: SoItemPatch, by: 
     diisi_at: hasil ? new Date() : null,
   };
   if (set.lokasi.length > 100 || set.keterangan.length > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
-  await trx.updateTable("so_item").set(set).where("so_id", "=", id).where("kode_asset", "=", kode).execute();
+  await trx.updateTable("so_item").set({ ...set, ...(p.hasil !== undefined ? { alokasi_ditinjau: true } : {}) })
+    .where("so_id", "=", id).where("kode_asset", "=", kode).execute();
   if (p.keterangan !== undefined) await tulisCatatan(trx, [kode], set.keterangan);
   return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
 }
@@ -282,7 +308,7 @@ export async function isiMassal(id: string, m: SoMassal, by: string) {
     if (m.hasil !== undefined) {
       q = q.set({
         hasil: m.hasil, peminjam: m.hasil === "dipinjam" ? peminjam : "",
-        diisi_oleh: m.hasil ? by : null, diisi_at: m.hasil ? now : null,
+        diisi_oleh: m.hasil ? by : null, diisi_at: m.hasil ? now : null, alokasi_ditinjau: true,
       });
     } else {
       // baris yang sudah berhasil → tercatat diisi ulang oleh user ini
@@ -307,11 +333,11 @@ export async function isiSisaBaik(id: string, by: string) {
     const dialokasikan = [...(await latestTujuanByKode()).keys()];
     let mutasi = 0;
     if (dialokasikan.length) {
-      const m = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: by, diisi_at: new Date() })
+      const m = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: by, diisi_at: new Date(), alokasi_ditinjau: true })
         .where("so_id", "=", id).where("hasil", "is", null).where("kode_asset", "in", dialokasikan).executeTakeFirst();
       mutasi = Number(m.numUpdatedRows);
     }
-    const r = await trx.updateTable("so_item").set({ hasil: "baik", diisi_oleh: by, diisi_at: new Date() })
+    const r = await trx.updateTable("so_item").set({ hasil: "baik", diisi_oleh: by, diisi_at: new Date(), alokasi_ditinjau: true })
       .where("so_id", "=", id).where("hasil", "is", null).executeTakeFirst();
     const baik = Number(r.numUpdatedRows);
     return { diisi: baik + mutasi, baik, mutasi };

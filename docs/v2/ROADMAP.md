@@ -524,6 +524,8 @@ berisi posisi barang), bukan penanda barang terpakai.
 ### 10q — Hapus Stock Opname ✅ (kode)
 - Hanya SO berstatus **Dibatalkan** (tidak pernah mengubah Data Fisik). Daftar aset & AT Lebih dihapus; baris sesi disimpan
   sebagai penanda (`dihapus_at/by`, migrasi 0014) supaya nomor SO tidak dipakai ulang. SO Berjalan/Selesai tidak bisa dihapus.
+- Perbaikan: hasil M otomatis untuk aset dialokasikan kini juga pada SO yang sudah berjalan (SO lama / alokasi baru),
+  disinkronkan setiap halaman isi SO dibuka (`so_item.alokasi_ditinjau`, migrasi 0015).
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

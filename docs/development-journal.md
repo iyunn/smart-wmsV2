@@ -4650,3 +4650,19 @@ diselesaikan padahal belum semua diisi.
 [VERIFIKASI] Uji 9 skenario (tolak hapus Berjalan & Selesai, constraint DB, tombol hanya di Dibatalkan, hilang dari daftar,
 item terhapus, buka → 404, nomor tidak dipakai ulang, hapus ganda → 404). Regresi SO: konflik-fix 19/19, fix123 11/11,
 fisiksj 13/13, regresi10n 12/12. Vitest 101/101, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Perbaikan: aset dialokasikan di SO berjalan tidak otomatis M
+Fillian (screenshot SO berjalan): baris bertanda SJ / tujuan ("Dialokasikan 9") hasilnya kosong, padahal tooltip bilang
+"Hasil M diisi otomatis".
+- Akar masalah: M otomatis (10k) hanya diisi SEKALI saat SO dibuka (`createSesi`). SO yang dibuka sebelum 10k dideploy,
+  atau aset yang baru dialokasikan setelah SO dibuka, tidak pernah mendapat M.
+- Migrasi `0015_so_alokasi_ditinjau`: `so_item.alokasi_ditinjau` (baris yang hasilnya sudah pernah diisi sistem / disentuh
+  user). Baris yang sudah berhasil saat migrasi ditandai true.
+- `sinkronAlokasiM()` dipanggil `getSesi` untuk SO berjalan (transaksi + kunci sesi): hasil kosong & belum ditinjau & sedang
+  dialokasikan → M (sistem); M oleh sistem yang alokasinya sudah hilang (SJ dihapus/dirilis) & belum disentuh user →
+  dikosongkan. Semua penulisan hasil oleh user (isi, isi massal, urungkan, Sisa = Baik) menandai `alokasi_ditinjau`, jadi
+  M yang sengaja dikosongkan checker tidak diisi ulang.
+[VERIFIKASI] 9 skenario (SO lama → M sistem, non-alokasi tetap kosong, M dikosongkan user tidak diisi ulang, B tetap B,
+M sistem tanpa alokasi dikosongkan, stabil dimuat berulang, Sisa = Baik → M/B, SO selesai tidak disinkron). UI: baris M
+"diisi sistem". Regresi: konflik-fix 19/19, fix123 11/11, fisiksj 13/13, regresi10n 12/12, hapus SO 9/9. Vitest 101/101,
+tsc 0 error.

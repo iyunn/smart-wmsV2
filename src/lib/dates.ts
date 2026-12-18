@@ -21,3 +21,14 @@ export function addDaysIso(iso: string, days: number): string {
 export function monthStartIso(iso: string): string {
   return iso.slice(0, 8) + "01";
 }
+
+const BULAN_PENDEK = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+/** Waktu (ISO) → tanggal WIB pendek "DD-MMM-YY", mis. "2026-12-18T05:05:00Z" → "18-Des-26". Kosong → "". */
+export function tglPendekWib(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const [y, m, dd] = todayWib(d).split("-");
+  return `${dd}-${BULAN_PENDEK[Number(m) - 1]}-${y.slice(2)}`;
+}

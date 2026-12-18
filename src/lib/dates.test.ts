@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysIso, monthStartIso, todayWib } from "./dates";
+import { addDaysIso, monthStartIso, tglPendekWib, todayWib } from "./dates";
 
 describe("dates (WIB)", () => {
   it("todayWib: jam 00.00–06.59 WIB sudah tanggal baru (UTC masih kemarin)", () => {
@@ -15,5 +15,15 @@ describe("dates (WIB)", () => {
   });
   it("monthStartIso", () => {
     expect(monthStartIso("2026-12-17")).toBe("2026-12-01");
+  });
+});
+
+describe("tglPendekWib (Last Update Monitoring)", () => {
+  it("DD-MMM-YY di WIB; jam 17.00 UTC sudah hari berikutnya; kosong → ''", () => {
+    expect(tglPendekWib("2026-12-18T05:05:00Z")).toBe("18-Des-26");
+    expect(tglPendekWib("2026-08-31T17:00:00Z")).toBe("01-Sep-26");
+    expect(tglPendekWib("2027-01-05T00:00:00+07:00")).toBe("05-Jan-27");
+    expect(tglPendekWib(null)).toBe("");
+    expect(tglPendekWib("bukan tanggal")).toBe("");
   });
 });

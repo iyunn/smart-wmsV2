@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import type { MonitoringAsset } from "@/hooks/useMonitoring";
-import { todayWib } from "./dates";
+import { tglPendekWib, todayWib } from "./dates";
+import { FISIK_LABEL } from "./fisik";
 
 interface MonitoringExportOptions {
   assets: MonitoringAsset[];
@@ -260,6 +261,9 @@ export function exportMonitoringToExcel(opts: MonitoringExportOptions): void {
       "Status Alokasi":   a.tag === "Allocated" ? "Allocated" : "Belum Dialokasikan",
       "Kode Tujuan":      a.kode_tujuan ?? "",
       "Catatan":          catatanOverride[a.kode_asset] ?? a.catatan ?? "",
+      "Fisik":            FISIK_LABEL[a.fisik ?? "belum"].label + (a.fisik === "dipinjam" && a.peminjam ? ` (${a.peminjam})` : ""),
+      "Lokasi":           a.lokasi ?? "",
+      "Last Update":      tglPendekWib(a.fisik_updated_at),
     }));
 
   // ── Build workbook ────────────────────────────────────────────────────
@@ -283,6 +287,9 @@ export function exportMonitoringToExcel(opts: MonitoringExportOptions): void {
     { wch: 20 }, // Status Alokasi
     { wch: 14 }, // Kode Tujuan
     { wch: 35 }, // Catatan
+    { wch: 16 }, // Fisik
+    { wch: 20 }, // Lokasi
+    { wch: 11 }, // Last Update
   ];
   XLSX.utils.book_append_sheet(wb, ws2, "Detail DAT");
 

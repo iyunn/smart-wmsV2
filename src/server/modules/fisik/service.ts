@@ -140,3 +140,11 @@ export async function riwayatFisik(kode: string) {
     .orderBy("created_at", "desc").orderBy("id", "desc").limit(100).execute();
   return rows.map((r) => ({ ...r, created_at: new Date(r.created_at).toISOString() }));
 }
+
+/** Data fisik satu kode (untuk membalas edit di Monitoring); null = belum dicek. */
+export async function fisikSatu(kode: string) {
+  const r = await db.selectFrom("asset_fisik").select(["status", "lokasi", "peminjam", "updated_at", "updated_by", "sumber"])
+    .where("kode_asset", "=", kode.trim()).executeTakeFirst();
+  if (!r) return null;
+  return { ...r, status: r.status as FisikStatus, updated_at: new Date(r.updated_at).toISOString() };
+}

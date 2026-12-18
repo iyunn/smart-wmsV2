@@ -58,3 +58,28 @@ describe("filter aset (layar & PDF)", () => {
     expect(describeFilters({ costCenter: "ALL", quickSearch: "", tags: [] })).toBe("");
   });
 });
+
+describe("kolom Fisik & Lokasi (Data Fisik)", () => {
+  const base = { toko: "CGA1 GA", jenis: "PC", merk: "HP", kategori_oracle: "C", deskripsi: "", invoice_number: "", catatan: "", kode_tujuan: "", nama_tujuan: "" };
+  const xs: FilterableAsset[] = [
+    { ...base, kode_asset: "A", fisik: "baik", lokasi: "Rak A" },
+    { ...base, kode_asset: "B", fisik: "dipinjam", lokasi: "" },
+    { ...base, kode_asset: "C", fisik: null, lokasi: "" },
+    { ...base, kode_asset: "D" },
+  ];
+  const kode = (r: FilterableAsset[]) => r.map((a) => a.kode_asset).join("");
+  it("chip Fisik: status / belum dicek", () => {
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [], fisik: "dipinjam" }))).toBe("B");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [], fisik: "belum" }))).toBe("CD");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [], fisik: "all" }))).toBe("ABCD");
+  });
+  it("flag fisik: (kode 1 huruf / nama) & lokasi:, cari semua kolom ikut lokasi", () => {
+    expect(parseFlagQuery("fisik:d;lokasi:rak", "all").tags).toEqual([{ field: "fisik", value: "d" }, { field: "lokasi", value: "rak" }]);
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [{ field: "fisik", value: "d" }] }))).toBe("B");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [{ field: "fisik", value: "belum" }] }))).toBe("CD");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [{ field: "fisik", value: "baik" }] }))).toBe("A");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "", tags: [{ field: "lokasi", value: "rak a" }] }))).toBe("A");
+    expect(kode(filterAssets(xs, { costCenter: "ALL", quickSearch: "rak a", tags: [] }))).toBe("A");
+    expect(describeFilters({ costCenter: "ALL", quickSearch: "", tags: [], fisik: "belum" })).toBe("Fisik: Belum dicek");
+  });
+});

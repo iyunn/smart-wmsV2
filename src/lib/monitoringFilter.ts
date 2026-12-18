@@ -6,15 +6,23 @@
 // Flag: tag "kolom: kata" dengan logika AND antar tag (cocok bila kolom MENGANDUNG kata,
 // tanpa beda huruf besar/kecil). Selain lewat dropdown kolom, flag bisa diketik langsung:
 //   jenis:printer ink jet;merk:canon   → 2 flag: Jenis "printer ink jet" + Merk "canon"
+//
+// Kolom Fisik / Lokasi berasal dari Data Fisik (asset_fisik). Flag "fisik:" cocok dengan kode satu huruf
+// (fisik:d = Dipinjam) atau nama status (fisik:baik, fisik:belum); ada juga filter chip Fisik tersendiri.
 // ══════════════════════════════════════════════════════════════════════════
 
+import { FISIK_LABEL, FISIK_STATUS, type FisikStatus } from "./fisik";
+
 export type CostCenter = "ALL" | "CGA1" | "CGA2" | "CGA3";
-export type SearchField = "all" | "jenis" | "merk" | "kode_asset" | "kategori_oracle" | "deskripsi" | "invoice_number" | "catatan" | "kode_tujuan";
+export type SearchField = "all" | "jenis" | "merk" | "kode_asset" | "kategori_oracle" | "deskripsi" | "invoice_number" | "catatan" | "kode_tujuan" | "fisik" | "lokasi";
+/** Filter chip Fisik: semua / belum dicek / satu status. */
+export type FisikFilter = "all" | "belum" | FisikStatus;
+export const FISIK_FILTERS: readonly FisikFilter[] = ["all", "belum", ...FISIK_STATUS];
 export type TagField = Exclude<SearchField, "all">;
 
 export interface FilterTag { field: TagField; value: string }
 
-export const TAG_FIELDS: readonly TagField[] = ["jenis", "merk", "kode_asset", "kategori_oracle", "deskripsi", "invoice_number", "catatan", "kode_tujuan"];
+export const TAG_FIELDS: readonly TagField[] = ["jenis", "merk", "kode_asset", "kategori_oracle", "deskripsi", "invoice_number", "catatan", "kode_tujuan", "fisik", "lokasi"];
 
 export const FIELD_LABEL: Record<SearchField, string> = {
   all:             "Semua Kolom",
@@ -26,6 +34,8 @@ export const FIELD_LABEL: Record<SearchField, string> = {
   invoice_number:  "Invoice Number",
   catatan:         "Catatan",
   kode_tujuan:     "Kode Tujuan",
+  fisik:           "Fisik",
+  lokasi:          "Lokasi",
 };
 
 /** Nama kolom yang dikenali saat flag diketik (huruf kecil, spasi/strip/garis bawah disamakan). */
@@ -38,6 +48,8 @@ const FIELD_ALIASES: Record<string, TagField> = {
   invoice: "invoice_number", invoicenumber: "invoice_number", noinvoice: "invoice_number",
   catatan: "catatan", note: "catatan",
   tujuan: "kode_tujuan", kodetujuan: "kode_tujuan",
+  fisik: "fisik", kondisi: "fisik", status: "fisik",
+  lokasi: "lokasi", rak: "lokasi",
 };
 
 export function fieldFromAlias(raw: string): TagField | null {
@@ -103,12 +115,30 @@ export interface FilterableAsset {
   /** Toko tujuan dari SJ keluar terakhir (Rekap Alokasi); "" = belum dialokasikan */
   kode_tujuan: string;
   nama_tujuan: string;
+  /** Status Data Fisik; null = belum dicek */
+  fisik?: FisikStatus | null;
+  /** Lokasi Data Fisik */
+  lokasi?: string;
 }
 
 export interface MonitoringFilters {
   costCenter: CostCenter;
   quickSearch: string;
   tags: FilterTag[];
+  /** Filter chip Fisik (bawaan "all") */
+  fisik?: FisikFilter;
+}
+
+/** Teks status fisik untuk pencarian, mis. "B Baik" / "Belum dicek". */
+export const fisikTeks = (s: FisikStatus | null | undefined) =>
+  s ? `${FISIK_LABEL[s].kode} ${FISIK_LABEL[s].label}` : FISIK_LABEL.belum.label;
+
+/** "d" → Dipinjam (kode persis); selain itu cocok bila nama status mengandung kata ("baik", "belum"). */
+export function cocokFisik(s: FisikStatus | null | undefined, kata: string): boolean {
+  const v = kata.trim().toLowerCase();
+  if (!v) return true;
+  if (v.length === 1) return !!s && FISIK_LABEL[s].kode.toLowerCase() === v;
+  return (s ? FISIK_LABEL[s].label : FISIK_LABEL.belum.label).toLowerCase().includes(v);
 }
 
 /** "CGA1 – CADANGAN GENERAL AFFAIRS 1" → "CGA1" */
@@ -128,6 +158,10 @@ export function filterAssets<T extends FilterableAsset>(
 ): T[] {
   let result = assets;
   if (f.costCenter !== "ALL") result = result.filter((a) => extractCGACode(a.toko) === f.costCenter);
+  if (f.fisik && f.fisik !== "all") {
+    const want = f.fisik;
+    result = result.filter((a) => (want === "belum" ? !a.fisik : a.fisik === want));
+  }
 
   const q = f.quickSearch.toLowerCase().trim();
   if (q) {
@@ -139,7 +173,8 @@ export function filterAssets<T extends FilterableAsset>(
       a.deskripsi.toLowerCase().includes(q) ||
       a.invoice_number.toLowerCase().includes(q) ||
       catatanOf(a).toLowerCase().includes(q) ||
-      a.kode_tujuan.toLowerCase().includes(q),
+      a.kode_tujuan.toLowerCase().includes(q) ||
+      (a.lokasi ?? "").toLowerCase().includes(q),
     );
   }
 
@@ -147,6 +182,8 @@ export function filterAssets<T extends FilterableAsset>(
     result = result.filter((a) =>
       f.tags.every((tag) => {
         const v = tag.value.toLowerCase();
+        if (tag.field === "fisik") return cocokFisik(a.fisik, v);
+        if (tag.field === "lokasi") return (a.lokasi ?? "").toLowerCase().includes(v);
         // Kode Tujuan cocok dengan kode ATAU nama toko ("tujuan:T001" / "tujuan:sentosa")
         const col = tag.field === "catatan" ? catatanOf(a)
           : tag.field === "kode_tujuan" ? `${a.kode_tujuan} ${a.nama_tujuan}` : a[tag.field];
@@ -161,6 +198,7 @@ export function filterAssets<T extends FilterableAsset>(
 export function describeFilters(f: MonitoringFilters): string {
   const parts: string[] = [];
   if (f.costCenter !== "ALL") parts.push(f.costCenter);
+  if (f.fisik && f.fisik !== "all") parts.push(`Fisik: ${FISIK_LABEL[f.fisik].label}`);
   if (f.quickSearch.trim()) parts.push(`Cari "${f.quickSearch.trim()}"`);
   for (const t of f.tags) parts.push(`${FIELD_LABEL[t.field]}: ${t.value}`);
   return parts.join(" · ");

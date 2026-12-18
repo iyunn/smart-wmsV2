@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
+import type { FisikStatus } from "@/lib/fisik";
 
 // Query aset (DAT) — Monitoring, freshness, master jenis/merk, Review.
 // Semua tanpa pagination loop: tidak ada batas 1.000 baris di V2 (D-11).
@@ -45,21 +46,35 @@ export async function latestTujuanByKode(): Promise<Map<string, TujuanAlokasi>> 
   return map;
 }
 
+/** Kode aset → nomor SO yang sedang berjalan & mencakup aset itu (hasilnya akan menimpa Data Fisik saat selesai). */
+export async function soBerjalanByKode(): Promise<Map<string, string>> {
+  const r = await sql<{ kode_asset: string; nomor: string }>`
+    select distinct on (i.kode_asset) i.kode_asset, s.nomor
+    from so_item i join so_sesi s on s.id = i.so_id
+    where s.status = 'berjalan'
+    order by i.kode_asset, s.created_at desc`.execute(db);
+  return new Map(r.rows.map((x) => [x.kode_asset, x.nomor]));
+}
+
 export async function listMonitoringAssets() {
-  const [rows, tujuan] = await Promise.all([
+  const [rows, tujuan, soAktif] = await Promise.all([
     db
     .selectFrom("assets_clean as c")
     .innerJoin("assets_raw as r", "r.id", "c.raw_id")
     .leftJoin("asset_notes as n", "n.kode_asset", "r.kode_asset")
+    .leftJoin("asset_fisik as f", "f.kode_asset", "r.kode_asset")
     .select([
       "c.id as clean_id", "c.jenis", "c.merk", "c.confidence", "c.tag",
       "r.kode_asset", "r.deskripsi", "r.toko", "r.kategori_oracle", "r.kuantitas",
       "r.biaya_perolehan", "r.jumlah_tercatat", "r.invoice_number", "r.tanggal_dokumen",
       "n.catatan",
+      "f.status as fisik", "f.lokasi as fisik_lokasi", "f.peminjam as fisik_peminjam",
+      "f.updated_at as fisik_updated_at", "f.updated_by as fisik_updated_by", "f.sumber as fisik_sumber",
     ])
     .orderBy("r.kode_asset")
     .execute(),
     latestTujuanByKode(),
+    soBerjalanByKode(),
   ]);
 
   return rows.map((r) => ({
@@ -83,6 +98,14 @@ export async function listMonitoringAssets() {
     nama_tujuan:     tujuan.get(r.kode_asset ?? "")?.nama ?? "",
     tujuan_no_sj:    tujuan.get(r.kode_asset ?? "")?.no_sj ?? "",
     tujuan_tanggal:  tujuan.get(r.kode_asset ?? "")?.tanggal ?? "",
+    // Data Fisik (null = belum dicek). Last Update = kapan data fisik terakhir berubah (Monitoring / Data Fisik / SO / SJ).
+    fisik:           (r.fisik as FisikStatus | null) ?? null,
+    lokasi:          r.fisik_lokasi ?? "",
+    peminjam:        r.fisik_peminjam ?? "",
+    fisik_updated_at: r.fisik_updated_at ? new Date(r.fisik_updated_at).toISOString() : null,
+    fisik_updated_by: r.fisik_updated_by ?? "",
+    fisik_sumber:    r.fisik_sumber ?? "",
+    so_berjalan:     soAktif.get(r.kode_asset ?? "") ?? "",
   }));
 }
 

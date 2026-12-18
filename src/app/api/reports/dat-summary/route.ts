@@ -4,11 +4,11 @@ import { DATSummaryDocument } from "@/components/reports/DATSummaryDocument";
 import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
 import { getDATSummary } from "@/server/modules/reports/dat-summary";
-import { type MonitoringFilters, TAG_FIELDS, describeFilters } from "@/lib/monitoringFilter";
+import { FISIK_FILTERS, type MonitoringFilters, TAG_FIELDS, describeFilters } from "@/lib/monitoringFilter";
 import { todayWib } from "@/lib/dates";
 
 // GET  /api/reports/dat-summary?cost_center=ALL|CGA1|CGA2|CGA3 → PDF Rekap DAT (tanpa filter lain).
-// POST /api/reports/dat-summary { cost_center, quick, tags: [{ field, value }] }
+// POST /api/reports/dat-summary { cost_center, quick, tags: [{ field, value }], fisik?: all|belum|<status> }
 //      → PDF Rekap DAT sesuai filter yang sedang dipakai di halaman Monitoring (sama dengan Export Excel).
 
 async function pdfResponse(costCenter: string | null, filters?: MonitoringFilters) {
@@ -43,6 +43,7 @@ const Body = z.object({
   quick: z.string().max(200).default(""),
   tags: z.array(z.object({ field: z.enum(TAG_FIELDS as [string, ...string[]]), value: z.string().trim().min(1).max(200) }).strict())
     .max(30).default([]),
+  fisik: z.enum(FISIK_FILTERS as [string, ...string[]]).default("all"),
 }).strict();
 
 export async function POST(req: Request) {
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
       costCenter: b.cost_center,
       quickSearch: b.quick,
       tags: b.tags as MonitoringFilters["tags"],
+      fisik: b.fisik as MonitoringFilters["fisik"],
     });
   } catch (err) {
     return serverError("report/dat-summary", err);

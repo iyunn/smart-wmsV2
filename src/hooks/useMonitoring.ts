@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import type { FisikStatus } from "@/lib/fisik";
 
 export interface MonitoringAsset {
   clean_id:        string;
@@ -23,6 +24,16 @@ export interface MonitoringAsset {
   nama_tujuan:     string;
   tujuan_no_sj:    string;
   tujuan_tanggal:  string;
+  /** Data Fisik — null = belum dicek */
+  fisik:            FisikStatus | null;
+  lokasi:           string;
+  peminjam:         string;
+  /** Last Update fisik (ISO) — Monitoring, Data Fisik, SO selesai, atau SJ */
+  fisik_updated_at: string | null;
+  fisik_updated_by: string;
+  fisik_sumber:     string;
+  /** Nomor SO yang sedang berjalan & mencakup aset ini ("" = tidak ada) */
+  so_berjalan:      string;
 }
 
 export function useMonitoring() {
@@ -52,8 +63,12 @@ export function useMonitoring() {
   }, [refreshTick]);
 
   const refresh = useCallback(() => setRefreshTick(t => t + 1), []);
+  /** Ubah satu aset di memori setelah disimpan (tanpa memuat ulang semua data). */
+  const patchAsset = useCallback((kode: string, patch: Partial<MonitoringAsset>) => {
+    setAssets((prev) => prev.map((a) => (a.kode_asset === kode ? { ...a, ...patch } : a)));
+  }, []);
 
-  return { assets, loading, error, refresh };
+  return { assets, loading, error, refresh, patchAsset };
 }
 
 // ─── LPP Monitoring ─────────────────────────────────────────────────────

@@ -7,10 +7,12 @@ import { useMonitoring, useLPPMonitoring, type LPPRawItem } from "@/hooks/useMon
 import { exportMonitoringToExcel, buildMonitoringFilename } from "@/lib/monitoringExporter";
 import StagingTab from "@/components/StagingTab";
 import {
-  type CostCenter, type FilterTag, type MonitoringFilters, type SearchField,
-  FIELD_LABEL, dedupeTags, describeFilters, extractCGACode, filterAssets, parseFlagQuery,
+  type CostCenter, type FilterTag, type FisikFilter, type MonitoringFilters, type SearchField,
+  FIELD_LABEL, FISIK_FILTERS, dedupeTags, describeFilters, extractCGACode, filterAssets, parseFlagQuery,
 } from "@/lib/monitoringFilter";
-import { todayWib } from "@/lib/dates";
+import { tglPendekWib, todayWib } from "@/lib/dates";
+import { FISIK_LABEL, FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
+import type { MonitoringAsset } from "@/hooks/useMonitoring";
 
 const PAGE_SIZE = 30;
 
@@ -25,7 +27,121 @@ const FIELD_OPTIONS: { value: SearchField; label: string }[] = [
   { value: "invoice_number",  label: "Invoice Number"  },
   { value: "catatan",         label: "Catatan"         },
   { value: "kode_tujuan",     label: "Kode Tujuan"     },
+  { value: "fisik",           label: "Fisik"           },
+  { value: "lokasi",          label: "Lokasi"          },
 ];
+
+// Warna status Data Fisik (token tema → ikut tema terang/gelap) — sama dengan halaman Stock Opname.
+const FISIK_CLS: Record<FisikStatus, string> = {
+  baik: "bg-success-50 text-success-700 border-success/40", mutasi: "bg-brand-50 text-brand-700 border-brand-500/40",
+  hilang: "bg-danger-50 text-danger-700 border-danger/50", rusak: "bg-orange-50 text-orange-700 border-orange-500/40",
+  service: "bg-warning-50 text-warning-700 border-warning/40", dipinjam: "bg-plum-50 text-plum-700 border-plum-500/40",
+};
+const SUMBER_LABEL: Record<string, string> = { manual: "Monitoring / Data Fisik", so: "Stock Opname", sj: "Surat Jalan" };
+const waktuWib = (iso: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+  .format(new Date(iso)).replace(":", ".") + " WIB";
+type FisikPatch = Pick<MonitoringAsset, "fisik" | "lokasi" | "peminjam" | "fisik_updated_at" | "fisik_updated_by" | "fisik_sumber">;
+
+/** Simpan Data Fisik dari Monitoring → balikan data fisik terbaru (untuk Last Update). */
+async function simpanFisik(kode: string, body: { fisik?: FisikStatus; lokasi?: string; peminjam?: string }): Promise<FisikPatch> {
+  const res = await fetch("/api/monitoring", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kode_asset: kode, ...body }) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? "Gagal menyimpan.");
+  const f = json.fisik;
+  return f
+    ? { fisik: f.status, lokasi: f.lokasi, peminjam: f.peminjam, fisik_updated_at: f.updated_at, fisik_updated_by: f.updated_by, fisik_sumber: f.sumber }
+    : { fisik: null, lokasi: "", peminjam: "", fisik_updated_at: null, fisik_updated_by: "", fisik_sumber: "" };
+}
+
+// ─── Fisik Cell: dropdown 1 status (B/M/H/R/S/D); D minta peminjam ─────────
+const FisikCell = memo(({ a, onSaved }: { a: MonitoringAsset; onSaved: (kode: string, p: FisikPatch) => void }) => {
+  const [pinjam, setPinjam] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async (body: { fisik?: FisikStatus; peminjam?: string }) => {
+    setSaving(true); setErr("");
+    try { onSaved(a.kode_asset, await simpanFisik(a.kode_asset, body)); setPinjam(false); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Gagal menyimpan."); }
+    finally { setSaving(false); }
+  };
+  const judul = [
+    a.fisik ? FISIK_LABEL[a.fisik].label : "Belum dicek",
+    a.fisik === "dipinjam" && a.peminjam ? `oleh ${a.peminjam}` : "",
+    a.so_berjalan ? `· sedang di-SO (${a.so_berjalan}) — hasil SO menimpa saat diselesaikan` : "",
+  ].filter(Boolean).join(" ");
+  if (pinjam) {
+    return (
+      <input autoFocus maxLength={150} defaultValue={a.fisik === "dipinjam" ? a.peminjam : ""} placeholder="Peminjam lalu Enter"
+        aria-label={`Peminjam ${a.kode_asset}`} disabled={saving}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setPinjam(false);
+          if (e.key === "Enter") { const v = (e.target as HTMLInputElement).value.trim(); if (v) save({ fisik: "dipinjam", peminjam: v }); }
+        }}
+        onBlur={() => { if (!saving) setPinjam(false); }}
+        className="w-full rounded-md border border-plum-500/50 bg-field px-2 py-1 text-[10px] text-body" />
+    );
+  }
+  return (
+    <div className="min-w-0" title={err || judul}>
+      <div className="flex items-center gap-1">
+        <select value={a.fisik ?? ""} disabled={saving} aria-label={`Fisik ${a.kode_asset}`}
+          onChange={(e) => {
+            const v = e.target.value as FisikStatus;
+            if (v === "dipinjam") { setPinjam(true); return; }
+            save({ fisik: v });
+          }}
+          className={`min-w-0 flex-1 cursor-pointer rounded-md border px-1.5 py-1 text-[10px] font-semibold ${a.fisik ? FISIK_CLS[a.fisik] : "border-line bg-transparent text-dim"}`}>
+          {!a.fisik && <option value="" disabled>– Belum dicek</option>}
+          {FISIK_STATUS.map((s) => <option key={s} value={s}>{FISIK_LABEL[s].kode} · {FISIK_LABEL[s].label}</option>)}
+        </select>
+        {a.fisik === "dipinjam" && (
+          <button type="button" onClick={() => setPinjam(true)} aria-label={`Ubah peminjam ${a.kode_asset}`} title={`Peminjam: ${a.peminjam} (klik untuk ubah)`}
+            className="text-[10px] text-plum-700">✎</button>
+        )}
+        {a.so_berjalan && <span className="rounded border border-brand-500/40 px-1 text-[9px] font-bold text-brand-700" data-testid="mon-so-berjalan">SO</span>}
+      </div>
+      {err && <span className="block truncate text-[9px] text-danger-700">{err}</span>}
+    </div>
+  );
+});
+FisikCell.displayName = "FisikCell";
+
+// ─── Lokasi Cell: isian bebas + tombol × (Data Fisik) ─────────────────────
+const LokasiCell = memo(({ a, onSaved }: { a: MonitoringAsset; onSaved: (kode: string, p: FisikPatch) => void }) => {
+  const [val, setVal] = useState(a.lokasi);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const fokus = useRef(false);
+  useEffect(() => { if (!fokus.current) setVal(a.lokasi); }, [a.lokasi]);
+  const save = async (v: string) => {
+    if (v.trim() === a.lokasi) return;
+    setSaving(true); setErr("");
+    try { onSaved(a.kode_asset, await simpanFisik(a.kode_asset, { lokasi: v.trim() })); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Gagal menyimpan."); setVal(a.lokasi); }
+    finally { setSaving(false); }
+  };
+  return (
+    <div className="relative" title={err || (a.fisik ? "" : "Mengisi lokasi aset yang belum dicek = fisiknya ada (status Baik)")}>
+      <input type="text" value={val} maxLength={100} placeholder="—" aria-label={`Lokasi ${a.kode_asset}`} suppressHydrationWarning
+        onChange={(e) => setVal(e.target.value)}
+        onFocus={() => { fokus.current = true; }}
+        onBlur={() => { fokus.current = false; save(val); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { setVal(a.lokasi); setTimeout(() => (e.target as HTMLInputElement).blur(), 0); }
+        }}
+        className={`w-full rounded-md border bg-transparent py-1 pl-2 pr-5 text-[10px] font-medium text-muted/80 placeholder:text-faint focus:border-accent/50 focus:bg-field focus:text-heading focus:outline-none ${err ? "border-danger/60" : "border-line"}`} />
+      {saving ? <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-dim">…</span> : val !== "" && (
+        <button type="button" aria-label={`Kosongkan lokasi ${a.kode_asset}`} title="Kosongkan"
+          onMouseDown={(e) => e.preventDefault()} onClick={() => { setVal(""); save(""); }}
+          className="absolute right-1 top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center rounded-full text-dim hover:bg-line hover:text-heading">
+          <svg viewBox="0 0 16 16" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      )}
+    </div>
+  );
+});
+LokasiCell.displayName = "LokasiCell";
 
 
 // ─── CGA config ───────────────────────────────────────────────────────────
@@ -164,6 +280,8 @@ const MultiFieldTagInput = memo(({ tags, onChange, quickSearch, onQuickSearchCha
     invoice_number:  "bg-emerald-500/15 border-emerald-500/25 text-emerald-300",
     catatan:         "bg-rose-500/15 border-rose-500/25 text-rose-300",
     kode_tujuan:     "bg-blue-500/15 border-blue-500/25 text-blue-300",
+    fisik:           "bg-emerald-500/15 border-emerald-500/25 text-emerald-300",
+    lokasi:          "bg-orange-500/15 border-orange-500/25 text-orange-300",
   };
 
   return (
@@ -316,7 +434,8 @@ PBtn.displayName = "PBtn";
 type SortKey =
   | "kategori_oracle" | "jenis" | "merk" | "toko" | "kode_asset"
   | "deskripsi" | "kuantitas" | "biaya_perolehan" | "jumlah_tercatat"
-  | "invoice_number" | "tanggal_dokumen" | "catatan" | "kode_tujuan";
+  | "invoice_number" | "tanggal_dokumen" | "catatan" | "kode_tujuan"
+  | "fisik" | "lokasi" | "fisik_updated_at";
 
 type SortDir = "asc" | "desc";
 
@@ -418,7 +537,9 @@ CatatanCell.displayName = "CatatanCell";
 
 // ─── Main Page ────────────────────────────────────────────────────────────
 export default function MonitoringPage() {
-  const { assets, loading } = useMonitoring();
+  const { assets, loading, patchAsset } = useMonitoring();
+  const [fisikF, setFisikF] = useState<FisikFilter>("all");
+  const handleFisikSaved = useCallback((kode: string, p: FisikPatch) => patchAsset(kode, p), [patchAsset]);
   const { items: lppItems, loading: lppLoading } = useLPPMonitoring();
 
   const [activeTab, setActiveTab]   = useState<"dat" | "lpp" | "staging">("dat");
@@ -444,8 +565,20 @@ export default function MonitoringPage() {
   // Filter yang sama dipakai tabel, Export Excel, dan Export PDF (server) — src/lib/monitoringFilter.ts.
   const activeFilters = useMemo<MonitoringFilters>(() => {
     const live = parseFlagQuery(quickSearch, "all");
-    return { costCenter, quickSearch: live.rest, tags: dedupeTags([...filterTags, ...live.tags]) };
-  }, [costCenter, quickSearch, filterTags]);
+    return { costCenter, quickSearch: live.rest, tags: dedupeTags([...filterTags, ...live.tags]), fisik: fisikF };
+  }, [costCenter, quickSearch, filterTags, fisikF]);
+
+  // Jumlah per status fisik (dalam cost center terpilih) untuk chip filter Fisik
+  const fisikCount = useMemo(() => {
+    const m: Record<string, number> = { all: 0, belum: 0 };
+    for (const a of assets) {
+      if (costCenter !== "ALL" && extractCGACode(a.toko) !== costCenter) continue;
+      m.all++;
+      const k = a.fisik ?? "belum";
+      m[k] = (m[k] ?? 0) + 1;
+    }
+    return m;
+  }, [assets, costCenter]);
 
   const filtered = useMemo(
     () => filterAssets(assets, activeFilters, (a) => catatanOverride[a.kode_asset] ?? a.catatan),
@@ -485,6 +618,11 @@ export default function MonitoringPage() {
         av = extractCGACode(a.toko); bv = extractCGACode(b.toko);
       } else if (key === "kategori_oracle") {
         av = extractKategoriCode(a.kategori_oracle); bv = extractKategoriCode(b.kategori_oracle);
+      } else if (key === "fisik") {
+        av = a.fisik ? FISIK_STATUS.indexOf(a.fisik) : 99; bv = b.fisik ? FISIK_STATUS.indexOf(b.fisik) : 99;
+        return ((av as number) - (bv as number)) * mult;
+      } else if (key === "fisik_updated_at") {
+        av = a.fisik_updated_at ?? ""; bv = b.fisik_updated_at ?? "";
       } else if (key === "catatan") {
         av = catatanOverride[a.kode_asset] ?? a.catatan;
         bv = catatanOverride[b.kode_asset] ?? b.catatan;
@@ -538,6 +676,7 @@ export default function MonitoringPage() {
     setCostCenter("ALL");
     setFilterTags([]);
     setQuickSearch("");
+    setFisikF("all");
     setSort({ key: null, dir: "asc" });
     setResetKey(k => k + 1);  // force remount MultiFieldTagInput → selectedField balik ke "all"
     setPage(1);
@@ -571,7 +710,7 @@ export default function MonitoringPage() {
       const res = await fetch("/api/reports/dat-summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cost_center: activeFilters.costCenter, quick: activeFilters.quickSearch, tags: activeFilters.tags }),
+        body: JSON.stringify({ cost_center: activeFilters.costCenter, quick: activeFilters.quickSearch, tags: activeFilters.tags, fisik: activeFilters.fisik ?? "all" }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -617,7 +756,7 @@ export default function MonitoringPage() {
   const totalPerolehan = filtered.reduce((s, a) => s + a.biaya_perolehan, 0);
   const totalTercatat  = filtered.reduce((s, a) => s + a.jumlah_tercatat, 0);
 
-  const hasActiveFilter = costCenter !== "ALL" || filterTags.length > 0 || quickSearch.trim() !== "";
+  const hasActiveFilter = costCenter !== "ALL" || filterTags.length > 0 || quickSearch.trim() !== "" || fisikF !== "all";
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#080e18] text-white">
@@ -815,6 +954,24 @@ export default function MonitoringPage() {
                   </div>
                 </div>
 
+                {/* Row 1b: Fisik (Data Fisik / hasil SO) */}
+                <div className="flex flex-wrap items-center gap-3" role="tablist" aria-label="Filter fisik">
+                  <span className="text-[10px] font-semibold uppercase tracking-widest text-white/40">Fisik</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {FISIK_FILTERS.map((f) => (
+                      <button key={f} role="tab" aria-selected={fisikF === f} onClick={() => { setFisikF(f); setPage(1); }}
+                        className={`text-[11px] px-2.5 py-1 rounded-lg font-medium transition-all border ${
+                          fisikF === f
+                            ? (f === "all" || f === "belum" ? "bg-white/10 text-white border-white/20" : FISIK_CLS[f])
+                            : "text-slate-500 border-transparent hover:text-slate-300 hover:border-white/10"
+                        }`}>
+                        {f === "all" ? "Semua" : f === "belum" ? "Belum dicek" : `${FISIK_LABEL[f].kode} ${FISIK_LABEL[f].label}`}
+                        <span className="ml-1 opacity-60 tabular-nums">{(fisikCount[f] ?? 0).toLocaleString()}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Row 2: Multi-field tag filter + Reset */}
                 <div className="pt-2 border-t border-white/[0.04] space-y-2">
                   <div className="flex items-center gap-2">
@@ -877,8 +1034,8 @@ export default function MonitoringPage() {
               {/* Table dengan horizontal scroll */}
               <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.03] shadow-xl shadow-black/30">
                 <div className="overflow-x-auto">
-                  <div className="min-w-[1990px]">
-                    <div className="grid grid-cols-[55px_140px_110px_70px_115px_95px_1fr_50px_110px_110px_150px_120px_150px] gap-3 border-b border-white/[0.06] px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-white/25">
+                  <div className="min-w-[2380px]">
+                    <div className="grid grid-cols-[55px_140px_110px_70px_115px_95px_1fr_50px_110px_110px_150px_120px_150px_124px_150px_78px] gap-3 border-b border-white/[0.06] px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-white/25">
                       <SortableHeader label="Kat." sortKey="kategori_oracle" currentSort={sort} onSort={handleSort} />
                       <SortableHeader label="Jenis" sortKey="jenis" currentSort={sort} onSort={handleSort} />
                       <SortableHeader label="Merk" sortKey="merk" currentSort={sort} onSort={handleSort} />
@@ -892,6 +1049,9 @@ export default function MonitoringPage() {
                       <SortableHeader label="Invoice No." sortKey="invoice_number" currentSort={sort} onSort={handleSort} />
                       <SortableHeader label="Tgl Dokumen" sortKey="tanggal_dokumen" currentSort={sort} onSort={handleSort} />
                       <SortableHeader label="Catatan" sortKey="catatan" currentSort={sort} onSort={handleSort} />
+                      <SortableHeader label="Fisik" sortKey="fisik" currentSort={sort} onSort={handleSort} />
+                      <SortableHeader label="Lokasi" sortKey="lokasi" currentSort={sort} onSort={handleSort} />
+                      <SortableHeader label="Last Update" sortKey="fisik_updated_at" currentSort={sort} onSort={handleSort} />
                     </div>
 
                     {loading ? (
@@ -913,7 +1073,7 @@ export default function MonitoringPage() {
                       <div className="divide-y divide-white/[0.04]">
                         {paginated.map((a) => (
                           <div key={a.clean_id}
-                            className="grid grid-cols-[55px_140px_110px_70px_115px_95px_1fr_50px_110px_110px_150px_120px_150px] gap-3 items-center px-4 py-2.5 hover:bg-white/[0.02] transition-colors text-[11px]">
+                            className="grid grid-cols-[55px_140px_110px_70px_115px_95px_1fr_50px_110px_110px_150px_120px_150px_124px_150px_78px] gap-3 items-center px-4 py-2.5 hover:bg-white/[0.02] transition-colors text-[11px]">
                             <span className="text-white/50 truncate text-[10px] font-mono" title={a.kategori_oracle}>{extractKategoriCode(a.kategori_oracle)}</span>
                             <span className="text-white/80 font-medium truncate" title={a.jenis}>{a.jenis}</span>
                             <span className="text-white/60 truncate" title={a.merk}>{a.merk}</span>
@@ -945,6 +1105,12 @@ export default function MonitoringPage() {
                               initialCatatan={catatanOverride[a.kode_asset] ?? a.catatan}
                               onSaved={handleCatatanSaved}
                             />
+                            <FisikCell a={a} onSaved={handleFisikSaved} />
+                            <LokasiCell a={a} onSaved={handleFisikSaved} />
+                            <span className="font-mono text-[10px] text-white/50" data-testid="mon-last-update"
+                              title={a.fisik_updated_at ? `${waktuWib(a.fisik_updated_at)}${a.fisik_updated_by ? ` · ${a.fisik_updated_by}` : ""}${a.fisik_sumber ? ` · ${SUMBER_LABEL[a.fisik_sumber] ?? a.fisik_sumber}` : ""}` : "Belum pernah diperbarui"}>
+                              {tglPendekWib(a.fisik_updated_at) || "—"}
+                            </span>
                           </div>
                         ))}
                       </div>

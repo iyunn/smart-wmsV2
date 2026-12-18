@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { WAREHOUSE_COST_CENTERS } from "@/lib/types";
 import { type MonitoringFilters, filterAssets } from "@/lib/monitoringFilter";
+import type { FisikStatus } from "@/lib/fisik";
 import { latestTujuanByKode } from "@/server/modules/assets/queries";
 
 // Data Rekap DAT (PDF): toko → kategori_oracle → jenis. Agregasi sama dengan V1.
@@ -19,9 +20,10 @@ export async function getDATSummary(costCenter: string | null, filters?: Monitor
     .selectFrom("assets_raw as r")
     .leftJoin("assets_clean as c", "c.raw_id", "r.id")
     .leftJoin("asset_notes as n", "n.kode_asset", "r.kode_asset")
+    .leftJoin("asset_fisik as f", "f.kode_asset", "r.kode_asset")
     .select([
       "r.toko", "r.kategori_oracle", "r.kuantitas", "r.biaya_perolehan", "r.jumlah_tercatat", "c.jenis",
-      "c.merk", "r.kode_asset", "r.deskripsi", "r.invoice_number", "n.catatan",
+      "c.merk", "r.kode_asset", "r.deskripsi", "r.invoice_number", "n.catatan", "f.status as fisik", "f.lokasi",
     ])
     // V1: toko ILIKE 'CGA1%' OR ... (awalan, tanpa beda huruf besar/kecil)
     .where((eb) => eb.or(centers.map((c) => eb("r.toko", "ilike", `${c.replace(/[\\%_]/g, "\\$&")}%`))))
@@ -45,6 +47,8 @@ export async function getDATSummary(costCenter: string | null, filters?: Monitor
           catatan: r.catatan ?? "",
           kode_tujuan: tujuan?.get(r.kode_asset ?? "")?.kode ?? "",
           nama_tujuan: tujuan?.get(r.kode_asset ?? "")?.nama ?? "",
+          fisik: (r.fisik as FisikStatus | null) ?? null,
+          lokasi: r.lokasi ?? "",
         })),
         filters,
       ).map((v) => v.row)

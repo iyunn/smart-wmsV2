@@ -4433,3 +4433,20 @@ dikerjakan tahap berikutnya.
 semua + lokasi massal hanya CGA1 (9); Shift+klik D → peminjam → 2 baris dipinjam & pilihan dilepas; × mengosongkan
 lokasi; API: kode di luar sesi 404, D tanpa peminjam 400, sesi selesai 409; selesai → arsip = catatan saat selesai
 (edit Monitoring sesudahnya tidak mengubah arsip). 0 error halaman, tsc 0 error.
+
+### 18 Des 2026 — Monitoring: kolom Fisik, Lokasi, Last Update (opsi A)
+Permintaan Fillian: Monitoring diberi kolom Fisik (hasil SO, dropdown 1 status) + filter, Lokasi, dan Last Update
+(DD-MMM-YY); Fisik & Lokasi bisa diedit di Monitoring dan langsung tercatat sebagai Last Update. Keputusan: **opsi A** —
+hasil SO masuk ke Monitoring saat SO diselesaikan (Data Fisik = sumber), edit di Monitoring langsung ke Data Fisik.
+- `listMonitoringAssets` + `asset_fisik` (status, lokasi, peminjam, updated_at/by, sumber) + `soBerjalanByKode` (badge
+  "SO" = aset sedang di-SO; hasil SO menimpa saat selesai). `PATCH /api/monitoring {kode_asset, fisik?, lokasi?,
+  peminjam?}` → `updateFisik` (sumber manual, ref "monitoring") → balikan `fisikSatu` (Last Update langsung).
+  Validasi zod; catatan tetap jalur lama (batas 10.000).
+- `monitoringFilter`: field `fisik` (kode 1 huruf / nama status / "belum") & `lokasi`, chip `FisikFilter`, lokasi ikut
+  cari semua kolom, `describeFilters` "Fisik: …". Export PDF (POST `fisik`) & Excel (kolom Fisik/Lokasi/Last Update) ikut.
+- `tglPendekWib` (`src/lib/dates.ts`): "18-Des-26". Halaman: `FisikCell` (select; D → isian peminjam, ✎ ubah peminjam),
+  `LokasiCell` (× kosongkan, Enter/blur simpan, Esc batal), kolom Last Update (title: jam WIB · user · sumber), chip Fisik
+  dengan jumlah per status (dalam cost center terpilih), urut kolom Fisik/Lokasi/Last Update. `useMonitoring.patchAsset`.
+[VERIFIKASI] Tes baru: chip & flag fisik/lokasi, tglPendekWib. E2E: Belum dicek → R (Last Update 18-Des-26, title jam ·
+user · sumber), D + peminjam, lokasi isi & ×, badge SO hanya pada aset SO berjalan, chip D = 3 baris, API D tanpa
+peminjam 400 / status salah 400, PDF fisik=dipinjam 200 & flag tak cocok 404, Excel berisi 3 kolom baru. 0 error halaman.

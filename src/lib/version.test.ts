@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatVersi, mayorUntuk, parseCommit } from "./version";
+import { formatVersi, mayorUntuk, nomorUpdate, parseCommit } from "./version";
 
 describe("version", () => {
   it("formatVersi: V<mayor>.<DDMMYY WIB>.<commit>", () => {
@@ -33,5 +33,16 @@ describe("version", () => {
     expect(parseCommit("e", "2026-07-01T00:00:00Z", "Docs : updating docs", "").teknis).toBe(true);
     expect(parseCommit("f", "2026-07-01T00:00:00Z", "Add files via upload", "").teknis).toBe(true);
     expect(parseCommit("d", "2026-12-17T00:00:00Z", "chore: rapikan", "Catatan-rilis: Tampilan lebih cepat").teknis).toBe(false);
+  });
+});
+
+describe("nomorUpdate (Riwayat Update)", () => {
+  it("1 = update paling lama, terbaru = terbesar; teknis tanpa nomor (0)", () => {
+    // urutan git log: terbaru dulu
+    const m = nomorUpdate([
+      { hash: "e", teknis: false }, { hash: "d", teknis: true }, { hash: "c", teknis: false },
+      { hash: "b", teknis: false }, { hash: "a", teknis: true },
+    ]);
+    expect([...m]).toEqual([["e", 3], ["d", 0], ["c", 2], ["b", 1], ["a", 0]]);
   });
 });

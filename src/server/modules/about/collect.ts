@@ -14,8 +14,8 @@ export interface BuildInfo {
 
 const US = "\x1f", RS = "\x1e";
 
-/** Baca riwayat commit dari repo git di `cwd` (maks. `limit`). Melempar error bila git / repo tidak ada. */
-export function collectFromGit(cwd: string, limit = 400): BuildInfo {
+/** Baca riwayat commit dari repo git di `cwd` (maks. `limit`, 5.000 — cukup untuk seluruh riwayat supaya nomor update 1 = commit pertama). Melempar error bila git / repo tidak ada. */
+export function collectFromGit(cwd: string, limit = 5000): BuildInfo {
   // GIT_BIN: path git.exe dari deploy.ps1 (git belum tentu ada di PATH). safe.directory: clone milik akun lain.
   const git = process.env.GIT_BIN || "git";
   const args = ["-c", `safe.directory=${cwd.replace(/\\/g, "/")}`, "log", "--no-merges", `-n${limit}`, `--format=%h${US}%cI${US}%s${US}%b${RS}`];

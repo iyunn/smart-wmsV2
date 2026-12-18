@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
-import type { JenisUpdate, UpdateEntry } from "@/lib/version";
+import { type JenisUpdate, type UpdateEntry, nomorUpdate } from "@/lib/version";
 
 interface Info { versi: string; commit: string; sumber: string; riwayat: UpdateEntry[] }
 
@@ -36,18 +36,18 @@ export default function RiwayatUpdatePage() {
   }, [info, q, teknis]);
   const total = (info?.riwayat ?? []).filter((e) => teknis || !e.teknis).length;
 
-  // kelompok per bulan, nomor urut 1 = terbaru
+  // Nomor urut: 1 = update PERTAMA, terbaru = nomor terbesar (Catatan User 18 Des). Hanya update untuk
+  // pengguna yang bernomor, jadi nomornya tetap sama walau perubahan teknis ditampilkan / dicari.
+  const nomor = useMemo(() => nomorUpdate(info?.riwayat ?? []), [info]);
   const grup = useMemo(() => {
     const m = new Map<string, { e: UpdateEntry; no: number }[]>();
-    const allShown = (info?.riwayat ?? []).filter((e) => teknis || !e.teknis);
-    const nomor = new Map(allShown.map((e, i) => [e.hash, i + 1]));
     for (const e of list) {
       const k = bulan(e.tanggal);
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push({ e, no: nomor.get(e.hash) ?? 0 });
     }
     return [...m];
-  }, [list, info, teknis]);
+  }, [list, nomor]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-heading">
@@ -88,7 +88,7 @@ export default function RiwayatUpdatePage() {
                     return (
                       <li key={e.hash} data-versi={e.versi} className="rounded-2xl border border-line bg-surface px-4 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[12px] tabular-nums text-dim">{no}.</span>
+                          <span className="text-[12px] tabular-nums text-dim" title={no ? `Update ke-${no}` : "Perubahan teknis (tanpa nomor)"}>{no ? `${no}.` : "·"}</span>
                           <span className="font-mono text-[13px] font-bold text-heading">{e.versi}</span>
                           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${JENIS_CLS[e.jenis]}`}>{e.jenis}</span>
                           {info?.commit === e.hash && <span className="rounded-md bg-success-50 px-1.5 py-0.5 text-[11px] font-semibold text-success-700">Versi ini</span>}

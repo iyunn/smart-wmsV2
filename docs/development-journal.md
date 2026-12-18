@@ -4466,3 +4466,20 @@ Catatan User Fillian: (1) dropdown Halaman di "Catatan Baru" tidak memuat menu b
 lokasi satu & massal diurungkan berurutan; Shift+klik centang ulang melepas 3 pilihan; Ctrl+Z di kotak teks tidak
 mengubah hasil; Sisa = Baik 9 aset lalu Ctrl+Z → kembali. Catatan Baru: 24 pilihan termasuk Data Fisik & Stock Opname.
 Tes navMenu (id unik, pilihan halaman). Vitest 90/90, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Tag menu Sidebar (Super Admin) + nomor Riwayat Update 1 = paling lama
+Catatan User Fillian: (1) nomor urut Riwayat Update dibalik — 1 = update pertama, terbaru = nomor terbesar;
+(2) Super Admin bisa memberi tag "New" / "Pengembangan" pada menu Sidebar.
+- `nomorUpdate` (`src/lib/version.ts`): hanya update untuk pengguna yang bernomor (1 = paling lama), teknis tanpa nomor
+  (tampil "·") → nomor tidak bergeser saat teknis ditampilkan / dicari. `collectFromGit` limit 400 → 5.000 supaya nomor 1
+  benar-benar commit pertama.
+- Migrasi **0011_menu_tag** (`menu_id` pk, `tag` new|pengembangan, updated_by/at); isi awal Meja Mutasi = Pengembangan
+  (badge tertulis di kode dihapus dari `navMenu`). `src/server/modules/menu/tags.ts`, `/api/menu-tag` (GET semua user,
+  PUT Super Admin; menu_id divalidasi terhadap `semuaMenuId()`).
+- Sidebar: badge tag di menu & sub-menu; titik penanda bila Sidebar diciutkan / grup tertutup; tombol **Atur tag** (khusus
+  Super Admin) → daftar semua menu + pilihan tag, langsung tersimpan, Sidebar melebar ke 330px selama mode ini. Tag
+  di-cache di memori modul supaya tidak berkedip saat pindah halaman.
+[VERIFIKASI] Migrasi 0011 di DB uji (Meja Mutasi = pengembangan). API: admin PUT 403, menu tak dikenal 404, tag salah 400,
+hapus tag. UI: Super Admin atur Stock Opname / Data Fisik / Riwayat Update = New → admin biasa melihat badge (Riwayat
+Update sebagai titik di grup tertutup), admin tidak melihat tombol Atur tag. Riwayat Update: atas 160 (terbaru), bawah 1
+(V1.060526, commit pertama). Tes nomorUpdate & navMenu. Vitest 91/91, tsc 0 error, 0 error halaman.

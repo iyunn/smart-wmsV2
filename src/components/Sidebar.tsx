@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/SessionContext";
-import { NAV_MENU } from "@/lib/navMenu";
+import { MENU_TAGS, MENU_TAG_LABEL, type MenuTagKind, NAV_MENU } from "@/lib/navMenu";
 
 // Hook ringan untuk timestamp upload DAT & LPP — dipanggil di Sidebar
 // supaya terlihat di semua halaman tanpa user harus buka Reconciliation.
@@ -23,6 +23,47 @@ function useFreshness() {
   return { dat, lpp, versi };
 }
 
+// Tag menu ("New" / "Pengembangan") — diatur Super Admin, tampil untuk semua user. Disimpan di memori modul
+// supaya tidak berkedip saat pindah halaman (Sidebar dipasang ulang di tiap halaman).
+type MenuTags = Record<string, MenuTagKind>;
+let tagCache: MenuTags | null = null;
+function useMenuTags() {
+  const [tags, setTags] = useState<MenuTags>(tagCache ?? {});
+  useEffect(() => {
+    fetch("/api/menu-tag", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.tags) { tagCache = j.tags; setTags(j.tags); } })
+      .catch(() => {});
+  }, []);
+  const ubah = async (menu_id: string, tag: MenuTagKind | null): Promise<string | null> => {
+    const res = await fetch("/api/menu-tag", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ menu_id, tag }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) return j.error ?? "Gagal menyimpan tag.";
+    tagCache = j.tags; setTags(j.tags);
+    return null;
+  };
+  return { tags, ubah };
+}
+
+const TAG_CLS: Record<MenuTagKind, string> = {
+  new: "bg-success-50 text-success-700",
+  pengembangan: "bg-warning-50 text-warning-700",
+};
+function TagBadge({ tag }: { tag?: MenuTagKind }) {
+  if (!tag) return null;
+  return (
+    <span data-tag={tag} title={MENU_TAG_LABEL[tag].title}
+      className={`ml-auto shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide ${TAG_CLS[tag]}`}>
+      {MENU_TAG_LABEL[tag].label}
+    </span>
+  );
+}
+/** Titik kecil: ada tag di menu ini / sub-menunya saat label tidak terlihat (Sidebar diciutkan / grup tertutup). */
+function TagDot({ tag }: { tag?: MenuTagKind }) {
+  if (!tag) return null;
+  return <span className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${tag === "new" ? "bg-success-700" : "bg-warning-700"}`} aria-hidden="true" />;
+}
+
 function formatSidebarTime(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -35,7 +76,7 @@ type NavItem = {
   label: string;
   icon: React.ReactNode;
   href?: string;
-  children?: { id: string; label: string; href: string; badge?: string }[];
+  children?: { id: string; label: string; href: string }[];
   adminOnly?: boolean;
 };
 
@@ -177,6 +218,9 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const { dat: datUpload, lpp: lppUpload, versi } = useFreshness();
+  const { tags, ubah: ubahTag } = useMenuTags();
+  const [aturTag, setAturTag] = useState(false);
+  const [tagErr, setTagErr] = useState("");
 
   // Auto-expand kalau anak aktif
   useEffect(() => {
@@ -194,7 +238,7 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className={`glass relative z-10 flex flex-col h-screen border-r border-line transition-all duration-300 ease-in-out ${collapsed ? "w-[68px]" : "w-[230px]"}`}>
+    <aside className={`glass relative z-10 flex flex-col h-screen border-r border-line transition-all duration-300 ease-in-out ${collapsed ? "w-[68px]" : aturTag ? "w-[330px]" : "w-[230px]"}`}>
       {/* Logo */}
       <div className="flex items-center gap-3 px-4 py-5 border-b border-line">
         <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-linear-to-br from-brand-500 to-brand-700 flex items-center justify-center shadow-md shadow-brand-500/25">
@@ -219,8 +263,22 @@ export default function Sidebar() {
       </button>
 
       <nav className="flex-1 px-2.5 py-4 space-y-0.5 overflow-y-auto">
-        {!collapsed && <p className="text-[12px] text-muted font-medium px-3 pb-2">Menu utama</p>}
-        {navItems
+        {!collapsed && (
+          <div className="flex items-center justify-between px-3 pb-2">
+            <p className="text-[12px] text-muted font-medium">{aturTag ? "Atur tag menu" : "Menu utama"}</p>
+            {isSuperAdmin && (
+              <button type="button" onClick={() => { setAturTag((v) => !v); setTagErr(""); }} data-testid="atur-tag"
+                title="Beri tag New / Pengembangan pada menu (khusus Super Admin)"
+                className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${aturTag ? "bg-brand-500 text-white" : "text-dim hover:text-heading hover:bg-brand-50/60"}`}>
+                {aturTag ? "Selesai" : "Atur tag"}
+              </button>
+            )}
+          </div>
+        )}
+        {aturTag && !collapsed && isSuperAdmin ? (
+          <TagEditor tags={tags} error={tagErr}
+            onChange={async (id, tag) => setTagErr((await ubahTag(id, tag)) ?? "")} />
+        ) : navItems
           .filter(item => !item.adminOnly || isSuperAdmin)
           .map(item => (
             <NavLinkOrGroup
@@ -230,6 +288,7 @@ export default function Sidebar() {
               collapsed={collapsed}
               expanded={!!expandedGroups[item.id]}
               onToggle={() => toggleGroup(item.id)}
+              tags={tags}
             />
           ))}
       </nav>
@@ -281,16 +340,43 @@ export default function Sidebar() {
   );
 }
 
+/** Mode "Atur tag" (Super Admin): semua menu & sub-menu dengan pilihan tag. Simpan langsung saat dipilih. */
+function TagEditor({ tags, error, onChange }: { tags: MenuTags; error: string; onChange: (id: string, tag: MenuTagKind | null) => void }) {
+  const baris = (id: string, label: string, anak = false) => (
+    <li key={id} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${anak ? "ml-4" : ""}`}>
+      <span className={`min-w-0 flex-1 truncate ${anak ? "text-[12px] text-muted" : "text-[12px] font-semibold text-body"}`}>{label}</span>
+      <select value={tags[id] ?? ""} aria-label={`Tag ${label}`}
+        onChange={(e) => onChange(id, (e.target.value || null) as MenuTagKind | null)}
+        className={`w-[118px] shrink-0 rounded-md border border-line px-1 py-0.5 text-[11px] ${tags[id] ? TAG_CLS[tags[id]] : "bg-field text-dim"}`}>
+        <option value="">— tanpa tag</option>
+        {MENU_TAGS.map((t) => <option key={t} value={t}>{MENU_TAG_LABEL[t].label}</option>)}
+      </select>
+    </li>
+  );
+  return (
+    <div>
+      <p className="px-3 pb-2 text-[11px] leading-snug text-dim">Tag tampil untuk semua user. Pilihan langsung tersimpan.</p>
+      {error && <p role="alert" className="mx-2 mb-2 rounded-md bg-danger-50 px-2 py-1 text-[11px] text-danger-700">{error}</p>}
+      <ul className="space-y-0.5" aria-label="Tag menu">
+        {NAV_MENU.flatMap((m) => [baris(m.id, m.label), ...(m.children ?? []).map((c) => baris(c.id, c.label, true))])}
+      </ul>
+    </div>
+  );
+}
+
 interface NavProps {
   item: NavItem;
   activeId: string;
   collapsed: boolean;
   expanded: boolean;
   onToggle: () => void;
+  tags: MenuTags;
 }
 
-function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavProps) {
+function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle, tags }: NavProps) {
   const hasChildren = !!item.children?.length;
+  // tag grup sendiri, atau (bila tertutup / diciutkan) tag pertama dari sub-menunya → titik penanda
+  const tagAnak = item.children?.map((c) => tags[c.id]).find(Boolean);
 
   // Group dengan dropdown
   if (hasChildren) {
@@ -302,13 +388,14 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavPr
         <Link
           href={item.children![0].href}
           title={item.label}
-          className={`w-full flex items-center justify-center px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 ${
+          className={`relative w-full flex items-center justify-center px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 ${
             isParentActive
               ? "bg-brand-50 text-brand-700"
               : "text-muted hover:text-heading hover:bg-brand-50/60"
           }`}
         >
           {item.icon}
+          <TagDot tag={tags[item.id] ?? tagAnak} />
         </Link>
       );
     }
@@ -327,6 +414,8 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavPr
             {item.icon}
           </span>
           <span className="truncate flex-1 text-left">{item.label}</span>
+          <TagBadge tag={tags[item.id]} />
+          {!expanded && !tags[item.id] && <TagDot tag={tagAnak} />}
           <span className={`text-faint transition-transform ${expanded ? "rotate-180" : ""}`}>
             {icons.chevron}
           </span>
@@ -347,10 +436,7 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavPr
                 }`}
               >
                 {child.label}
-                {child.badge && (
-                  <span className="ml-auto rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-warning-50 text-warning-700"
-                    title="Fitur masih dalam pengembangan">{child.badge}</span>
-                )}
+                <TagBadge tag={tags[child.id]} />
               </Link>
             ))}
           </div>
@@ -377,6 +463,7 @@ function NavLinkOrGroup({ item, activeId, collapsed, expanded, onToggle }: NavPr
         {item.icon}
       </span>
       {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed ? <TagBadge tag={tags[item.id]} /> : <TagDot tag={tags[item.id]} />}
     </Link>
   );
 }

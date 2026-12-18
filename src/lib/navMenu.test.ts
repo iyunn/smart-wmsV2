@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_MENU, halamanOptions } from "./navMenu";
+import { NAV_MENU, halamanOptions, semuaMenuId } from "./navMenu";
 import { HALAMAN_OPTIONS } from "./userNotes";
 
 describe("navMenu", () => {
@@ -12,7 +12,9 @@ describe("navMenu", () => {
     expect(halamanOptions([{ id: "x", label: "X", icon: "info", children: [{ id: "y", label: "Y", href: "/y" }] }])).toEqual(["Y", "Lainnya"]);
   });
   it("id menu unik (dipakai untuk menu aktif & tag)", () => {
-    const ids = NAV_MENU.flatMap((m) => [m.id, ...(m.children ?? []).map((c) => c.id)]);
+    const ids = semuaMenuId();
     expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("sj-mutasi");
+    expect(ids.length).toBe(NAV_MENU.length + NAV_MENU.reduce((n, m) => n + (m.children?.length ?? 0), 0));
   });
 });

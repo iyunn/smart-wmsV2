@@ -6,7 +6,7 @@ export type NavIcon =
   | "dashboard" | "upload" | "monitor" | "fisik" | "so" | "stock" | "reconciliation" | "classification"
   | "sj" | "target" | "users" | "notes" | "palette" | "info";
 
-export interface NavChild { id: string; label: string; href: string; badge?: string }
+export interface NavChild { id: string; label: string; href: string }
 export interface NavMenu {
   id: string;
   label: string;
@@ -34,7 +34,7 @@ export const NAV_MENU: NavMenu[] = [
       { id: "sj-list",      label: "Daftar Surat Jalan", href: "/sj/list" },
       { id: "sj-tujuan",    label: "Master Tujuan",      href: "/sj/tujuan" },
       { id: "sj-report",    label: "Rekap Alokasi",      href: "/sj/report" },
-      { id: "sj-mutasi",    label: "Meja Mutasi",        href: "/sj/mutasi", badge: "Pengembangan" },
+      { id: "sj-mutasi",    label: "Meja Mutasi",        href: "/sj/mutasi" },
       { id: "sj-pendingan", label: "Pendingan Alokasi",  href: "/sj/pendingan" },
       { id: "sj-template",  label: "Template Item",      href: "/sj/templates" },
     ],
@@ -69,4 +69,17 @@ export function halamanOptions(menu: NavMenu[] = NAV_MENU): string[] {
     else out.push(m.label);
   }
   return [...new Set([...out, "Lainnya"])];
+}
+
+// ── Tag menu (Super Admin; tabel menu_tag, migrasi 0011) ──────────────────
+export const MENU_TAGS = ["new", "pengembangan"] as const;
+export type MenuTagKind = (typeof MENU_TAGS)[number];
+export const MENU_TAG_LABEL: Record<MenuTagKind, { label: string; title: string }> = {
+  new: { label: "New", title: "Menu / fitur baru" },
+  pengembangan: { label: "Pengembangan", title: "Fitur masih dalam pengembangan" },
+};
+
+/** Semua id menu & sub-menu (validasi tag di server). */
+export function semuaMenuId(menu: NavMenu[] = NAV_MENU): string[] {
+  return menu.flatMap((m) => [m.id, ...(m.children ?? []).map((c) => c.id)]);
 }

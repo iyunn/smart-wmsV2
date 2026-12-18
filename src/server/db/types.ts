@@ -213,6 +213,13 @@ export interface KeywordRules {
   value: string;
 }
 
+export interface MenuTag {
+  menu_id: string;
+  tag: string;
+  updated_at: Generated<Timestamp>;
+  updated_by: Generated<string>;
+}
+
 export interface LppRaw {
   deskripsi: string | null;
   id: Generated<string>;
@@ -399,6 +406,7 @@ export interface DB {
   dat_uploads: DatUploads;
   keyword_rules: KeywordRules;
   lpp_raw: LppRaw;
+  menu_tag: MenuTag;
   pendingan_items: PendinganItems;
   sj_item_templates: SjItemTemplates;
   sj_tujuan: SjTujuan;

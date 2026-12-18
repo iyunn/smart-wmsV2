@@ -50,6 +50,17 @@ const TEKNIS = new Set(["docs", "chore", "test", "build", "ci", "style", "refact
 // Pesan lama (V1) yang tidak memakai awalan baku tapi jelas bukan perubahan untuk pengguna.
 const TEKNIS_LAMA = /^(docs?|dosc)\s*:|^add files via upload|^update readme|^initial commit|^merge /i;
 
+/**
+ * Nomor urut Riwayat Update: `riwayat` terbaru dulu (urutan git log); update untuk pengguna diberi nomor
+ * 1 = paling lama … n = terbaru. Perubahan teknis tidak bernomor (0).
+ */
+export function nomorUpdate(riwayat: Pick<UpdateEntry, "hash" | "teknis">[]): Map<string, number> {
+  let n = riwayat.filter((e) => !e.teknis).length;
+  const m = new Map<string, number>();
+  for (const e of riwayat) m.set(e.hash, e.teknis ? 0 : n--);
+  return m;
+}
+
 export function parseCommit(hash: string, committedAt: string, subject: string, body: string): UpdateEntry {
   const m = /^(\w+)(?:\([^)]*\))?!?:\s*(.+)$/.exec(subject.trim());
   const tipe = m ? m[1].toLowerCase() : "";

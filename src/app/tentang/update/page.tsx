@@ -58,10 +58,6 @@ export default function RiwayatUpdatePage() {
           <div className="space-y-4">
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-heading">Riwayat Update</h1>
-              <p className="mt-1 text-[13px] text-muted">
-                Setiap update dengan versinya (<span className="font-mono">V&lt;update besar&gt;.&lt;DDMMYY&gt;.&lt;kode commit&gt;</span>). Versi yang berjalan:{" "}
-                <b className="font-mono text-heading">{info?.versi ?? "…"}</b>
-              </p>
             </div>
             {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
             {info && info.riwayat.length === 0 && (

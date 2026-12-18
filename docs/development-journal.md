@@ -4524,3 +4524,23 @@ Perbaikan (Fillian pilih opsi 1 — tetap ikut KKSO, ditandai, otomatis M):
 kode sebelum perubahan (8 gagal karena data sandbox sudah berubah, sama persis di main). UI: tanda alokasi & chip, KKSO PDF
 dengan header/footer browser 3 halaman, tanda tangan utuh; Rekap Alokasi: tolak konfirmasi → kode tidak tersimpan, setuju →
 tersimpan & Mutasi. tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Ringkasan Data Fisik, kredit pengembang (terkunci), Riwayat Update lebih ringkas
+Catatan User Fillian: (1) summary Fisik di Dashboard & halaman Data Fisik yang berguna untuk manager/supervisor;
+(2) kredit "Developed by Fillian Adriansyah Utomo" yang tidak bisa diubah developer lain; (3) hapus kalimat penjelasan
+versi di Riwayat Update.
+- `src/lib/fisikSummary.ts` (tipe, kelompok warna, persen, perlu dicek; tes) + `src/server/modules/fisik/summary.ts`
+  (`GET /api/fisik?ringkasan=1`): cakupan dicek, perlu dicek (belum + > 90 hari), Hilang (jumlah + nilai perolehan/buku),
+  Rusak/Service, Dipinjam (terlama), Mutasi belum Oracle, komposisi per gudang + SO terakhir per gudang (SEMUA ikut),
+  SO berjalan + progres, daftar pinjaman terlama & hilang bernilai terbesar.
+- `src/components/fisik/FisikSummary.tsx`: mode dashboard (tile + batang per gudang + SO berjalan) & lengkap (+ daftar).
+  Warna batang 5 kelompok + abu-abu "belum dicek", divalidasi skill dataviz (terang & gelap; urutan dipilih supaya pasangan
+  bersebelahan lolos CVD), celah 2px, label + angka di legenda, title per segmen.
+- Kredit: `src/lib/credit.ts` (beku) ditampilkan di Sidebar, login, Tentang SmartWMS (kartu Pengembang), metadata
+  `authors/creator`; `NOTICE.md`; `package.json` author; `.github/CODEOWNERS`. Kunci: `scripts/cek-kredit.ts` (sidik jari
+  SHA-256 credit.ts dengan akhir baris dinormalkan + kredit wajib tampil di 3 tempat + NOTICE) dijalankan `prebuild`
+  → `npm run build` / deploy gagal bila kredit diubah/dihapus; juga `src/lib/credit.test.ts`.
+- Riwayat Update: kalimat "Setiap update dengan versinya … Versi yang berjalan" dihapus.
+[VERIFIKASI] Tes 95/95, tsc 0 error. cek-kredit: teks diubah → exit 1; dihapus dari Sidebar → exit 1; CRLF = LF. UI: kredit
+di login/Sidebar/Tentang; ringkasan di Dashboard & Data Fisik (data uji: 100% dicek, 1 perlu dicek > 90 hari, 1 hilang
+Rp 6 jt, 3 R/S, pinjaman terlama 46 hari, 2 mutasi), 0 error halaman.

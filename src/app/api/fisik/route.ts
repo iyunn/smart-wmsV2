@@ -3,10 +3,12 @@ import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
 import { FISIK_STATUS } from "@/lib/fisik";
 import { FisikError, listFisik, riwayatFisik, updateFisik } from "@/server/modules/fisik/service";
+import { ringkasanFisik } from "@/server/modules/fisik/summary";
 
 // /api/fisik — Data Fisik (ROADMAP 10a). Semua user aktif.
 //   GET                → { rows, di_luar_dat }   semua aset DAT + kondisi fisik
 //   GET ?riwayat=KODE  → { riwayat: [...] }
+//   GET ?ringkasan=1   → FisikSummary (Dashboard & halaman Data Fisik)
 //   PATCH { kodes: [...], status?, lokasi?, peminjam?, dipinjam_sejak?, keterangan? } → { diubah }
 const Patch = z.object({
   kodes: z.array(z.string().trim().min(1).max(40)).min(1, "Pilih minimal satu aset.").max(10000),
@@ -21,7 +23,9 @@ export async function GET(req: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   try {
-    const kode = new URL(req.url).searchParams.get("riwayat");
+    const sp = new URL(req.url).searchParams;
+    if (sp.get("ringkasan") !== null) return Response.json(await ringkasanFisik(), { headers: { "Cache-Control": "no-store" } });
+    const kode = sp.get("riwayat");
     if (kode !== null) return Response.json({ riwayat: await riwayatFisik(kode) });
     return Response.json(await listFisik());
   } catch (err) {

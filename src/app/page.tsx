@@ -7,6 +7,7 @@ import CGASummaryCards from "@/components/dashboard/CGASummaryCards";
 import RekapPengirimanCards from "@/components/dashboard/RekapPengirimanCards";
 import DATvsLPPCards from "@/components/dashboard/DATvsLPPCards";
 import TrendCGACards from "@/components/dashboard/TrendCGACards";
+import FisikSummary from "@/components/fisik/FisikSummary";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 
 export default function DashboardPage() {
@@ -51,7 +52,10 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Baris 3: Rekap Pengiriman (LIVE) */}
+          {/* Baris 3: Ringkasan Data Fisik (Catatan User 18 Des) */}
+          <FisikSummary mode="dashboard" />
+
+          {/* Baris 4: Rekap Pengiriman (LIVE) */}
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-widest text-white/30 mb-2">Rekap Pengiriman dari Gudang ke Toko</p>
             <RekapPengirimanCards

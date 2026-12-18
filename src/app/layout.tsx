@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { KREDIT } from "@/lib/credit";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
@@ -9,6 +10,8 @@ import { THEME_BOOT_SCRIPT } from "@/lib/theme/custom";
 export const metadata: Metadata = {
   title: "SmartWMS — Smart Asset Monitoring & Reconciliation",
   description: "Smart Asset Monitoring and Reconciliation System — server lokal GA",
+  authors: [{ name: KREDIT.pengembang }],
+  creator: KREDIT.pengembang,
 };
 
 export default function RootLayout({

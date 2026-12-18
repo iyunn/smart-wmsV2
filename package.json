@@ -2,8 +2,10 @@
   "name": "smart-wms-v2",
   "version": "2.0.0-alpha.0",
   "private": true,
+  "author": "Fillian Adriansyah Utomo",
   "scripts": {
     "dev": "next dev -p 3001",
+    "prebuild": "node --import tsx scripts/cek-kredit.ts",
     "build": "next build",
     "start": "next start",
     "db:migrate": "node --env-file=.env.local --import tsx src/server/db/migrate.ts",

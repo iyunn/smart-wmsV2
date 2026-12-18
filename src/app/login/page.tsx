@@ -1,5 +1,6 @@
 "use client";
 
+import { KREDIT } from "@/lib/credit";
 import { useState, useCallback } from "react";
 import Link from "next/link";
 
@@ -143,6 +144,7 @@ export default function LoginPage() {
         <p className="text-center text-[10px] text-white/20 mt-6">
           PT. Indomarco Prismatama — General Affairs
         </p>
+        <p className="text-center text-[10px] text-white/30 mt-1" data-testid="kredit">{KREDIT.teks}</p>
       </div>
     </div>
   );

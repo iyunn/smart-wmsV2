@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/SessionContext";
 import { MENU_TAGS, MENU_TAG_LABEL, type MenuTagKind, NAV_MENU } from "@/lib/navMenu";
+import { KREDIT } from "@/lib/credit";
 
 // Hook ringan untuk timestamp upload DAT & LPP — dipanggil di Sidebar
 // supaya terlihat di semua halaman tanpa user harus buka Reconciliation.
@@ -312,6 +313,7 @@ export default function Sidebar() {
               <p className="text-[12px] font-mono text-heading mt-0.5 leading-tight hover:text-brand-700">{versi}</p>
             </Link>
           )}
+          <p className="border-t border-line pt-1.5 text-[10px] leading-tight text-dim" data-testid="kredit">{KREDIT.teks}</p>
         </div>
       )}
 

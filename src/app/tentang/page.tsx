@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
+import { KREDIT } from "@/lib/credit";
 
 interface Info { versi: string; commit: string; committed_at: string; built_at: string; sumber: string }
 
@@ -76,6 +77,15 @@ export default function TentangPage() {
                 Format versi: <span className="font-mono text-muted">V&lt;update besar&gt;.&lt;DDMMYY&gt;.&lt;kode commit GitHub&gt;</span> — contoh
                 <span className="font-mono text-muted"> V2.181226.a986fc3</span> = versi 2, commit tanggal 18-12-2026, kode a986fc3.
               </p>
+            </section>
+
+            <section className="rounded-2xl border border-brand-500/30 bg-brand-50 p-6" aria-label="Pengembang" data-testid="kredit">
+              <p className="text-[12px] font-semibold uppercase tracking-widest text-brand-700">Pengembang</p>
+              <p className="mt-1 text-[18px] font-bold text-heading">{KREDIT.pengembang}</p>
+              <p className="mt-1 text-[13px] text-body">
+                {KREDIT.teks} — dirancang dan dikembangkan penuh, dari SmartWMS V1 (Tugas Akhir) sampai V2 yang berjalan di server kantor.
+              </p>
+              <p className="mt-1 text-[12px] text-muted">© {KREDIT.tahun} {KREDIT.pengembang}</p>
             </section>
 
             <section className="rounded-2xl border border-line bg-surface p-6">

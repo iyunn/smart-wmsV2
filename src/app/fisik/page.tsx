@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
+import FisikSummary from "@/components/fisik/FisikSummary";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
 import { todayWib } from "@/lib/dates";
 
@@ -44,6 +45,7 @@ export default function DataFisikPage() {
   const [luarDat, setLuarDat] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [ringkasanKey, setRingkasanKey] = useState(0); // muat ulang ringkasan setelah data fisik diubah
   const [status, setStatus] = useState<StatusFilter>("all");
   const [gudang, setGudang] = useState("all");
   const [jenis, setJenis] = useState("all");
@@ -92,6 +94,7 @@ export default function DataFisikPage() {
   const saved = async (msg: string) => {
     setEditKodes(null); setDetail(null); setSelected(new Set()); setNotice(msg);
     await load();
+    setRingkasanKey((k) => k + 1);
   };
 
   return (
@@ -108,6 +111,8 @@ export default function DataFisikPage() {
               Pilih beberapa baris untuk mengubah sekaligus; klik baris untuk detail & riwayat.
             </p>
           </div>
+
+          <FisikSummary key={ringkasanKey} />
 
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
           {notice && (

@@ -1,0 +1,8 @@
+# Perubahan pada kredit pengembang & pemeriksanya wajib disetujui pemilik repo (aktifkan "Require review from
+# Code Owners" di branch protection GitHub agar berlaku).
+/src/lib/credit.ts        @iyunn
+/src/lib/credit.test.ts   @iyunn
+/scripts/cek-kredit.ts    @iyunn
+/NOTICE.md                @iyunn
+/.github/CODEOWNERS       @iyunn
+/package.json             @iyunn

@@ -4590,3 +4590,17 @@ Lanjutan (pertanyaan Fillian "berlaku untuk case sejenis? ada bug baru?" — cek
 Pendingan, Live Stock, Ringkasan Fisik, Meja Mutasi, Monitoring 200; kode AT tetap ditolak ganda, non-AT / NULL bebas;
 edit SJ centang AT → Allocated + Mutasi tanpa mengubah item lain; migrasi 0012 dengan NULL (12/12). Ulang: SO×Rekap 19/19,
 celah 10m 11/11, SJ→Fisik 13/13, non-AT 8/8, chip UI. Vitest 95/95, tsc 0 error.
+
+### 18 Des 2026 — Status fisik barang yang baru masuk (SJ Penerimaan / staging) sampai DAT terbaru
+Catatan User Fillian: barang baru masuk lewat SJ Penerimaan (ada yang langsung Rusak) — status fisiknya bagaimana, juga
+sesudah upload DAT terbaru? Diuji di sandbox (kode belum di DAT, satu Rusak, satu kondisi kosong):
+- Saat Penerimaan disimpan (bukan draft): Data Fisik langsung tersimpan per kode — Rusak / Baik (kondisi kosong = Baik),
+  sumber SJ. Belum tampil di Monitoring / Data Fisik (keduanya menampilkan aset DAT), staging menampung kodenya.
+- Sesudah upload DAT yang memuat kodenya: status yang sama langsung tampil (Rusak, Last Update = tanggal Penerimaan),
+  staging otomatis kosong, tidak Allocated, Live Stock menghitungnya "fisik bukan Baik", Meja Mutasi tidak menyarankannya,
+  SO baru memuatnya dengan status awal Rusak. Upload DAT tidak menyentuh Data Fisik.
+Perbaikan kecil: Ringkasan Data Fisik dulu menyebut data fisik di luar DAT sebagai "sudah dimutasi Oracle" — padahal bisa
+barang masuk yang menunggu DAT. Kini dipisah: catatan "n barang masuk (SJ Penerimaan) belum tercatat di DAT — x diterima
+Rusak / Service" (Dashboard & Data Fisik) + sisa "sudah dimutasi keluar".
+[VERIFIKASI] Alur di atas (sandbox), catatan tampil di Dashboard & Data Fisik (3 menunggu, 2 Rusak/Service). Regresi:
+SO×Rekap 19/19, celah 10m 11/11, SJ→Fisik 13/13, non-AT 12/12. Vitest 95/95, tsc 0 error, 0 error halaman.

@@ -65,8 +65,15 @@ export default function FisikSummary({ mode = "lengkap" }: { mode?: "dashboard" 
             </div>
           )}
           {lengkap && <Daftar d={data} />}
-          {lengkap && data.di_luar_dat > 0 && (
-            <p className="mt-3 text-[12px] text-dim">{data.di_luar_dat} data fisik milik kode yang sudah tidak ada di DAT (sudah dimutasi Oracle) tidak dihitung.</p>
+          {data.masuk_menunggu_dat > 0 && (
+            <p className="mt-3 rounded-lg border border-line px-3 py-2 text-[12px] text-body" data-testid="fs-menunggu-dat">
+              <b>{data.masuk_menunggu_dat}</b> barang masuk (SJ Penerimaan) belum tercatat di DAT
+              {data.masuk_rusak_menunggu_dat > 0 && <> — <b className="text-warning-700">{data.masuk_rusak_menunggu_dat} diterima Rusak / Service</b></>}.
+              {" "}Status fisiknya sudah tersimpan dan otomatis tampil di Monitoring & Data Fisik setelah upload DAT berikutnya.
+            </p>
+          )}
+          {lengkap && data.di_luar_dat - data.masuk_menunggu_dat > 0 && (
+            <p className="mt-2 text-[12px] text-dim">{data.di_luar_dat - data.masuk_menunggu_dat} data fisik milik kode yang sudah tidak ada di DAT (sudah dimutasi keluar) tidak dihitung.</p>
           )}
         </>
       )}

@@ -25,6 +25,10 @@ export interface FisikSummary {
   hilang: { kode_asset: string; deskripsi: string; gudang: string; perolehan: number; tercatat: number; sejak: string }[];
   so_berjalan: { id: string; nomor: string; gudang: string; jenis: string[]; total: number; terisi: number }[];
   di_luar_dat: number;
+  /** bagian dari di_luar_dat: barang masuk lewat SJ Penerimaan yang belum tercatat di DAT (staging) */
+  masuk_menunggu_dat: number;
+  /** … yang kondisinya Rusak / Service saat diterima */
+  masuk_rusak_menunggu_dat: number;
 }
 
 export function kosongPerStatus(): PerStatus {

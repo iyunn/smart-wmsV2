@@ -42,7 +42,20 @@ export async function ringkasanFisik(): Promise<FisikSummary> {
         where status = 'selesai' and (gudang = g.gudang or gudang = 'SEMUA')
         order by tanggal desc, finished_at desc limit 1
       ) s on true`.execute(db),
-    sql<{ n: number }>`select count(*)::int as n from asset_fisik f where not exists (select 1 from assets_raw r where r.kode_asset = f.kode_asset)`.execute(db),
+    // Data fisik di luar DAT: barang MASUK (SJ Penerimaan ber-AT terakhir = masuk) yang menunggu DAT, atau kode yang
+    // sudah keluar dari DAT (mutasi Oracle selesai). Status fisiknya tetap tersimpan dan langsung terpakai begitu kodenya
+    // muncul di DAT.
+    sql<{ n: number; masuk: number; rusak_masuk: number }>`
+      select count(*)::int as n,
+             count(*) filter (where m.jenis = 'masuk')::int as masuk,
+             count(*) filter (where m.jenis = 'masuk' and f.status in ('rusak', 'service'))::int as rusak_masuk
+      from asset_fisik f
+      left join lateral (
+        select s.jenis from surat_jalan_items i join surat_jalan s on s.id = i.sj_id
+        where btrim(i.kode_asset) = f.kode_asset and i.is_aktiva and s.status <> 'draft'
+        order by s.tanggal desc, s.created_at desc limit 1
+      ) m on true
+      where not exists (select 1 from assets_raw r where r.kode_asset = f.kode_asset)`.execute(db),
   ]);
 
   const total = kosongPerStatus();
@@ -73,5 +86,7 @@ export async function ringkasanFisik(): Promise<FisikSummary> {
     hilang: hilang.rows.map((r) => ({ kode_asset: r.kode_asset, deskripsi: r.deskripsi ?? "", gudang: r.gudang, perolehan: r.perolehan, tercatat: r.tercatat, sejak: new Date(r.sejak).toISOString() })),
     so_berjalan: berjalan.rows.map((r) => ({ id: r.id, nomor: r.nomor, gudang: r.gudang, jenis: r.jenis_filter ?? [], total: r.total, terisi: r.terisi })),
     di_luar_dat: luar.rows[0]?.n ?? 0,
+    masuk_menunggu_dat: luar.rows[0]?.masuk ?? 0,
+    masuk_rusak_menunggu_dat: luar.rows[0]?.rusak_masuk ?? 0,
   };
 }

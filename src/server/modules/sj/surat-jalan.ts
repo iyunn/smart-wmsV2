@@ -236,6 +236,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
     const used = new Set<string>();
     const clientSendsIds = items.some((it) => !!it.id);
     const kodeLepas: string[] = [];
+    const kodeJadiAT: string[] = []; // item ber-kode yang baru dicentang AT
     // 10b: kode yang kejadian SJ-nya berubah (kode diganti, kondisi diubah, item baru/dibuang) → Data Fisik.
     // Edit biasa (pembawa, qty, keterangan) TIDAK menimpa status fisik yang diubah manual.
     const kodeSentuh: (string | null | undefined)[] = [];
@@ -269,7 +270,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
       const kodeItem = (match.kode_asset ?? "").trim();
       if (kodeItem && it.is_aktiva !== undefined && !!it.is_aktiva !== !!match.is_aktiva) {
         kodeSentuh.push(kodeItem);
-        if (!it.is_aktiva) kodeLepas.push(kodeItem);
+        if (!it.is_aktiva) kodeLepas.push(kodeItem); else kodeJadiAT.push(kodeItem);
       }
       await trx.updateTable("surat_jalan_items").set(set).where("id", "=", match.id).execute();
     }
@@ -280,6 +281,16 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
       for (const e of dibuang) if (e.kode_asset?.trim()) { kodeLepas.push(e.kode_asset.trim()); kodeSentuh.push(e.kode_asset); }
     }
     await clearUnusedAllocatedTags(trx, kodeLepas);
+    // Item ber-kode yang baru dicentang AT → tag Allocated bila transaksi SJ ber-AT terakhirnya keluar (aturan upload DAT).
+    if (kodeJadiAT.length) {
+      await sql`
+        update assets_clean c set tag = 'Allocated'
+        from assets_raw r
+        where r.id = c.raw_id and r.kode_asset = any(${kodeJadiAT}::text[])
+          and (select s.jenis from surat_jalan_items i join surat_jalan s on s.id = i.sj_id
+               where btrim(i.kode_asset) = r.kode_asset and i.is_aktiva
+               order by s.tanggal desc, s.created_at desc limit 1) is distinct from 'masuk'`.execute(trx);
+    }
     // Tanggal / status / jenis SJ berubah → urutan "transaksi terakhir" bisa berubah untuk SEMUA kodenya.
     if (sebelum && (sebelum.tanggal !== sj.tanggal || sebelum.status !== sj.status || sebelum.jenis !== sj.jenis)) {
       const semua = await trx.selectFrom("surat_jalan_items").select("kode_asset").where("sj_id", "=", id).execute();

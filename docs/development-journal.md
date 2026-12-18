@@ -4578,3 +4578,15 @@ Sejak cek kode ganda pindah ke server (10m) baris itu memblokir.
 belum dicek, aset AT pembanding tidak tersentuh, data SJ utuh; kode bisa dipasang ke SJ keluar baru; non-AT isi kode 400 /
 kosongkan 200; edit SJ lepas/pasang AT dihitung ulang (8/8). UI Rekap: baris dicoret + × membersihkan. Regresi: bentrok
 SO×Rekap 19/19, celah 10m 11/11, SJ→Fisik 13/13. Vitest 95/95, tsc 0 error.
+Lanjutan (pertanyaan Fillian "berlaku untuk case sejenis? ada bug baru?" — cek regresi):
+- Kolom `is_aktiva` boleh NULL (default false; data V1). Rekap sejak awal memperlakukan NULL = non-AT, aturan baru juga;
+  migrasi 0012 diperbaiki memakai `coalesce(is_aktiva, false)` supaya data turunan item AT-NULL ikut dibereskan, plus
+  migrasi 0013 (menjalankan ulang 0012, aman diulang) untuk server yang sudah menjalankan versi awal 0012.
+- Edit SJ: item ber-kode yang baru dicentang AT langsung mendapat tag Allocated (bila transaksi ber-AT terakhirnya keluar),
+  bukan menunggu upload DAT.
+- Rekap: chip review **"Non-AT berkode n"** (muncul bila ada) untuk memeriksa data lama — apakah benar non-AT atau aset
+  yang lupa dicentang AT; tetap tampil selama filternya aktif.
+[VERIFIKASI REGRESI] Upload DAT ulang: tag dipulihkan hanya untuk AT (bukan non-AT / NULL); Reconciliation, Rekap, Dashboard,
+Pendingan, Live Stock, Ringkasan Fisik, Meja Mutasi, Monitoring 200; kode AT tetap ditolak ganda, non-AT / NULL bebas;
+edit SJ centang AT → Allocated + Mutasi tanpa mengubah item lain; migrasi 0012 dengan NULL (12/12). Ulang: SO×Rekap 19/19,
+celah 10m 11/11, SJ→Fisik 13/13, non-AT 8/8, chip UI. Vitest 95/95, tsc 0 error.

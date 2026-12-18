@@ -14,7 +14,7 @@ type SearchField  =
   | "tujuan" | "jenis" | "merk" | "status" | "keterangan";
 
 // Filter status mutasi untuk review cepat item yang belum dimutasi
-type MutasiFilter = "all" | "belum_oracle" | "belum_wt" | "belum_keduanya";
+type MutasiFilter = "all" | "belum_oracle" | "belum_wt" | "belum_keduanya" | "non_at_kode";
 
 // Filter jenis SJ: keluar (SJ Manual) / masuk (Penerimaan Barang)
 type JenisSJFilter = "all" | "keluar" | "masuk";
@@ -705,6 +705,10 @@ export default function SJReportPage() {
   const [search, setSearch]             = useState("");
   const [mutasiFilter, setMutasiFilter] = useState<MutasiFilter>("all");
   const [jenisSJFilter, setJenisSJFilter] = useState<JenisSJFilter>("all");
+  // Jumlah baris non-AT yang masih menyimpan kode (diabaikan sistem) — chip review muncul hanya bila ada.
+  const nonAtBerkode = useMemo(
+    () => items.filter((it) => !it.is_aktiva && !!(allocOverride[it.item_id]?.kode_asset ?? it.kode_asset ?? "").trim()).length,
+    [items, allocOverride]);
   // Multi-pilih kategori. Set KOSONG = tanpa filter (semua kategori tampil).
   // Klik tombol = toggle: masuk Set kalau belum ada, keluar kalau sudah ada.
   const [katFilter, setKatFilter]       = useState<Set<string>>(new Set());
@@ -784,7 +788,11 @@ export default function SJReportPage() {
         katFilter.has((it.kategori ?? "").trim().charAt(0).toUpperCase()));
     }
 
-    if (mutasiFilter !== "all") {
+    if (mutasiFilter === "non_at_kode") {
+      // Review data lama: barang non-AT yang masih menyimpan kode (kode diabaikan sistem) — cek apakah memang non-AT,
+      // atau sebenarnya aset yang lupa dicentang AT.
+      result = result.filter(it => !it.is_aktiva && !!(allocOverride[it.item_id]?.kode_asset ?? it.kode_asset ?? "").trim());
+    } else if (mutasiFilter !== "all") {
       result = result.filter(it => {
         if (!it.is_aktiva) return false;  // non-AT tidak masuk review mutasi
         const override = allocOverride[it.item_id];
@@ -961,6 +969,7 @@ export default function SJReportPage() {
                 { value: "belum_oracle" as const,   label: "Belum Oracle",   color: "amber"   },
                 { value: "belum_wt" as const,       label: "Belum WT",       color: "violet"  },
                 { value: "belum_keduanya" as const, label: "Belum Keduanya", color: "rose"    },
+                ...(nonAtBerkode > 0 || mutasiFilter === "non_at_kode" ? [{ value: "non_at_kode" as const, label: `Non-AT berkode ${nonAtBerkode}`, color: "amber" }] : []),
               ]).map(chip => {
                 const active = mutasiFilter === chip.value;
                 const colorCls = active

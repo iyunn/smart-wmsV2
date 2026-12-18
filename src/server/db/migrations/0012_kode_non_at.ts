@@ -4,7 +4,8 @@ import { type Kysely, sql } from "kysely";
 // 0012 — Kode aset di barang NON-AT diabaikan (bug 18 Des, Catatan User: C06.052933 "double" dengan record Agustus
 // yang kolom AT-nya tidak dicentang). Mulai versi ini semua aturan (cek kode ganda, tujuan alokasi, tag Allocated,
 // Data Fisik dari SJ, rekonsiliasi) hanya menghitung item SJ yang ber-AT. Migrasi ini membereskan data TURUNAN
-// yang terlanjur terbentuk dari item non-AT — data SJ-nya sendiri TIDAK diubah:
+// yang terlanjur terbentuk dari item non-AT (is_aktiva false ATAU kosong/NULL — sama dengan tampilan Rekap yang sejak
+// awal memperlakukan NULL sebagai non-AT) — data SJ-nya sendiri TIDAK diubah:
 //   1. tag 'Allocated' untuk kode yang hanya dipakai item non-AT → dilepas;
 //   2. Data Fisik bersumber SJ milik kode itu → dihitung ulang dari SJ ber-AT terakhir, atau dikembalikan ke status
 //      sebelum SJ (riwayat non-SJ terakhir yang mengubah status), atau dihapus (= belum dicek) — sama dengan
@@ -15,7 +16,7 @@ import { type Kysely, sql } from "kysely";
 export async function up(db: Kysely<any>): Promise<void> {
   const kodes = (await sql<{ kode_asset: string }>`
     select distinct btrim(i.kode_asset) as kode_asset from surat_jalan_items i
-    where not i.is_aktiva and coalesce(btrim(i.kode_asset), '') <> ''`.execute(db)).rows.map((r) => r.kode_asset);
+    where not coalesce(i.is_aktiva, false) and coalesce(btrim(i.kode_asset), '') <> ''`.execute(db)).rows.map((r) => r.kode_asset);
   if (kodes.length === 0) return;
 
   // 1. Tag Allocated: lepas bila tidak ada item ber-AT yang memakai kode itu.

@@ -4617,3 +4617,20 @@ lama jadi sub-menu "Monitoring DAT".
 Catatan User (grup Pengaturan hanya Warna Tampilan), Super Admin melihat semua; grup halaman aktif terbuka otomatis
 (/fisik → Monitoring, /admin/catatan → Pengaturan, /monitoring → Monitoring); grup dibuka/tutup; mode ciut menampilkan ikon
 & titik tag. Regresi tag menu (Atur tag, badge) lolos. Vitest 96/96, tsc 0 error, 0 error halaman.
+
+### 18 Des 2026 — Tahap 10e: Rekonsiliasi 3 Arah (DAT × LPP × Data Fisik)
+Fillian: "rekonsiliasi 3 arah bisa bro, gaskan".
+- `src/lib/rekon3.ts` (murni, 5 tes): `klasifikasi3({dat, lpp, fisik, masukTerakhir})` → 15 kesimpulan, 3 tingkat:
+  tindakan (hilang masih tercatat; sudah keluar belum mutasi Oracle & WT / Oracle / WT; ada di gudang tapi WT / Oracle
+  sudah keluar; ada di gudang tak tercatat), cek (gudang DAT ≠ LPP, belum dicek, masuk menunggu DAT, dipinjam, dipinjam tak
+  tercatat), sesuai (sesuai, sesuai Rusak/Service, sudah keluar). Dipinjam diperlakukan masih milik / tercatat.
+- `src/server/modules/reports/rekon3.ts` + `GET /api/reconciliation/3-arah`: semesta DAT ∪ LPP ∪ Data Fisik, gudang dari
+  `extractCGACodeLoose`, tujuan alokasi (`latestTujuanByKode`), "masuk terakhir" = SJ ber-AT terakhir Penerimaan; ringkasan
+  per kategori & tingkat, nilai perolehan aset hilang, info sumber (jumlah + tanggal upload).
+- Halaman `/reconciliation/3-arah`: 3 kartu tingkat (klik = filter), chip kesimpulan, cari & gudang, tabel 50/halaman,
+  baris saran tindakan, peringatan bila LPP belum di-upload, Export Excel (`src/lib/rekon3Exporter.ts`). Sidebar: Monitoring
+  → Rekonsiliasi 3 Arah (`rekon-3`); tombol dari halaman DAT vs LPP; daftar di Tentang.
+[VERIFIKASI] Skenario 11 kode (LPP + Data Fisik + beda gudang + hanya di WT + tak tercatat) → 11/11 kesimpulan sesuai harapan.
+UI: default Perlu tindakan (6), chip Hilang, kartu Sesuai, cari peminjam, Excel 2 sheet, tautan dari DAT vs LPP. Regresi:
+menu aktif /reconciliation vs /3-arah, Sidebar admin & Super Admin. Ditemukan & diperbaiki saat uji: tanggal upload dari pg
+("+00") membuat halaman error → dikirim sebagai ISO. Vitest 101/101, tsc 0 error, 0 error halaman.

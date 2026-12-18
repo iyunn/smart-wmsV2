@@ -181,6 +181,10 @@ function ReconciliationPageContent() {
                 Kondisi 3 (Aset Intransit) tidak diimplementasi — saran penelitian lanjutan.
               </p>
             </div>
+            <div className="flex items-center gap-2 shrink-0">
+            <a href="/reconciliation/3-arah" className="px-4 py-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[12px] font-medium hover:bg-cyan-500/20">
+              Rekonsiliasi 3 Arah (+ Data Fisik) →
+            </a>
             <button
               onClick={handleExport}
               disabled={loading || items.length === 0}
@@ -192,6 +196,7 @@ function ReconciliationPageContent() {
               </svg>
               Export Excel
             </button>
+            </div>
           </div>
 
           {/* Summary cards — clickable filter */}

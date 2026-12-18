@@ -516,7 +516,10 @@ berisi posisi barang), bukan penanda barang terpakai.
   harus bisa menjangkau api.telegram.org dari jaringan kantor, data aset melewati server Telegram (perlu izin),
   dan siapa saja yang boleh memakai bot
 
-### 10e — Rekonsiliasi 3 data (DAT × LPP × Fisik) ⬜
+### 10e — Rekonsiliasi 3 data (DAT × LPP × Fisik) ✅ (kode) — halaman Monitoring → Rekonsiliasi 3 Arah
+- Per kode aset (semesta DAT ∪ LPP ∪ Data Fisik): gudang menurut DAT & LPP + status fisik → 15 kesimpulan dalam 3 tingkat
+  (Perlu tindakan / Perlu dicek / Sesuai) dengan saran tindakan (`src/lib/rekon3.ts`, teruji). Tujuan alokasi & No. SJ ikut.
+- Filter tingkat / kesimpulan / gudang / cari, Export Excel (Ringkasan + Detail). Rekonsiliasi DAT vs LPP lama tetap.
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

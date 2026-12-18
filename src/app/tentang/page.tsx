@@ -16,6 +16,7 @@ const MODUL: { nama: string; href: string; isi: string }[] = [
   { nama: "Stock Opname", href: "/so", isi: "SO per gudang / per jenis barang, cetak KKSO, isi hasil B/H/R/S/M/D, AT Lebih, laporan hasil SO." },
   { nama: "Live Stock", href: "/stock/live", isi: "Tampilan stok gudang untuk layar pantau." },
   { nama: "Reconciliation", href: "/reconciliation", isi: "Mencocokkan data DAT dengan LPP Web Tracking." },
+  { nama: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah", isi: "DAT × LPP × Data Fisik per kode aset, lengkap dengan kesimpulan dan tindakan yang perlu dilakukan." },
   { nama: "Classification", href: "/review", isi: "Aturan kata kunci untuk menentukan jenis & merk aset dari deskripsi DAT." },
   { nama: "Surat Jalan Manual", href: "/sj/list", isi: "Buat SJ keluar, penerimaan barang (SJ masuk), daftar SJ, master tujuan, rekap alokasi, pendingan alokasi, template item." },
   { nama: "Bounty Hunter", href: "/bounty", isi: "Catatan barang pinjaman / janji AS yang belum kembali, lengkap dengan Master AS." },

@@ -32,6 +32,7 @@ export const NAV_MENU: NavMenu[] = [
       { id: "fisik",          label: "Data Fisik",     href: "/fisik" },
       { id: "stock-live",     label: "Live Stock",     href: "/stock/live" },
       { id: "reconciliation", label: "Reconciliation", href: "/reconciliation" },
+      { id: "rekon-3",        label: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah" },
     ],
   },
   { id: "so", label: "Stock Opname", icon: "so", href: "/so" },

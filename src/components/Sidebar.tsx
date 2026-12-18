@@ -220,6 +220,7 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/tentang/update")) return "tentang-update";
   if (pathname.startsWith("/tentang"))     return "tentang-sistem";
   if (pathname === "/so" || pathname.startsWith("/so/")) return "so";
+  if (pathname.startsWith("/reconciliation/3-arah")) return "rekon-3";
   if (pathname.startsWith("/reconciliation")) return "reconciliation";
   if (pathname.startsWith("/review"))      return "classification";
   if (pathname === "/" || pathname.startsWith("/dashboard")) return "dashboard";

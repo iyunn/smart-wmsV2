@@ -5,6 +5,8 @@
 // Isi banyak sekaligus: klik hasil di satu baris lalu Shift+klik hasil di baris lain (semua baris di antaranya),
 // atau centang baris (Shift+klik = rentang) lalu pakai bar "dipilih" (hasil / lokasi / keterangan).
 // Keterangan = Catatan di Monitoring (satu data, edit di mana pun berubah di keduanya).
+// Shift+klik lagi pada rentang yang semuanya sudah berisi hasil itu = dibatalkan (dikosongkan).
+// Ctrl+Z / tombol Urungkan = kembalikan perubahan terakhir (hasil, lokasi, keterangan; satu-satu maupun massal).
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -26,6 +28,19 @@ const KEY: Record<string, FisikStatus> = { b: "baik", m: "mutasi", h: "hilang", 
 const PAGE = 100;
 const GRID = "grid grid-cols-[22px_118px_48px_minmax(0,1fr)_86px_50px_226px_minmax(0,0.6fr)_minmax(0,0.7fr)]";
 type GudangF = "all" | "CGA1" | "CGA2" | "CGA3";
+/** Nilai lama satu baris untuk Urungkan — hanya kolom yang berubah. */
+type Snap = { kode_asset: string; hasil?: FisikStatus | null; peminjam?: string; lokasi?: string; keterangan?: string };
+type Kolom = "hasil" | "lokasi" | "keterangan";
+const MAKS_URUNG = 50;
+function potret(rows: (SoItemRow | undefined)[], kolom: Kolom[]): Snap[] {
+  return rows.filter((r): r is SoItemRow => !!r).map((r) => ({
+    kode_asset: r.kode_asset,
+    ...(kolom.includes("hasil") ? { hasil: r.hasil, peminjam: r.peminjam } : {}),
+    ...(kolom.includes("lokasi") ? { lokasi: r.lokasi } : {}),
+    ...(kolom.includes("keterangan") ? { keterangan: r.keterangan } : {}),
+  }));
+}
+const kolomDari = (p: object): Kolom[] => (["hasil", "lokasi", "keterangan"] as Kolom[]).filter((k) => k in p || (k === "hasil" && "peminjam" in p));
 const waktu = (iso: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
   .format(new Date(iso)).replace(":", ".");
 type Filter = "all" | "kosong" | FisikStatus;
@@ -53,6 +68,10 @@ function InputSO() {
   const [mLokasi, setMLokasi] = useState("");
   const [mKet, setMKet] = useState("");
   const [sibuk, setSibuk] = useState(false);
+  const [riwayat, setRiwayat] = useState<{ label: string; rows: Snap[] }[]>([]); // tumpukan Urungkan
+  const catatUrung = useCallback((label: string, rows: Snap[]) => {
+    if (rows.length) setRiwayat((h) => [...h.slice(-(MAKS_URUNG - 1)), { label, rows }]);
+  }, []);
   const pilihOtomatis = useRef(false); // pilihan dibuat oleh Shift+klik D (bukan dicentang user) → dilepas setelah terisi
   const cariRef = useRef<HTMLInputElement>(null);
 
@@ -79,7 +98,9 @@ function InputSO() {
     }
     setRowErr((e) => { const n = { ...e }; delete n[kode]; return n; });
     setData((d) => d && { ...d, items: d.items.map((i) => i.kode_asset === kode ? { ...i, ...json } : i) });
-  }, [data, id, terkunci]);
+    const apa = "hasil" in patch ? (patch.hasil ? FISIK_LABEL[patch.hasil].kode : "hasil dikosongkan") : "lokasi" in patch ? "lokasi" : "keterangan";
+    catatUrung(`${kode} → ${apa}`, potret([prev], kolomDari(patch)));
+  }, [catatUrung, data, id, terkunci]);
 
   const setHasil = useCallback((it: SoItemRow, h: FisikStatus) => {
     const next = it.hasil === h ? null : h;
@@ -139,6 +160,7 @@ function InputSO() {
       if (timpa > 0 && !window.confirm(`${timpa} aset sudah punya keterangan (= Catatan di Monitoring) dan akan ${t ? "diganti" : "dikosongkan"}. Lanjutkan?`)) return false;
     }
     setSibuk(true); setError(""); setNotice("");
+    const sebelum = potret(kodes.map((k) => byKode.get(k)), kolomDari(patch));
     const res = await fetch("/api/so", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, aksi: "isi_massal", kodes, ...patch }) });
     const json = await res.json().catch(() => ({}));
     setSibuk(false);
@@ -146,24 +168,60 @@ function InputSO() {
     await load();
     const apa = patch.hasil !== undefined ? (patch.hasil ? `hasil ${FISIK_LABEL[patch.hasil].kode} (${FISIK_LABEL[patch.hasil].label})` : "hasil dikosongkan")
       : patch.lokasi !== undefined ? `lokasi "${patch.lokasi.trim() || "—"}"` : `keterangan "${(patch.keterangan ?? "").trim() || "—"}"`;
-    setNotice(`${json.diubah} aset diisi ${apa}.`);
+    setNotice(`${json.diubah} aset diisi ${apa}. Ctrl+Z untuk mengurungkan.`);
+    catatUrung(`${kodes.length} aset → ${apa}`, sebelum);
     return true;
-  }, [id, items, load, terkunci]);
+  }, [catatUrung, id, items, load, terkunci]);
+
+  /** Urungkan perubahan terakhir (Ctrl+Z). */
+  const urungkan = useCallback(async () => {
+    if (terkunci || sibuk) return;
+    const last = riwayat[riwayat.length - 1];
+    if (!last) { setNotice("Tidak ada perubahan untuk diurungkan."); return; }
+    setSibuk(true); setError("");
+    const res = await fetch("/api/so", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, aksi: "pulihkan", rows: last.rows }) });
+    const json = await res.json().catch(() => ({}));
+    setSibuk(false);
+    if (!res.ok) { setError(json.error ?? "Gagal mengurungkan."); return; }
+    setRiwayat((h) => h.slice(0, -1));
+    await load();
+    setNotice(`Diurungkan: ${last.label}.`);
+  }, [id, load, riwayat, sibuk, terkunci]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement;
+      // Di dalam kotak teks, Ctrl+Z tetap urungkan ketikan bawaan browser.
+      if ((t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox") || t.tagName === "TEXTAREA") return;
+      e.preventDefault();
+      void urungkan();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [urungkan]);
 
   const klikCentang = (kode: string, shift: boolean) => {
     pilihOtomatis.current = false;
     setSel((prev) => {
       const n = new Set(prev);
-      if (shift && anchor) { for (const k of rentang(anchor, kode)) n.add(k); }
+      if (shift && anchor) {
+        // rentang yang sudah tercentang semua → Shift+klik lagi melepas centangnya
+        const r = rentang(anchor, kode);
+        const semua = r.every((k) => n.has(k));
+        for (const k of r) { if (semua) n.delete(k); else n.add(k); }
+      }
       else if (n.has(kode)) n.delete(kode); else n.add(kode);
       return n;
     });
-    setAnchor(kode);
+    if (!shift || !anchor) setAnchor(kode);
   };
   const klikHasil = (it: SoItemRow, h: FisikStatus, shift: boolean) => {
     if (shift && anchor && anchor !== it.kode_asset) {
-      const r = rentang(anchor, it.kode_asset);
-      setAnchor(it.kode_asset);
+      const r = rentang(anchor, it.kode_asset); // titik awal tetap (seperti Shift+klik di Explorer)
+      // Semua baris di rentang sudah berisi hasil ini → Shift+klik lagi = batalkan (kosongkan), sama seperti klik biasa.
+      const byKode = new Map(items.map((i) => [i.kode_asset, i]));
+      if (r.every((k) => byKode.get(k)?.hasil === h)) { void isiMassal(r, { hasil: null }); return; }
       if (h === "dipinjam") { pilihOtomatis.current = true; setSel(new Set(r)); setMassalPinjam(true); return; } // peminjam diisi di bar
       void isiMassal(r, { hasil: h });
       return;
@@ -242,7 +300,9 @@ function InputSO() {
                       <button onClick={async () => {
                         const n = items.length - ring.terisi;
                         if (n === 0 || !window.confirm(`Tandai ${n} aset yang belum diisi sebagai B (Baik)? Pastikan aset yang hilang/rusak/dll sudah ditandai.`)) return;
-                        const r = await aksi({ aksi: "isi_sisa_baik" }); if (r) setNotice(`${r.diisi} aset ditandai Baik.`);
+                        const sebelum = potret(items.filter((i) => !i.hasil), ["hasil"]);
+                        const r = await aksi({ aksi: "isi_sisa_baik" });
+                        if (r) { setNotice(`${r.diisi} aset ditandai Baik. Ctrl+Z untuk mengurungkan.`); catatUrung(`Sisa = Baik (${r.diisi} aset)`, sebelum); }
                       }} className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-heading">Sisa = Baik</button>
                       <button onClick={() => { if (window.confirm("Batalkan stock opname ini? Hasil yang sudah diisi tidak diterapkan ke Data Fisik.")) aksi({ aksi: "batal" }); }}
                         className="rounded-xl border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-muted hover:text-danger-700">Batalkan</button>
@@ -294,11 +354,19 @@ function InputSO() {
                   placeholder="Ketik kode aset lalu Enter, kemudian tekan B / H / R / S / M / D" aria-label="Cari kode aset" autoFocus
                   className="min-w-[320px] flex-1 rounded-lg border border-line-strong bg-field px-3 py-2 font-mono text-[13px] text-body placeholder:font-sans placeholder:text-dim" />
                 {aktif && <span className="text-[12px] text-brand-700">Aktif: <b className="font-mono">{aktif}</b> — tekan B / H / R / S / M / D</span>}
+                {!terkunci && riwayat.length > 0 && (
+                  <button type="button" onClick={() => void urungkan()} disabled={sibuk} data-testid="so-urungkan"
+                    title="Kembalikan perubahan terakhir (Ctrl+Z)"
+                    className="ml-auto max-w-[420px] truncate rounded-lg border border-line-strong px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading disabled:opacity-50">
+                    ↶ Urungkan: {riwayat[riwayat.length - 1].label} <span className="font-normal text-dim">(Ctrl+Z)</span>
+                  </button>
+                )}
               </div>
               {!terkunci && (
                 <p className="-mt-2 text-[12px] text-dim" data-testid="so-tip-massal">
                   Isi banyak sekaligus: klik <b>B</b> di satu baris, lalu <b>Shift + klik B</b> di baris lain — semua baris di antaranya terisi Baik
-                  (berlaku juga M/H/R/S/D). Atau centang baris (Shift + klik = rentang, kotak paling atas = semua hasil filter) lalu isi hasil / lokasi / keterangan di bar biru.
+                  (berlaku juga M/H/R/S/D); Shift + klik lagi pada rentang yang sama = dibatalkan. Atau centang baris (Shift + klik = rentang,
+                  kotak paling atas = semua hasil filter) lalu isi hasil / lokasi / keterangan di bar biru. Salah isi? Tekan <b>Ctrl + Z</b> untuk mengurungkan.
                 </p>
               )}
 

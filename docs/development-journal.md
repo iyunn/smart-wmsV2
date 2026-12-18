@@ -4450,3 +4450,19 @@ hasil SO masuk ke Monitoring saat SO diselesaikan (Data Fisik = sumber), edit di
 [VERIFIKASI] Tes baru: chip & flag fisik/lokasi, tglPendekWib. E2E: Belum dicek → R (Last Update 18-Des-26, title jam ·
 user · sumber), D + peminjam, lokasi isi & ×, badge SO hanya pada aset SO berjalan, chip D = 3 baris, API D tanpa
 peminjam 400 / status salah 400, PDF fisik=dipinjam 200 & flag tak cocok 404, Excel berisi 3 kolom baru. 0 error halaman.
+
+### 18 Des 2026 — Perbaikan: pilihan Halaman Catatan User; batal & urungkan isi SO massal
+Catatan User Fillian: (1) dropdown Halaman di "Catatan Baru" tidak memuat menu baru (Stock Opname dll.);
+(2) isi massal di /so/input tidak bisa dianulir (Shift+klik B lagi) dan perlu Ctrl+Z (termasuk Lokasi).
+- `src/lib/navMenu.ts` = satu sumber menu Sidebar (id, label, href, ikon, sub-menu, adminOnly). Sidebar memetakan ikon;
+  `HALAMAN_OPTIONS = halamanOptions()` (semua menu/sub-menu + "Lainnya") → tidak bisa ketinggalan lagi. Disiapkan juga
+  untuk tag menu (New / Pengembangan) berikutnya.
+- /so/input: Shift+klik hasil pada rentang yang semuanya sudah berisi hasil itu = dikosongkan; titik awal rentang tetap
+  (seperti Explorer); Shift+klik centang pada rentang yang sudah tercentang = lepas. **Urungkan**: tumpukan 50 langkah di
+  halaman (isi satu-satu, massal, lokasi, keterangan, Sisa = Baik) — Ctrl+Z (di luar kotak teks) atau tombol
+  "↶ Urungkan: …". Server `pulihkanItem` / `POST {aksi:"pulihkan", rows[≤10.000]}`: nilai lama per baris, satu transaksi,
+  memakai inti `ubahItem` yang sama dengan PATCH (keterangan ikut memulihkan Catatan Monitoring).
+[VERIFIKASI] E2E: Shift+klik B 1..5 → bbbbb, ulang → kosong, Ctrl+Z → bbbbb, Ctrl+Z → b (klik pertama), Ctrl+Z → kosong;
+lokasi satu & massal diurungkan berurutan; Shift+klik centang ulang melepas 3 pilihan; Ctrl+Z di kotak teks tidak
+mengubah hasil; Sisa = Baik 9 aset lalu Ctrl+Z → kembali. Catatan Baru: 24 pilihan termasuk Data Fisik & Stock Opname.
+Tes navMenu (id unik, pilihan halaman). Vitest 90/90, tsc 0 error, 0 error halaman.

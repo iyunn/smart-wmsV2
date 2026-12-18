@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/SessionContext";
+import { NAV_MENU } from "@/lib/navMenu";
 
 // Hook ringan untuk timestamp upload DAT & LPP — dipanggil di Sidebar
 // supaya terlihat di semua halaman tanpa user harus buka Reconciliation.
@@ -137,52 +138,8 @@ const icons = {
   ),
 };
 
-const navItems: NavItem[] = [
-  { id: "dashboard",      label: "Dashboard",      icon: icons.dashboard,      href: "/"           },
-  { id: "upload",         label: "Upload Data",    icon: icons.upload,         href: "/upload"     },
-  { id: "monitoring",     label: "Monitoring",     icon: icons.monitor,        href: "/monitoring" },
-  { id: "fisik",          label: "Data Fisik",     icon: icons.fisik,          href: "/fisik"      },
-  { id: "so",             label: "Stock Opname",   icon: icons.so,             href: "/so"         },
-  { id: "stock-live",     label: "Live Stock",     icon: icons.stock,          href: "/stock/live" },
-  { id: "reconciliation", label: "Reconciliation", icon: icons.reconciliation, href: "/reconciliation" },
-  { id: "classification", label: "Classification", icon: icons.classification, href: "/review"     },
-  {
-    id: "sj",
-    label: "Surat Jalan Manual",
-    icon: icons.sj,
-    children: [
-      { id: "sj-buat",   label: "Buat Surat Jalan", href: "/sj/buat"    },
-      { id: "sj-masuk",  label: "Penerimaan Barang", href: "/sj/masuk"  },
-      { id: "sj-list",   label: "Daftar Surat Jalan", href: "/sj/list"    },
-      { id: "sj-tujuan", label: "Master Tujuan",    href: "/sj/tujuan"  },
-      { id: "sj-report", label: "Rekap Alokasi",    href: "/sj/report"  },
-      { id: "sj-mutasi", label: "Meja Mutasi",      href: "/sj/mutasi", badge: "Pengembangan" },
-      { id: "sj-pendingan", label: "Pendingan Alokasi", href: "/sj/pendingan" },
-      { id: "sj-template", label: "Template Item",  href: "/sj/templates" },
-    ],
-  },
-  {
-    id: "bounty",
-    label: "Bounty Hunter",
-    icon: icons.target,
-    children: [
-      { id: "bounty-list", label: "Daftar Bounty", href: "/bounty" },
-      { id: "bounty-as",   label: "Master AS",     href: "/bounty/as" },
-    ],
-  },
-  { id: "admin-users", label: "Manajemen User", icon: icons.users, href: "/admin/users", adminOnly: true },
-  { id: "admin-catatan", label: "Catatan User", icon: icons.notes, href: "/admin/catatan", adminOnly: true },
-  { id: "tema", label: "Warna Tampilan", icon: icons.palette, href: "/pengaturan/tema" },
-  {
-    id: "tentang",
-    label: "Tentang Sistem",
-    icon: icons.info,
-    children: [
-      { id: "tentang-sistem", label: "Tentang SmartWMS", href: "/tentang" },
-      { id: "tentang-update", label: "Riwayat Update",   href: "/tentang/update" },
-    ],
-  },
-];
+// Daftar menu ada di src/lib/navMenu.ts (dipakai juga pilihan Halaman di Catatan User).
+const navItems: NavItem[] = NAV_MENU.map((m) => ({ ...m, icon: (icons as Record<string, React.ReactNode>)[m.icon] }));
 
 function getActiveId(pathname: string): string {
   if (pathname.startsWith("/sj/buat"))     return "sj-buat";

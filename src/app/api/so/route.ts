@@ -4,7 +4,8 @@ import { serverError } from "@/server/http";
 import { FISIK_STATUS } from "@/lib/fisik";
 import { SO_GUDANG } from "@/lib/stockOpname";
 import {
-  SOError, addAtLebih, batalSesi, createSesi, deleteAtLebih, getSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, selesaiSesi, updateItem,
+  SOError, addAtLebih, batalSesi, createSesi, deleteAtLebih, getSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, pulihkanItem,
+  selesaiSesi, updateItem,
 } from "@/server/modules/so/service";
 
 // /api/so — Stock Opname (ROADMAP 10c). Semua user aktif.
@@ -17,6 +18,7 @@ import {
 //   POST { id, aksi: "at_lebih_tambah", jenis, merk?, serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
 //   POST { id, aksi: "at_lebih_hapus", at_id }
 //   POST { id, aksi: "isi_massal", kodes[], hasil?, lokasi?, peminjam?, keterangan? }  → banyak baris, nilai sama
+//   POST { id, aksi: "pulihkan", rows: [{ kode_asset, hasil?, lokasi?, peminjam?, keterangan? }] }  → urungkan (Ctrl+Z)
 //   Keterangan = Catatan Monitoring (asset_notes) — edit di sini juga mengubah Catatan di Monitoring.
 //   PATCH { id, kode_asset, hasil?, lokasi?, peminjam?, keterangan? }   → isi hasil satu aset
 const UUID = z.uuid("Sesi tidak valid.");
@@ -46,6 +48,16 @@ const Aksi = z.discriminatedUnion("aksi", [
     lokasi: z.string().max(100, "Lokasi maksimal 100 karakter.").optional(),
     peminjam: z.string().max(150).optional(),
     keterangan: z.string().max(500, "Keterangan maksimal 500 karakter.").optional(),
+  }).strict(),
+  z.object({
+    id: UUID, aksi: z.literal("pulihkan"),
+    rows: z.array(z.object({
+      kode_asset: z.string().trim().min(1).max(40),
+      hasil: z.enum(FISIK_STATUS).nullable().optional(),
+      lokasi: z.string().max(100).optional(),
+      peminjam: z.string().max(150).optional(),
+      keterangan: z.string().max(500).optional(),
+    }).strict()).min(1, "Tidak ada yang diurungkan.").max(10000),
   }).strict(),
 ], { error: "Aksi tidak dikenal." });
 const Patch = z.object({
@@ -106,6 +118,7 @@ export async function POST(req: Request) {
           return Response.json(await addAtLebih(id, a, user.username), { status: 201 });
         }
         case "at_lebih_hapus": await deleteAtLebih(b.id, b.at_id); return Response.json({ success: true });
+        case "pulihkan": return Response.json(await pulihkanItem(b.id, b.rows, user.username));
         case "isi_massal": {
           const { id, aksi: _a, ...m } = b;
           return Response.json(await isiMassal(id, m, user.username));

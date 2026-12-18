@@ -1,6 +1,8 @@
 // Catatan User (ROADMAP 9o, ARCHITECTURE D-40) — konstanta & format teks yang dipakai
 // halaman /admin/catatan dan API. Murni (tanpa I/O) supaya bisa diuji.
 
+import { halamanOptions } from "./navMenu";
+
 export const NOTE_JENIS = ["bug", "alur", "ide"] as const;
 export const NOTE_PRIORITAS = ["tinggi", "sedang", "rendah"] as const;
 export const NOTE_STATUS = ["baru", "dikerjakan", "selesai"] as const;
@@ -13,12 +15,8 @@ export const JENIS_LABEL: Record<NoteJenis, string> = { bug: "Bug", alur: "Kenda
 export const PRIORITAS_LABEL: Record<NotePrioritas, string> = { tinggi: "Tinggi", sedang: "Sedang", rendah: "Rendah" };
 export const STATUS_LABEL: Record<NoteStatus, string> = { baru: "Baru", dikerjakan: "Dikerjakan", selesai: "Selesai" };
 
-/** Pilihan cepat kolom Halaman (boleh diketik bebas). */
-export const HALAMAN_OPTIONS = [
-  "Dashboard", "Upload Data", "Monitoring", "Live Stock", "Reconciliation", "Classification",
-  "Buat Surat Jalan", "Penerimaan Barang", "Daftar Surat Jalan", "Master Tujuan", "Rekap Alokasi",
-  "Pendingan Alokasi", "Template Item", "Bounty Hunter", "Manajemen User", "Warna Tampilan", "Lainnya",
-];
+/** Pilihan cepat kolom Halaman (boleh diketik bebas) — diambil dari menu Sidebar, jadi selalu sesuai menu terbaru. */
+export const HALAMAN_OPTIONS = halamanOptions();
 
 export interface UserNote {
   id: string;

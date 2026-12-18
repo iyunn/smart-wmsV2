@@ -165,22 +165,46 @@ export async function updateItem(id: string, kode: string, p: SoItemPatch, by: s
   if (p.hasil != null && !FISIK_STATUS.includes(p.hasil)) throw new SOError("Hasil tidak dikenal.");
   return db.transaction().execute(async (trx) => {
     await lockBerjalan(trx, id);
-    const cur = await trx.selectFrom("so_item").selectAll().where("so_id", "=", id).where("kode_asset", "=", kode).forUpdate().executeTakeFirst();
-    if (!cur) throw new SOError(`Kode ${kode} tidak ada di daftar SO ini (catat sebagai AT Lebih bila fisiknya ada).`, 404);
-    const hasil = p.hasil !== undefined ? p.hasil : (cur.hasil as FisikStatus | null);
-    const peminjam = hasil === "dipinjam" ? (p.peminjam ?? cur.peminjam).trim() : "";
-    if (hasil === "dipinjam" && !peminjam) throw new SOError("Hasil D (Dipinjam) wajib diisi peminjamnya.");
-    const set = {
-      hasil, peminjam,
-      lokasi: (p.lokasi ?? cur.lokasi).trim(),
-      keterangan: (p.keterangan ?? cur.keterangan).trim(),
-      diisi_oleh: hasil ? by : null,
-      diisi_at: hasil ? new Date() : null,
-    };
-    if (set.lokasi.length > 100 || set.keterangan.length > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
-    await trx.updateTable("so_item").set(set).where("so_id", "=", id).where("kode_asset", "=", kode).execute();
-    if (p.keterangan !== undefined) await tulisCatatan(trx, [kode], set.keterangan);
-    return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
+    return ubahItem(trx, id, kode, p, by);
+  });
+}
+
+/** Inti updateItem (dalam transaksi yang sudah mengunci sesi). */
+async function ubahItem(trx: Trx, id: string, kode: string, p: SoItemPatch, by: string) {
+  if (p.hasil != null && !FISIK_STATUS.includes(p.hasil)) throw new SOError("Hasil tidak dikenal.");
+  const cur = await trx.selectFrom("so_item").selectAll().where("so_id", "=", id).where("kode_asset", "=", kode).forUpdate().executeTakeFirst();
+  if (!cur) throw new SOError(`Kode ${kode} tidak ada di daftar SO ini (catat sebagai AT Lebih bila fisiknya ada).`, 404);
+  const hasil = p.hasil !== undefined ? p.hasil : (cur.hasil as FisikStatus | null);
+  const peminjam = hasil === "dipinjam" ? (p.peminjam ?? cur.peminjam).trim() : "";
+  if (hasil === "dipinjam" && !peminjam) throw new SOError("Hasil D (Dipinjam) wajib diisi peminjamnya.");
+  const set = {
+    hasil, peminjam,
+    lokasi: (p.lokasi ?? cur.lokasi).trim(),
+    keterangan: (p.keterangan ?? cur.keterangan).trim(),
+    diisi_oleh: hasil ? by : null,
+    diisi_at: hasil ? new Date() : null,
+  };
+  if (set.lokasi.length > 100 || set.keterangan.length > 500 || peminjam.length > 150) throw new SOError("Isian terlalu panjang.");
+  await trx.updateTable("so_item").set(set).where("so_id", "=", id).where("kode_asset", "=", kode).execute();
+  if (p.keterangan !== undefined) await tulisCatatan(trx, [kode], set.keterangan);
+  return { kode_asset: kode, ...set, diisi_at: iso(set.diisi_at) };
+}
+
+export interface SoPulihRow extends SoItemPatch { kode_asset: string }
+
+/**
+ * Urungkan (Ctrl+Z di halaman isi SO): kembalikan nilai lama tiap baris — nilainya boleh berbeda per baris.
+ * Hanya kolom yang dikirim yang dipulihkan (keterangan dipulihkan juga ke Catatan Monitoring). Satu transaksi.
+ */
+export async function pulihkanItem(id: string, rows: SoPulihRow[], by: string) {
+  if (rows.length === 0) throw new SOError("Tidak ada yang diurungkan.");
+  return db.transaction().execute(async (trx) => {
+    await lockBerjalan(trx, id);
+    for (const r of rows) {
+      const { kode_asset, ...p } = r;
+      await ubahItem(trx, id, kode_asset.trim(), p, by);
+    }
+    return { dipulihkan: rows.length };
   });
 }
 

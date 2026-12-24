@@ -1143,36 +1143,44 @@ export default function SJReportPage() {
             </div>
           </div>
 
-          {/* Result info */}
-          <div className="mb-3 flex items-center justify-between text-[11px]">
-            <p className="text-white/40">
-              Menampilkan <span className="text-white/80 font-semibold">{filtered.length.toLocaleString()} item</span>
-              {" "}dari <span className="text-white/60">{uniqueSJ}</span> Surat Jalan ke{" "}
-              <span className="text-white/60">{uniqueTujuan}</span> tujuan
-              {" "}— Total Qty: <span className="text-white/60">{totalQty.toLocaleString()}</span>
-            </p>
-            <p className="text-white/30">
+          {/* Result info + Filter kolom (ikon di kiri, sejajar — Catatan User 24 Des 19.14).
+              Tombol nonaktif → klik = buka kotak filter di judul kolom; aktif (kotak terbuka / ada filter) → klik = reset
+              semua filter kolom & tutup. */}
+          <div className="mb-3 flex items-center justify-between gap-3 text-[11px]">
+            <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
+              {(() => {
+                const aktif = kolomBuka || nKolom > 0;
+                return (
+                  <button
+                    onClick={() => { if (aktif) { terapkanKolom({}); setKolomBuka(false); } else setKolomBuka(true); }}
+                    aria-pressed={aktif} aria-label={aktif ? "Reset & tutup filter kolom" : "Filter kolom"} data-testid="btn-filter-kolom"
+                    title={aktif ? "Klik untuk reset semua filter kolom & menutupnya" : "Filter per kolom: kotak isian di bawah judul tiap kolom"}
+                    className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all ${aktif
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/50 hover:text-white/80"}`}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
+                    {nKolom > 0 && (
+                      <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[9px] font-bold text-white">{nKolom}</span>
+                    )}
+                  </button>
+                );
+              })()}
+              <p className="text-white/40">
+                Menampilkan <span className="text-white/80 font-semibold">{filtered.length.toLocaleString()} item</span>
+                {" "}dari <span className="text-white/60">{uniqueSJ}</span> Surat Jalan ke{" "}
+                <span className="text-white/60">{uniqueTujuan}</span> tujuan
+                {" "}— Total Qty: <span className="text-white/60">{totalQty.toLocaleString()}</span>
+              </p>
+              {(Object.entries(kolomFilter) as [KolomFilter, string][]).filter(([, v]) => v?.trim()).map(([k, v]) => (
+                <span key={k} className="flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-200" data-testid="chip-kolom">
+                  <b className="uppercase tracking-wide">{KOLOM_FILTER.find((c) => c?.id === k)?.label}</b>: {v}
+                  <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
+                </span>
+              ))}
+              {kolomBuka && nKolom === 0 && <span className="text-[10px] text-white/35">Mengandung · koma = atau (T00A, T00B) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
+            </div>
+            <p className="shrink-0 text-white/30">
               Periode: <span className="text-white/60">{periodLabel}</span>
             </p>
-          </div>
-
-          {/* Filter per kolom: tombol + ringkasan filter aktif */}
-          <div className="flex flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
-            <button onClick={() => setKolomBuka((v) => !v)} aria-pressed={kolomBuka}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition-all ${kolomBuka || nKolom > 0
-                ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/60 hover:text-white/80"}`}
-              title="Tampilkan kotak filter di bawah judul tiap kolom">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
-              Filter kolom{nKolom > 0 ? ` (${nKolom})` : ""}
-            </button>
-            {(Object.entries(kolomFilter) as [KolomFilter, string][]).filter(([, v]) => v?.trim()).map(([k, v]) => (
-              <span key={k} className="flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[11px] text-cyan-200" data-testid="chip-kolom">
-                <b className="uppercase tracking-wide">{KOLOM_FILTER.find((c) => c?.id === k)?.label}</b>: {v}
-                <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
-              </span>
-            ))}
-            {nKolom > 0 && <button onClick={() => terapkanKolom({})} className="text-[11px] font-semibold text-amber-300 hover:text-amber-200">Hapus filter kolom</button>}
-            {kolomBuka && <span className="text-[10px] text-white/35">Mengandung · koma = atau (T00A, T00B) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
           </div>
 
           {/* Table */}

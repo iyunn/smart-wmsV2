@@ -4761,3 +4761,12 @@ jenis; tambah pie kecil persentase CGA1/CGA2/CGA3 jenis aktif di ruang kosong.
 [VERIFIKASI] Uji 10 (CGA3 terpisah, totalStock tetap, fisik per status = Data Fisik, jumlah = DAT, AT Lebih per jenis,
 UI ada di gudang / kartu CGA3 / pie / header / auto-cycle). Tangkapan layar 1920×1080 (gelap, muat satu layar) & 1366×768
 (terang). fix123 11/11; fix123ui & masukdat (Live Stock) konsisten. Vitest 109/109, tsc 0 error.
+
+### 24 Des 2026 — Rekap Alokasi: tombol Filter kolom jadi ikon
+Catatan User Fillian (24 Des 19.14): tombol cukup ikon filter, di kiri & sejajar tulisan "Menampilkan … item";
+"Hapus filter kolom" dihilangkan; tombol dalam posisi aktif ditekan → filter kolom direset & tombol nonaktif.
+- Ikon 28 px di baris info hasil (kiri "Menampilkan…"), angka jumlah filter aktif di pojok ikon; chip filter aktif (✕
+  per kolom) ikut di baris yang sama; petunjuk cara isi hanya tampil saat kotak terbuka & belum ada filter.
+- Aktif = kotak filter terbuka atau ada filter. Klik saat aktif → semua filter kolom dikosongkan + kotak ditutup.
+[VERIFIKASI] rekapkat.js 21/21 (termasuk ikon sejajar di kiri, angka di ikon, tanpa "Hapus filter kolom", klik aktif →
+reset & tutup, dibuka lagi kosong). tsc 0 error.

@@ -24,6 +24,8 @@ export interface SoDilewati { kode_asset: string; hasil: FisikStatus; status_sek
 export const SUMBER_FISIK_LABEL: Record<string, string> = { sj: "Surat Jalan", manual: "edit manual (Monitoring / Data Fisik)", so: "Stock Opname" };
 
 export interface SoAtLebihRow {
+  /** CGA1/2/3 — tempat ditemukan (SO per gudang: gudang SO). */
+  gudang?: string;
   id: string; jenis: string; merk: string; serial_number: string; kode_label: string;
   kondisi: "baik" | "rusak" | "service"; qty: number; lokasi: string; keterangan: string; created_by: string;
 }

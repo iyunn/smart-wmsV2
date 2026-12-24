@@ -38,7 +38,8 @@ export default function FisikSummary({ mode = "lengkap" }: { mode?: "dashboard" 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-bold text-heading">Ringkasan Data Fisik</h2>
-          <p className="text-[12px] text-muted">Kondisi fisik seluruh aset DAT{data ? ` · ${data.total.toLocaleString("id-ID")} aset` : ""}</p>
+          <p className="text-[12px] text-muted">Kondisi fisik seluruh aset DAT{data ? ` · ${data.total.toLocaleString("id-ID")} aset` : ""}
+            {data && data.at_lebih.total > 0 && <> + <b className="text-plum-700" data-testid="fs-at-lebih-total">{data.at_lebih.total.toLocaleString("id-ID")} AT Lebih</b></>}</p>
         </div>
         {!lengkap && <Link href="/fisik" className="text-[12px] font-semibold text-brand-700 hover:underline">Buka Data Fisik →</Link>}
       </div>
@@ -70,6 +71,16 @@ export default function FisikSummary({ mode = "lengkap" }: { mode?: "dashboard" 
               <b>{data.masuk_menunggu_dat}</b> barang masuk (SJ Penerimaan) belum tercatat di DAT
               {data.masuk_rusak_menunggu_dat > 0 && <> — <b className="text-warning-700">{data.masuk_rusak_menunggu_dat} diterima Rusak / Service</b></>}.
               {" "}Status fisiknya sudah tersimpan dan otomatis tampil di Monitoring & Data Fisik setelah upload DAT berikutnya.
+            </p>
+          )}
+          {data.at_lebih.total > 0 && (
+            <p className="mt-3 rounded-lg border border-plum-700/30 bg-plum-50 px-3 py-2 text-[12px] text-body" data-testid="fs-at-lebih">
+              <span className="mr-1.5 rounded bg-plum-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">AT Lebih</span>
+              <b>{data.at_lebih.total}</b> unit ada di gudang tetapi tidak ada di DAT
+              {" "}(Baik {data.at_lebih.per_kondisi.baik} · Rusak {data.at_lebih.per_kondisi.rusak} · Service {data.at_lebih.per_kondisi.service}
+              {Object.keys(data.at_lebih.per_gudang).length > 0 && <> · {Object.entries(data.at_lebih.per_gudang).sort().map(([g, n]) => `${g} ${n}`).join(" · ")}</>}).
+              {" "}{lengkap ? <a href="#at-lebih" className="font-semibold text-plum-700 hover:underline">Akui dengan kode aset atau hapus ↓</a>
+                : <Link href="/fisik#at-lebih" className="font-semibold text-plum-700 hover:underline">Tindak lanjuti di Data Fisik →</Link>}
             </p>
           )}
           {lengkap && data.di_luar_dat - data.masuk_menunggu_dat > 0 && (
@@ -145,7 +156,8 @@ function PerGudang({ d }: { d: Data }) {
                 ))}
               </div>
               <span className="col-start-2 text-[11px] text-muted md:col-start-auto">
-                <b className="tabular-nums text-body">{g.total.toLocaleString("id-ID")}</b> aset · dicek {persen(g.total - g.per_status.belum.n, g.total)}% ·{" "}
+                <b className="tabular-nums text-body">{g.total.toLocaleString("id-ID")}</b> aset
+                {(d.at_lebih.per_gudang[g.gudang] ?? 0) > 0 && <> + <b className="text-plum-700">{d.at_lebih.per_gudang[g.gudang]} AT Lebih</b></>} · dicek {persen(g.total - g.per_status.belum.n, g.total)}% ·{" "}
                 {g.so_terakhir
                   ? <span title={`${g.so_terakhir.nomor}${g.so_terakhir.jenis.length ? ` (hanya ${g.so_terakhir.jenis.join(", ")})` : ""}`}>SO terakhir {tglId(g.so_terakhir.tanggal)}{g.so_terakhir.jenis.length ? "*" : ""}</span>
                   : <span className="text-warning-700">belum pernah SO</span>}

@@ -529,8 +529,9 @@ berisi posisi barang), bukan penanda barang terpakai.
 - 10r ✅ (kode) Hasil SO "dari Data Fisik": aset yang punya status Data Fisik langsung berhasil status itu (opsi B,
   24 Des), mengikuti perubahan Fisik selama SO berjalan, tidak ditulis ulang saat selesai bila tidak disentuh petugas.
   Sidebar "DAT terakhir" = waktu upload selesai (`dat_uploads.finished_at`) & langsung segar setelah upload.
-- 10s (rencana) AT Lebih: jenis/merk dropdown dari database; setelah SO selesai masuk halaman Fisik (bagian sendiri,
-  ikut jumlah fisik bertag AT Lebih) — bisa dihapus atau diakui dengan kode aset CGA.
+- 10s ✅ (kode) AT Lebih: jenis/merk dropdown dari database (divalidasi server), gudang per baris untuk SO semua gudang;
+  saat SO selesai tiap unit masuk Data Fisik → bagian AT Lebih (migrasi 0016 `fisik_at_lebih`, backfill SO lama), ikut
+  Ringkasan Data Fisik bertag AT Lebih; Akui dengan kode aset DAT (Data Fisik kode = kondisi & lokasi) / Hapus / Kembalikan.
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

@@ -15,7 +15,7 @@ import {
 //   POST { gudang, tanggal, jenis?: string[], … } — jenis kosong = semua jenis
 //   POST { gudang, tanggal, petugas?, catatan? }                         → buka sesi (snapshot DAT)
 //   POST { id, aksi: "isi_sisa_baik" | "selesai" (izinkan_kosong?) | "batal" }
-//   POST { id, aksi: "at_lebih_tambah", jenis, merk?, serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
+//   POST { id, aksi: "at_lebih_tambah", gudang? (wajib bila SO semua gudang), jenis & merk? (dari daftar master), serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
 //   POST { id, aksi: "at_lebih_hapus", at_id }
 //   POST { id, aksi: "isi_massal", kodes[], hasil?, lokasi?, peminjam?, keterangan? }  → banyak baris, nilai sama
 //   POST { id, aksi: "pulihkan", rows: [{ kode_asset, hasil?, lokasi?, peminjam?, keterangan?, harapan? }] }  → urungkan
@@ -37,6 +37,7 @@ const Aksi = z.discriminatedUnion("aksi", [
   z.object({ id: UUID, aksi: z.literal("hapus") }).strict(), // hanya sesi yang sudah dibatalkan
   z.object({
     id: UUID, aksi: z.literal("at_lebih_tambah"),
+    gudang: z.enum(["CGA1", "CGA2", "CGA3"], { message: "Gudang tidak dikenal." }).optional(),
     jenis: z.string().trim().min(1, "Jenis AT Lebih wajib diisi.").max(100),
     merk: z.string().max(100).default(""), serial_number: z.string().max(100).default(""), kode_label: z.string().max(40).default(""),
     kondisi: z.enum(["baik", "rusak", "service"]).default("baik"), qty: z.number().int().min(1).max(9999).default(1),

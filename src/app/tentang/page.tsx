@@ -12,7 +12,7 @@ interface Info { versi: string; commit: string; committed_at: string; built_at: 
 const MODUL: { nama: string; href: string; isi: string }[] = [
   { nama: "Upload Data", href: "/upload", isi: "Upload DAT (Oracle) dan LPP (Web Tracking). DAT diganti sekaligus setelah ringkasan perubahan dikonfirmasi." },
   { nama: "Monitoring DAT", href: "/monitoring", isi: "Daftar aset DAT per gudang beserta catatan, Kode Tujuan, filter, dan cetak PDF." },
-  { nama: "Data Fisik", href: "/fisik", isi: "Kondisi fisik tiap kode aset — Baik, Mutasi, Hilang, Rusak, Service, Dipinjam — plus lokasi & riwayat." },
+  { nama: "Data Fisik", href: "/fisik", isi: "Kondisi fisik tiap kode aset — Baik, Mutasi, Hilang, Rusak, Service, Dipinjam — plus lokasi & riwayat, serta AT Lebih hasil SO (akui dengan kode aset / hapus)." },
   { nama: "Stock Opname", href: "/so", isi: "SO per gudang / per jenis barang, cetak KKSO, isi hasil B/H/R/S/M/D, AT Lebih, laporan hasil SO." },
   { nama: "Live Stock", href: "/stock/live", isi: "Tampilan stok gudang untuk layar pantau." },
   { nama: "Reconciliation", href: "/reconciliation", isi: "Mencocokkan data DAT dengan LPP Web Tracking." },

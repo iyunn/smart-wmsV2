@@ -14,6 +14,7 @@ import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { tglPendekWib } from "@/lib/dates";
+import { useMasterJenis, useMasterMerk } from "@/hooks/useSJMaster";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
 import { GUDANG_WARNA_KELAS, SUMBER_FISIK_LABEL, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
@@ -534,7 +535,7 @@ function InputSO() {
                 </div>
               </section>
 
-              <AtLebih rows={data.at_lebih} terkunci={terkunci} onAksi={aksi} />
+              <AtLebih rows={data.at_lebih} terkunci={terkunci} onAksi={aksi} gudangSO={data.sesi.gudang} />
             </>
           )}
         </main>
@@ -580,19 +581,26 @@ function Isian({ value, onSave, disabled, max, label, title }: { value: string; 
   );
 }
 
-function AtLebih({ rows, terkunci, onAksi }: { rows: SoAtLebihRow[]; terkunci: boolean; onAksi: (b: Record<string, unknown>) => Promise<unknown> }) {
-  const kosong = { jenis: "", merk: "", serial_number: "", kode_label: "", kondisi: "baik", qty: 1, lokasi: "", keterangan: "" };
+function AtLebih({ rows, terkunci, onAksi, gudangSO }: { rows: SoAtLebihRow[]; terkunci: boolean; onAksi: (b: Record<string, unknown>) => Promise<unknown>; gudangSO: string }) {
+  // Jenis & merk dari daftar master (sama dengan input Surat Jalan) — Catatan User 22 Des: supaya tidak kacau.
+  const { jenis: masterJenis } = useMasterJenis();
+  const { merk: masterMerk } = useMasterMerk();
+  const pilihGudang = gudangSO === "SEMUA";
+  const kosong = { jenis: "", merk: "", serial_number: "", kode_label: "", kondisi: "baik", qty: 1, lokasi: "", keterangan: "", gudang: "" };
   const [f, setF] = useState(kosong);
+  const siap = !!f.jenis && (!pilihGudang || !!f.gudang);
   const inp = "min-w-0 rounded-md border border-line bg-field px-2 py-1.5 text-[12px] text-body";
   return (
     <section className="rounded-2xl border border-line bg-surface" aria-label="AT Lebih">
       <div className="border-b border-line px-4 py-3">
         <h2 className="text-[14px] font-bold text-heading">AT Lebih <span className="font-normal text-muted">— fisik ada di gudang, tidak ada di DAT ({rows.length})</span></h2>
+        <p className="mt-0.5 text-[12px] text-muted">Setelah SO diselesaikan, tiap unit masuk ke halaman <b className="text-body">Data Fisik</b> (bagian AT Lebih) untuk diakui dengan kode aset atau dihapus.</p>
       </div>
       {rows.length > 0 && (
         <ul className="divide-y divide-line">
           {rows.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-[12px]">
+              {a.gudang && <b className={GUDANG_WARNA_KELAS[a.gudang] ?? ""}>{a.gudang}</b>}
               <b className="text-heading">{a.jenis}</b><span className="text-body">{a.merk}</span>
               {a.serial_number && <span className="font-mono text-muted">SN {a.serial_number}</span>}
               {a.kode_label && <span className="font-mono text-muted">label {a.kode_label}</span>}
@@ -606,9 +614,25 @@ function AtLebih({ rows, terkunci, onAksi }: { rows: SoAtLebihRow[]; terkunci: b
       )}
       {!terkunci && (
         <form className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3"
-          onSubmit={async (e) => { e.preventDefault(); if (!f.jenis.trim()) return; const r = await onAksi({ aksi: "at_lebih_tambah", ...f }); if (r) setF(kosong); }}>
-          <input value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })} placeholder="Jenis *" aria-label="Jenis AT Lebih" className={`${inp} w-36`} />
-          <input value={f.merk} onChange={(e) => setF({ ...f, merk: e.target.value })} placeholder="Merk" aria-label="Merk AT Lebih" className={`${inp} w-28`} />
+          onSubmit={async (e) => {
+            e.preventDefault(); if (!siap) return;
+            const { gudang, ...isi } = f;
+            const r = await onAksi({ aksi: "at_lebih_tambah", ...isi, ...(pilihGudang ? { gudang } : {}) });
+            if (r) setF({ ...kosong, gudang: f.gudang });
+          }}>
+          {pilihGudang && (
+            <select value={f.gudang} onChange={(e) => setF({ ...f, gudang: e.target.value })} aria-label="Gudang AT Lebih" className={`${inp} w-24`}>
+              <option value="">Gudang *</option><option value="CGA1">CGA1</option><option value="CGA2">CGA2</option><option value="CGA3">CGA3</option>
+            </select>
+          )}
+          <select value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })} aria-label="Jenis AT Lebih" className={`${inp} w-40`}>
+            <option value="">Jenis barang *</option>
+            {masterJenis.map((j) => <option key={j} value={j}>{j}</option>)}
+          </select>
+          <select value={f.merk} onChange={(e) => setF({ ...f, merk: e.target.value })} aria-label="Merk AT Lebih" className={`${inp} w-32`}>
+            <option value="">Merk (kosong)</option>
+            {masterMerk.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
           <input value={f.serial_number} onChange={(e) => setF({ ...f, serial_number: e.target.value })} placeholder="SN" aria-label="SN AT Lebih" className={`${inp} w-32`} />
           <input value={f.kode_label} onChange={(e) => setF({ ...f, kode_label: e.target.value })} placeholder="Kode di label" aria-label="Kode label AT Lebih" className={`${inp} w-32`} />
           <select value={f.kondisi} onChange={(e) => setF({ ...f, kondisi: e.target.value })} aria-label="Kondisi AT Lebih" className={`${inp} w-24`}>
@@ -617,7 +641,7 @@ function AtLebih({ rows, terkunci, onAksi }: { rows: SoAtLebihRow[]; terkunci: b
           <input type="number" min={1} value={f.qty} onChange={(e) => setF({ ...f, qty: Math.max(1, Number(e.target.value) || 1) })} aria-label="Qty AT Lebih" className={`${inp} w-16`} />
           <input value={f.lokasi} onChange={(e) => setF({ ...f, lokasi: e.target.value })} placeholder="Lokasi" aria-label="Lokasi AT Lebih" className={`${inp} w-28`} />
           <input value={f.keterangan} onChange={(e) => setF({ ...f, keterangan: e.target.value })} placeholder="Keterangan" aria-label="Keterangan AT Lebih" className={`${inp} min-w-[160px] flex-1`} />
-          <button type="submit" disabled={!f.jenis.trim()} className="rounded-lg bg-brand-50 px-3 py-1.5 text-[12px] font-semibold text-brand-700 disabled:opacity-40">+ Tambah</button>
+          <button type="submit" disabled={!siap} className="rounded-lg bg-brand-50 px-3 py-1.5 text-[12px] font-semibold text-brand-700 disabled:opacity-40">+ Tambah</button>
         </form>
       )}
     </section>

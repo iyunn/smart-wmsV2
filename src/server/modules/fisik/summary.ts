@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
+import { ringkasAtLebih } from "@/server/modules/fisik/at-lebih";
 import type { FisikStatus } from "@/lib/fisik";
 import { type FisikSummary, type GudangSummary, SUMMARY_GUDANG, SEGAR_HARI, kosongPerStatus } from "@/lib/fisikSummary";
 
@@ -10,7 +11,7 @@ import { type FisikSummary, type GudangSummary, SUMMARY_GUDANG, SEGAR_HARI, koso
 const GUDANG_SQL = sql<string>`coalesce(substring(upper(regexp_replace(coalesce(r.toko, ''), '\\s', '', 'g')) from 'CGA[123]'), 'LAINNYA')`;
 
 export async function ringkasanFisik(): Promise<FisikSummary> {
-  const [agg, dipinjam, hilang, berjalan, terakhir, luar] = await Promise.all([
+  const [agg, dipinjam, hilang, berjalan, terakhir, luar, atLebih] = await Promise.all([
     sql<{ gudang: string; status: string; n: number; perolehan: number; tercatat: number; segar: number }>`
       select ${GUDANG_SQL} as gudang, coalesce(f.status, 'belum') as status, count(*)::int as n,
              coalesce(sum(r.biaya_perolehan), 0)::float8 as perolehan, coalesce(sum(r.jumlah_tercatat), 0)::float8 as tercatat,
@@ -56,6 +57,7 @@ export async function ringkasanFisik(): Promise<FisikSummary> {
         order by s.tanggal desc, s.created_at desc limit 1
       ) m on true
       where not exists (select 1 from assets_raw r where r.kode_asset = f.kode_asset)`.execute(db),
+    ringkasAtLebih(),
   ]);
 
   const total = kosongPerStatus();
@@ -88,5 +90,6 @@ export async function ringkasanFisik(): Promise<FisikSummary> {
     di_luar_dat: luar.rows[0]?.n ?? 0,
     masuk_menunggu_dat: luar.rows[0]?.masuk ?? 0,
     masuk_rusak_menunggu_dat: luar.rows[0]?.rusak_masuk ?? 0,
+    at_lebih: atLebih,
   };
 }

@@ -1,5 +1,6 @@
 // Tipe & hitungan bersama Ringkasan Data Fisik (server: src/server/modules/fisik/summary.ts; tampilan:
 // src/components/fisik/FisikSummary.tsx). Murni supaya bisa diuji.
+import type { AtLebihRingkas } from "./atLebih";
 import { FISIK_STATUS, type FisikStatus } from "./fisik";
 
 export const SUMMARY_GUDANG = ["CGA1", "CGA2", "CGA3"] as const;
@@ -29,6 +30,8 @@ export interface FisikSummary {
   masuk_menunggu_dat: number;
   /** … yang kondisinya Rusak / Service saat diterima */
   masuk_rusak_menunggu_dat: number;
+  /** AT Lebih dari SO (fisik ada, tidak ada di DAT) yang belum ditindaklanjuti — ikut jumlah fisik bertag AT Lebih. */
+  at_lebih: AtLebihRingkas;
 }
 
 export function kosongPerStatus(): PerStatus {

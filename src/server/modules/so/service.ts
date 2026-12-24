@@ -4,7 +4,8 @@ import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
 import { FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
 import { SO_GUDANG, type SoAtLebihRow, type SoDilewati, type SoGudang, type SoItemRow, ringkasSO } from "@/lib/stockOpname";
-import { latestTujuanByKode } from "@/server/modules/assets/queries";
+import { distinctCleanValues, latestTujuanByKode } from "@/server/modules/assets/queries";
+import { salinAtLebihDariSO } from "@/server/modules/fisik/at-lebih";
 
 // ══════════════════════════════════════════════════════════════════════════
 // Stock Opname (ROADMAP 10c, ARCHITECTURE D-45).
@@ -216,7 +217,7 @@ export async function getSesi(id: string) {
   }));
   const tersimpan = (sesi.ringkasan ?? null) as { dilewati?: SoDilewati[] } | null;
   const atRows: SoAtLebihRow[] = at.map((a) => ({
-    id: a.id, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number, kode_label: a.kode_label,
+    id: a.id, gudang: a.gudang, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number, kode_label: a.kode_label,
     kondisi: a.kondisi as SoAtLebihRow["kondisi"], qty: a.qty, lokasi: a.lokasi, keterangan: a.keterangan, created_by: a.created_by,
   }));
   return {
@@ -385,11 +386,30 @@ export async function isiSisaBaik(id: string, by: string) {
   });
 }
 
+/** Nilai dari daftar master (hasil klasifikasi DAT), tanpa beda huruf besar/kecil & spasi → ejaan master. */
+function cocokMaster(nilai: string, master: string[]): string | null {
+  const n = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
+  const t = n(nilai);
+  return master.find((m) => n(m) === t) ?? null;
+}
+
+/**
+ * Tambah AT Lebih. Jenis & merk wajib dari daftar master (dropdown, sama dengan input Surat Jalan — Catatan User 22 Des:
+ * supaya jenis & merk tidak kacau). Gudang: SO per gudang → gudang SO; SO "Semua gudang" → wajib dipilih.
+ */
 export async function addAtLebih(id: string, a: Omit<SoAtLebihRow, "id" | "created_by">, by: string) {
+  const [mJenis, mMerk] = await Promise.all([distinctCleanValues("jenis"), distinctCleanValues("merk")]);
+  const jenis = cocokMaster(a.jenis, mJenis);
+  if (!jenis) throw new SOError(`Jenis "${a.jenis.trim()}" tidak ada di daftar jenis barang. Pilih dari daftar.`);
+  const merk = a.merk.trim() ? cocokMaster(a.merk, mMerk) : "";
+  if (merk === null) throw new SOError(`Merk "${a.merk.trim()}" tidak ada di daftar merk. Pilih dari daftar atau kosongkan.`);
   return db.transaction().execute(async (trx) => {
-    await lockBerjalan(trx, id);
+    const s = await lockBerjalan(trx, id);
+    const sg = (await trx.selectFrom("so_sesi").select("gudang").where("id", "=", s.id).executeTakeFirstOrThrow()).gudang;
+    const gudang = sg !== "SEMUA" ? sg : (a.gudang ?? "").trim().toUpperCase();
+    if (!["CGA1", "CGA2", "CGA3"].includes(gudang)) throw new SOError("Pilih gudang tempat AT Lebih ditemukan.");
     const row = await trx.insertInto("so_at_lebih").values({
-      so_id: id, jenis: a.jenis.trim(), merk: a.merk.trim(), serial_number: a.serial_number.trim(), kode_label: a.kode_label.trim(),
+      so_id: id, gudang, jenis, merk, serial_number: a.serial_number.trim(), kode_label: a.kode_label.trim(),
       kondisi: a.kondisi, qty: a.qty, lokasi: a.lokasi.trim(), keterangan: a.keterangan.trim(), created_by: by,
     }).returning("id").executeTakeFirstOrThrow();
     return { id: row.id };
@@ -470,6 +490,8 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
     await trx.updateTable("so_sesi").set({
       status: "selesai", finished_by: by, finished_at: new Date(), ringkasan: JSON.stringify({ ...ring, dilewati }),
     }).where("id", "=", id).execute();
+    // AT Lebih → Data Fisik (bagian AT Lebih, 1 baris per unit) sampai diakui dengan kode aset / dihapus.
+    await salinAtLebihDariSO(trx, id);
     return { ...ring, dilewati };
   });
 }

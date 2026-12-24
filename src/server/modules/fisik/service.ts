@@ -1,6 +1,7 @@
 import "server-only";
-import { sql } from "kysely";
+import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
+import type { DB } from "@/server/db/types";
 import { FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -9,7 +10,7 @@ import { FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
 // ══════════════════════════════════════════════════════════════════════════
 
 export class FisikError extends Error {
-  constructor(message: string, readonly status = 400) {
+  constructor(message: string, readonly status = 400, readonly extra?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -92,10 +93,16 @@ export async function updateFisik(
   const list = [...new Set(kodes.map((k) => k.trim()).filter(Boolean))];
   if (list.length === 0) throw new FisikError("Tidak ada kode aset yang dipilih.");
   if (patch.status && !FISIK_STATUS.includes(patch.status)) throw new FisikError("Status fisik tidak dikenal.");
+  return db.transaction().execute((trx) => updateFisikTrx(trx, list, patch, by, opts));
+}
+
+/** Inti updateFisik di dalam transaksi yang sudah ada (dipakai juga "akui AT Lebih" — src/server/modules/fisik/at-lebih.ts). */
+export async function updateFisikTrx(
+  trx: Transaction<DB>, list: string[], patch: FisikPatch, by: string, opts: { sumber?: "manual" | "so" | "sj"; ref?: string; catatan?: string } = {},
+): Promise<{ diubah: number }> {
   const sumber = opts.sumber ?? "manual";
   const ref = opts.ref ?? "";
-
-  return db.transaction().execute(async (trx) => {
+  {
     const ada = new Set((await trx.selectFrom("assets_raw").select("kode_asset").where("kode_asset", "in", list).execute()).map((r) => r.kode_asset));
     const tidakAda = list.filter((k) => !ada.has(k));
     if (tidakAda.length) throw new FisikError(`Kode tidak ada di DAT: ${tidakAda.slice(0, 5).join(", ")}${tidakAda.length > 5 ? ` (+${tidakAda.length - 5})` : ""}.`);
@@ -128,14 +135,14 @@ export async function updateFisik(
         await trx.insertInto("asset_fisik_log").values({
           kode_asset: kode, status_lama: old?.status ?? null, status_baru: status,
           lokasi_lama: old ? old.lokasi : null, lokasi_baru: lokasi,
-          catatan: [dipinjam ? `dipinjam ${peminjam}` : "", patch.keterangan !== undefined ? keterangan : ""].filter(Boolean).join(" · "),
+          catatan: [opts.catatan ?? "", dipinjam ? `dipinjam ${peminjam}` : "", patch.keterangan !== undefined ? keterangan : ""].filter(Boolean).join(" · "),
           sumber, ref, oleh: by,
         }).execute();
       }
       diubah++;
     }
     return { diubah };
-  });
+  }
 }
 
 export async function riwayatFisik(kode: string) {

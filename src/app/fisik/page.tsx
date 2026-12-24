@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import FisikSummary from "@/components/fisik/FisikSummary";
+import AtLebihFisik from "@/components/fisik/AtLebihFisik";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
 import { todayWib } from "@/lib/dates";
 
@@ -204,6 +205,8 @@ export default function DataFisikPage() {
               </span>
             </div>
           </section>
+
+          <AtLebihFisik onBerubah={(msg) => { setNotice(msg); load(); setRingkasanKey((k) => k + 1); }} />
         </main>
       </div>
 

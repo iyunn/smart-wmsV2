@@ -260,9 +260,32 @@ export interface SjTujuan {
   nama: string;
 }
 
+export interface FisikAtLebih {
+  alasan: Generated<string>;
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  ditindak_at: Timestamp | null;
+  ditindak_by: string | null;
+  gudang: Generated<string>;
+  id: Generated<string>;
+  jenis: string;
+  keterangan: Generated<string>;
+  kode_asset: string | null;
+  kode_label: Generated<string>;
+  kondisi: Generated<string>;
+  lokasi: Generated<string>;
+  merk: Generated<string>;
+  serial_number: Generated<string>;
+  so_at_lebih_id: string | null;
+  so_nomor: Generated<string>;
+  so_tanggal: string | null;
+  status: Generated<string>;
+}
+
 export interface SoAtLebih {
   created_at: Generated<Timestamp>;
   created_by: Generated<string>;
+  gudang: Generated<string>;
   id: Generated<string>;
   jenis: string;
   keterangan: Generated<string>;
@@ -413,6 +436,7 @@ export interface DB {
   pendingan_items: PendinganItems;
   sj_item_templates: SjItemTemplates;
   sj_tujuan: SjTujuan;
+  fisik_at_lebih: FisikAtLebih;
   so_at_lebih: SoAtLebih;
   so_item: SoItem;
   so_sesi: SoSesi;

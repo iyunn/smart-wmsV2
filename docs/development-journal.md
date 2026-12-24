@@ -4697,3 +4697,26 @@ status, isian petugas tidak ditimpa + konflik, dikosongkan tidak diisi ulang, st
 menulis ulang & tanpa riwayat, konflik dilewati). Freshness = finished_at, Sidebar segar setelah event. Regresi:
 konflik-fix 19/19, fix123 11/11, fisiksj 13/13, keterangan 9/9, hapus SO 9/9, M otomatis 9/9 (uji disesuaikan: aset
 non-alokasi yang punya status kini terisi). Vitest 101/101, tsc 0 error, kredit utuh.
+
+### 24 Des 2026 — Tahap 10s: AT Lebih berlanjut ke Data Fisik
+Catatan User Fillian (22 Des): jenis & merk AT Lebih dibuat dropdown sesuai database (seperti input Surat Jalan);
+setelah AT Lebih diinput tidak ada kelanjutannya. Keputusan Fillian: masuk halaman Fisik (bagian sendiri), ikut hitungan
+fisik bertag AT Lebih; user bebas menghapusnya atau mengakuinya dengan kode aset CGA.
+- Migrasi `0016_at_lebih_fisik`: `so_at_lebih.gudang`; tabel `fisik_at_lebih` (1 baris per unit; status aktif / diakui /
+  dihapus; kode_asset unik untuk yang diakui; jejak siapa & kapan). Backfill AT Lebih dari SO yang sudah selesai.
+- Input SO: Jenis & Merk = `<select>` dari master (`/api/sj/master/*`, hasil klasifikasi DAT); server menolak nilai di luar
+  daftar dan menyamakan ejaan dengan master. SO "Semua gudang" wajib memilih gudang per AT Lebih.
+- `selesaiSesi` → `salinAtLebihDariSO` (idempoten) di transaksi yang sama.
+- `src/server/modules/fisik/at-lebih.ts` + `/api/fisik/at-lebih`: daftar, Akui (kode harus ada di DAT; konfirmasi bila
+  kode sudah tercatat ada di gudang atau sedang dialokasikan; Data Fisik kode = kondisi & lokasi AT Lebih lewat
+  `updateFisikTrx`, riwayat "AT Lebih <SO> diakui", ref nomor SO), Hapus (alasan), Kembalikan. `updateFisik` dipecah:
+  inti `updateFisikTrx` bisa dipakai di transaksi lain (validasi sama).
+- Halaman /fisik: bagian AT Lebih (tab Belum ditindaklanjuti / Diakui / Dihapus, cari). Ringkasan Data Fisik: "+ n AT
+  Lebih" di judul & per gudang, kotak AT Lebih (per kondisi & gudang) dengan tautan tindak lanjut (dashboard → /fisik#at-lebih).
+[VERIFIKASI] Uji 20 skenario (jenis/merk di luar daftar ditolak, gudang wajib, ejaan master, dropdown UI, selesai → per
+unit, ringkasan, akui: luar DAT ditolak / konfirmasi kode Baik / aset Hilang ditemukan → status & lokasi + riwayat, 1 kode
+1 AT Lebih, diakui tak bisa dihapus, UI hapus+alasan / kembalikan / akui+konfirmasi, ringkasan berkurang). Validasi Data
+Fisik setelah refactor (D tanpa peminjam, kode luar DAT, panjang lokasi). Regresi: konflik-fix 19/19, fix123 11/11,
+fisiksj 13/13, dari Data Fisik 17/17, keterangan 9/9, hapus SO 9/9, regresi10n 12/12 (migrasi ulang 0013–0016).
+soapi.mjs / soselesai.mjs lama (10c) sudah tidak sesuai perilaku 10k/10q/10r & fixture → tidak dipakai lagi.
+Vitest 101/101, tsc 0 error, kredit utuh.

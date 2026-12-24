@@ -4770,3 +4770,17 @@ Catatan User Fillian (24 Des 19.14): tombol cukup ikon filter, di kiri & sejajar
 - Aktif = kotak filter terbuka atau ada filter. Klik saat aktif → semua filter kolom dikosongkan + kotak ditutup.
 [VERIFIKASI] rekapkat.js 21/21 (termasuk ikon sejajar di kiri, angka di ikon, tanpa "Hapus filter kolom", klik aktif →
 reset & tutup, dibuka lagi kosong). tsc 0 error.
+
+### 24 Des 2026 — Monitoring DAT: filter per kolom (judul tabel)
+Permintaan Fillian (24 Des 19.47): mekanisme filter header Rekap Alokasi juga di /monitoring.
+- `src/lib/monitoringFilter.ts`: `MonitoringFilters.kolom` + `KOLOM_MON` (Kat., Jenis, Merk, CGA, Kode Aset, Kode Tujuan
+  [kode atau nama toko], Deskripsi, Invoice No., Tgl Dokumen, Catatan, Fisik, Lokasi, Last Update [DD-MMM-YY]) diterapkan
+  di `filterAssets` dengan `cocokSemua` (DAN antar kolom, koma = ATAU, "=" sama persis) → layar, Export Excel, dan
+  Export PDF (server `dat-summary` kini juga membaca tanggal_dokumen & updated_at; body `kolom` divalidasi zod) identik.
+  `describeFilters` ikut menyebut filter kolom (judul PDF / nama file).
+- Halaman: ikon filter di kiri "Menampilkan … aset" (angka filter aktif di pojok), chip per kolom dengan ✕, baris kotak
+  di bawah judul kolom (Fisik = dropdown status), klik ikon saat aktif = reset & tutup, ikut Reset Filter. Kolom angka
+  (Qty, Perolehan, Tercatat) tanpa kotak.
+[VERIFIKASI] monitoringFilter.test.ts +2 (DAN / = / koma / fisik / tujuan / last update); monkolom.js 11/11 (ikon sejajar,
+live, DAN, PDF 200 + kolom asing 400, Excel, dropdown Fisik, reset via ikon, "=" kode, Reset Filter). Regresi monfisik /
+monchip / fix123 OK; note.js gagal sama di kode lama (fixture). Vitest 111/111, tsc 0 error.

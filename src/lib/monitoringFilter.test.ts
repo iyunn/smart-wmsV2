@@ -83,3 +83,24 @@ describe("kolom Fisik & Lokasi (Data Fisik)", () => {
     expect(describeFilters({ costCenter: "ALL", quickSearch: "", tags: [], fisik: "belum" })).toBe("Fisik: Belum dicek");
   });
 });
+
+describe("filter per kolom (judul tabel)", () => {
+  const base = { toko: "CGA1 - GUDANG", jenis: "PC", merk: "HP", kode_asset: "C06.000101", kategori_oracle: "C - PERALATAN KOMPUTER",
+    deskripsi: "PC HP", invoice_number: "INV1", catatan: "", kode_tujuan: "T00A", nama_tujuan: "Toko A", fisik: "baik" as const,
+    lokasi: "RAK 1", tanggal_dokumen: "2026-01-05", fisik_updated_at: "2026-12-24T03:00:00.000Z" };
+  const rows = [base, { ...base, kode_asset: "C06.000102", jenis: "PC ALL IN ONE", toko: "CGA2 - GUDANG", kode_tujuan: "", nama_tujuan: "", fisik: null, fisik_updated_at: null }];
+  const f = (kolom: Record<string, string>) => filterAssets(rows, { costCenter: "ALL", quickSearch: "", tags: [], kolom }).map((r) => r.kode_asset);
+  it("DAN antar kolom, = sama persis, koma = atau", () => {
+    expect(f({ jenis: "pc" })).toEqual(["C06.000101", "C06.000102"]);
+    expect(f({ jenis: "=pc" })).toEqual(["C06.000101"]);
+    expect(f({ jenis: "pc", cga: "cga2" })).toEqual(["C06.000102"]);
+    expect(f({ kode_asset: "101, 102" })).toHaveLength(2);
+  });
+  it("fisik, tujuan (kode/nama), last update (DD-MMM-YY)", () => {
+    expect(f({ fisik: "=b baik" })).toEqual(["C06.000101"]);
+    expect(f({ fisik: "=belum dicek" })).toEqual(["C06.000102"]);
+    expect(f({ kode_tujuan: "toko a" })).toEqual(["C06.000101"]);
+    expect(f({ last_update: "24-Des-26" })).toEqual(["C06.000101"]);
+    expect(f({ jenis: " " })).toHaveLength(2);
+  });
+});

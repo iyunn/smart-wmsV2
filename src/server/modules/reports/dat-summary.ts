@@ -24,6 +24,7 @@ export async function getDATSummary(costCenter: string | null, filters?: Monitor
     .select([
       "r.toko", "r.kategori_oracle", "r.kuantitas", "r.biaya_perolehan", "r.jumlah_tercatat", "c.jenis",
       "c.merk", "r.kode_asset", "r.deskripsi", "r.invoice_number", "n.catatan", "f.status as fisik", "f.lokasi",
+      "r.tanggal_dokumen", "f.updated_at as fisik_updated_at",
     ])
     // V1: toko ILIKE 'CGA1%' OR ... (awalan, tanpa beda huruf besar/kecil)
     .where((eb) => eb.or(centers.map((c) => eb("r.toko", "ilike", `${c.replace(/[\\%_]/g, "\\$&")}%`))))
@@ -49,6 +50,8 @@ export async function getDATSummary(costCenter: string | null, filters?: Monitor
           nama_tujuan: tujuan?.get(r.kode_asset ?? "")?.nama ?? "",
           fisik: (r.fisik as FisikStatus | null) ?? null,
           lokasi: r.lokasi ?? "",
+          tanggal_dokumen: r.tanggal_dokumen ?? "",
+          fisik_updated_at: r.fisik_updated_at ? new Date(r.fisik_updated_at as unknown as string).toISOString() : null,
         })),
         filters,
       ).map((v) => v.row)

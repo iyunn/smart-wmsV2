@@ -12,6 +12,8 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus } from "./fisik";
+import { cocokSemua } from "./filterKolom";
+import { tglPendekWib } from "./dates";
 
 export type CostCenter = "ALL" | "CGA1" | "CGA2" | "CGA3";
 export type SearchField = "all" | "jenis" | "merk" | "kode_asset" | "kategori_oracle" | "deskripsi" | "invoice_number" | "catatan" | "kode_tujuan" | "fisik" | "lokasi";
@@ -119,6 +121,38 @@ export interface FilterableAsset {
   fisik?: FisikStatus | null;
   /** Lokasi Data Fisik */
   lokasi?: string;
+  tanggal_dokumen?: string;
+  /** Data Fisik terakhir diperbarui (ISO) — kolom Last Update */
+  fisik_updated_at?: string | null;
+}
+
+/**
+ * Filter per kolom (judul tabel Monitoring DAT, sama dengan Rekap Alokasi — src/lib/filterKolom.ts): DAN antar kolom,
+ * koma = ATAU, awalan "=" = sama persis. Dipakai layar, Export Excel & Export PDF (server).
+ */
+export const KOLOM_MON = ["kategori", "jenis", "merk", "cga", "kode_asset", "kode_tujuan", "deskripsi", "invoice", "tgl_dokumen",
+  "catatan", "fisik", "lokasi", "last_update"] as const;
+export type KolomMon = (typeof KOLOM_MON)[number];
+export const KOLOM_MON_LABEL: Record<KolomMon, string> = {
+  kategori: "Kat.", jenis: "Jenis", merk: "Merk", cga: "CGA", kode_asset: "Kode Aset", kode_tujuan: "Kode Tujuan", deskripsi: "Deskripsi",
+  invoice: "Invoice No.", tgl_dokumen: "Tgl Dokumen", catatan: "Catatan", fisik: "Fisik", lokasi: "Lokasi", last_update: "Last Update",
+};
+function nilaiKolom<T extends FilterableAsset>(a: T, k: KolomMon, catatanOf: (a: T) => string): string {
+  switch (k) {
+    case "kategori":    return a.kategori_oracle;
+    case "jenis":       return a.jenis;
+    case "merk":        return a.merk;
+    case "cga":         return extractCGACode(a.toko);
+    case "kode_asset":  return a.kode_asset;
+    case "kode_tujuan": return `${a.kode_tujuan} ${a.nama_tujuan}`;
+    case "deskripsi":   return a.deskripsi;
+    case "invoice":     return a.invoice_number;
+    case "tgl_dokumen": return a.tanggal_dokumen ?? "";
+    case "catatan":     return catatanOf(a);
+    case "fisik":       return fisikTeks(a.fisik);
+    case "lokasi":      return a.lokasi ?? "";
+    case "last_update": return a.fisik_updated_at ? `${tglPendekWib(a.fisik_updated_at)} ${a.fisik_updated_at.slice(0, 10)}` : "";
+  }
 }
 
 export interface MonitoringFilters {
@@ -127,6 +161,8 @@ export interface MonitoringFilters {
   tags: FilterTag[];
   /** Filter chip Fisik (bawaan "all") */
   fisik?: FisikFilter;
+  /** Filter per kolom (judul tabel) */
+  kolom?: Partial<Record<KolomMon, string>>;
 }
 
 /** Teks status fisik untuk pencarian, mis. "B Baik" / "Belum dicek". */
@@ -191,6 +227,11 @@ export function filterAssets<T extends FilterableAsset>(
       }),
     );
   }
+
+  if (f.kolom && Object.values(f.kolom).some((v) => v?.trim())) {
+    const kolom = f.kolom;
+    result = result.filter((a) => cocokSemua<KolomMon>((k) => nilaiKolom(a, k, catatanOf), kolom));
+  }
   return result;
 }
 
@@ -201,5 +242,6 @@ export function describeFilters(f: MonitoringFilters): string {
   if (f.fisik && f.fisik !== "all") parts.push(`Fisik: ${FISIK_LABEL[f.fisik].label}`);
   if (f.quickSearch.trim()) parts.push(`Cari "${f.quickSearch.trim()}"`);
   for (const t of f.tags) parts.push(`${FIELD_LABEL[t.field]}: ${t.value}`);
+  for (const [k, v] of Object.entries(f.kolom ?? {}) as [KolomMon, string | undefined][]) if (v?.trim()) parts.push(`${KOLOM_MON_LABEL[k]}: ${v.trim()}`);
   return parts.join(" · ");
 }

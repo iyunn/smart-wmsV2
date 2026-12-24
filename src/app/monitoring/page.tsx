@@ -7,9 +7,20 @@ import { useMonitoring, useLPPMonitoring, type LPPRawItem } from "@/hooks/useMon
 import { exportMonitoringToExcel, buildMonitoringFilename } from "@/lib/monitoringExporter";
 import StagingTab from "@/components/StagingTab";
 import {
-  type CostCenter, type FilterTag, type FisikFilter, type MonitoringFilters, type SearchField,
-  FIELD_LABEL, FISIK_FILTERS, dedupeTags, describeFilters, extractCGACode, filterAssets, parseFlagQuery,
+  type CostCenter, type FilterTag, type FisikFilter, type KolomMon, type MonitoringFilters, type SearchField,
+  FIELD_LABEL, FISIK_FILTERS, KOLOM_MON_LABEL, dedupeTags, describeFilters, extractCGACode, filterAssets, fisikTeks, parseFlagQuery,
 } from "@/lib/monitoringFilter";
+import { filterAktif } from "@/lib/filterKolom";
+
+/** "=B Baik" (nilai dropdown Fisik) → "Baik" untuk chip. */
+const labelFisikFilter = (v: string) => {
+  const s = ([...FISIK_STATUS, null] as (FisikStatus | null)[]).find((x) => `=${fisikTeks(x)}` === v);
+  return s === undefined ? v : s ? FISIK_LABEL[s].label : FISIK_LABEL.belum.label;
+};
+
+// Filter per kolom (judul tabel) — urutan = urutan kolom tabel; null = kolom tanpa filter (angka).
+const KOLOM_TABEL: (KolomMon | null)[] = ["kategori", "jenis", "merk", "cga", "kode_asset", "kode_tujuan", "deskripsi", null, null, null,
+  "invoice", "tgl_dokumen", "catatan", "fisik", "lokasi", "last_update"];
 import { tglPendekWib, todayWib } from "@/lib/dates";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus } from "@/lib/fisik";
 import type { MonitoringAsset } from "@/hooks/useMonitoring";
@@ -548,6 +559,16 @@ export default function MonitoringPage() {
   const [quickSearch, setQuickSearch] = useState("");  // real-time search untuk mode "all"
   const [page, setPage]             = useState(1);
   const [sort, setSort]             = useState<SortState>({ key: null, dir: "asc" });
+  // Filter per kolom (sama dengan Rekap Alokasi): draft = isi kotak, diterapkan 250 ms setelah berhenti mengetik / Enter.
+  const [kolomBuka, setKolomBuka]     = useState(false);
+  const [kolomDraft, setKolomDraft]   = useState<Partial<Record<KolomMon, string>>>({});
+  const [kolomFilter, setKolomFilter] = useState<Partial<Record<KolomMon, string>>>({});
+  useEffect(() => {
+    const t = setTimeout(() => { setKolomFilter(kolomDraft); setPage(1); }, 250);
+    return () => clearTimeout(t);
+  }, [kolomDraft]);
+  const terapkanKolom = useCallback((f: Partial<Record<KolomMon, string>>) => { setKolomDraft(f); setKolomFilter(f); setPage(1); }, []);
+  const nKolom = filterAktif(kolomFilter);
 
   // State khusus tab LPP Monitoring (terpisah dari DAT agar tidak saling reset)
   const [lppCostCenter, setLppCostCenter] = useState<CostCenter>("ALL");
@@ -565,8 +586,8 @@ export default function MonitoringPage() {
   // Filter yang sama dipakai tabel, Export Excel, dan Export PDF (server) — src/lib/monitoringFilter.ts.
   const activeFilters = useMemo<MonitoringFilters>(() => {
     const live = parseFlagQuery(quickSearch, "all");
-    return { costCenter, quickSearch: live.rest, tags: dedupeTags([...filterTags, ...live.tags]), fisik: fisikF };
-  }, [costCenter, quickSearch, filterTags, fisikF]);
+    return { costCenter, quickSearch: live.rest, tags: dedupeTags([...filterTags, ...live.tags]), fisik: fisikF, kolom: kolomFilter };
+  }, [costCenter, quickSearch, filterTags, fisikF, kolomFilter]);
 
   // Jumlah per status fisik (dalam cost center terpilih) untuk chip filter Fisik
   const fisikCount = useMemo(() => {
@@ -677,6 +698,7 @@ export default function MonitoringPage() {
     setFilterTags([]);
     setQuickSearch("");
     setFisikF("all");
+    setKolomDraft({}); setKolomFilter({});
     setSort({ key: null, dir: "asc" });
     setResetKey(k => k + 1);  // force remount MultiFieldTagInput → selectedField balik ke "all"
     setPage(1);
@@ -710,7 +732,7 @@ export default function MonitoringPage() {
       const res = await fetch("/api/reports/dat-summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cost_center: activeFilters.costCenter, quick: activeFilters.quickSearch, tags: activeFilters.tags, fisik: activeFilters.fisik ?? "all" }),
+        body: JSON.stringify({ cost_center: activeFilters.costCenter, quick: activeFilters.quickSearch, tags: activeFilters.tags, fisik: activeFilters.fisik ?? "all", kolom: activeFilters.kolom ?? {} }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -756,7 +778,7 @@ export default function MonitoringPage() {
   const totalPerolehan = filtered.reduce((s, a) => s + a.biaya_perolehan, 0);
   const totalTercatat  = filtered.reduce((s, a) => s + a.jumlah_tercatat, 0);
 
-  const hasActiveFilter = costCenter !== "ALL" || filterTags.length > 0 || quickSearch.trim() !== "" || fisikF !== "all";
+  const hasActiveFilter = costCenter !== "ALL" || filterTags.length > 0 || quickSearch.trim() !== "" || fisikF !== "all" || nKolom > 0;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#080e18] text-white">
@@ -1014,8 +1036,26 @@ export default function MonitoringPage() {
                 ))}
               </div>
 
-              {/* Result info */}
+              {/* Result info + Filter kolom (ikon di kiri — sama dengan Rekap Alokasi). Nonaktif → klik = buka kotak filter di
+                  judul kolom; aktif (kotak terbuka / ada filter) → klik = reset semua filter kolom & tutup. */}
               <div className="mb-3 flex items-center justify-between text-[11px]">
+                <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
+                {(() => {
+                  const aktif = kolomBuka || nKolom > 0;
+                  return (
+                    <button
+                      onClick={() => { if (aktif) { terapkanKolom({}); setKolomBuka(false); } else setKolomBuka(true); }}
+                      aria-pressed={aktif} aria-label={aktif ? "Reset & tutup filter kolom" : "Filter kolom"} data-testid="btn-filter-kolom"
+                      title={aktif ? "Klik untuk reset semua filter kolom & menutupnya" : "Filter per kolom: kotak isian di bawah judul tiap kolom"}
+                      className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all ${aktif
+                        ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/50 hover:text-white/80"}`}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
+                      {nKolom > 0 && (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[9px] font-bold text-white">{nKolom}</span>
+                      )}
+                    </button>
+                  );
+                })()}
                 <p className="text-white/40">
                   Menampilkan{" "}
                   <span className="text-white/80 font-semibold">{sorted.length.toLocaleString()} aset</span>
@@ -1029,6 +1069,14 @@ export default function MonitoringPage() {
                     </span>
                   )}
                 </p>
+                {(Object.entries(kolomFilter) as [KolomMon, string][]).filter(([, v]) => v?.trim()).map(([k, v]) => (
+                  <span key={k} className="flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-200" data-testid="chip-kolom">
+                    <b className="uppercase tracking-wide">{KOLOM_MON_LABEL[k]}</b>: {k === "fisik" ? labelFisikFilter(v) : v}
+                    <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
+                  </span>
+                ))}
+                {kolomBuka && nKolom === 0 && <span className="text-[10px] text-white/35">Mengandung · koma = atau (C06.01, C06.02) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
+                </div>
               </div>
 
               {/* Table dengan horizontal scroll */}
@@ -1053,6 +1101,28 @@ export default function MonitoringPage() {
                       <SortableHeader label="Lokasi" sortKey="lokasi" currentSort={sort} onSort={handleSort} />
                       <SortableHeader label="Last Update" sortKey="fisik_updated_at" currentSort={sort} onSort={handleSort} />
                     </div>
+                    {kolomBuka && (
+                      <div className="grid grid-cols-[55px_140px_110px_70px_115px_95px_1fr_50px_110px_110px_150px_120px_150px_124px_150px_78px] gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2" data-testid="filter-kolom-row">
+                        {KOLOM_TABEL.map((k, i) => !k ? <span key={i} /> : k === "fisik" ? (
+                          <select key={k} value={kolomDraft.fisik ?? ""} aria-label="Filter Fisik"
+                            onChange={(e) => terapkanKolom({ ...kolomDraft, fisik: e.target.value })}
+                            className="w-full rounded-md border border-white/[0.08] bg-white/[0.04] px-1 py-1 text-[11px] text-white/80">
+                            <option value="">—</option>
+                            {([...FISIK_STATUS, null] as (FisikStatus | null)[]).map((s) => (
+                              <option key={s ?? "belum"} value={`=${fisikTeks(s)}`}>{s ? FISIK_LABEL[s].label : FISIK_LABEL.belum.label}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input key={k} value={kolomDraft[k] ?? ""} placeholder={KOLOM_MON_LABEL[k]} aria-label={`Filter ${KOLOM_MON_LABEL[k]}`}
+                            onChange={(e) => setKolomDraft((d) => ({ ...d, [k]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") terapkanKolom({ ...kolomDraft, [k]: e.currentTarget.value });
+                              if (e.key === "Escape") terapkanKolom({ ...kolomDraft, [k]: "" });
+                            }}
+                            className={`w-full min-w-0 rounded-md border px-2 py-1 text-[11px] normal-case tracking-normal text-white/80 placeholder:text-white/25 focus:outline-none focus:border-cyan-500/50 ${kolomFilter[k]?.trim() ? "border-cyan-500/40 bg-cyan-500/10" : "border-white/[0.08] bg-white/[0.04]"}`} />
+                        ))}
+                      </div>
+                    )}
 
                     {loading ? (
                       <div className="divide-y divide-white/5">

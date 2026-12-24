@@ -4,7 +4,7 @@ import { DATSummaryDocument } from "@/components/reports/DATSummaryDocument";
 import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
 import { getDATSummary } from "@/server/modules/reports/dat-summary";
-import { FISIK_FILTERS, type MonitoringFilters, TAG_FIELDS, describeFilters } from "@/lib/monitoringFilter";
+import { KOLOM_MON, FISIK_FILTERS, type MonitoringFilters, TAG_FIELDS, describeFilters } from "@/lib/monitoringFilter";
 import { todayWib } from "@/lib/dates";
 
 // GET  /api/reports/dat-summary?cost_center=ALL|CGA1|CGA2|CGA3 → PDF Rekap DAT (tanpa filter lain).
@@ -44,6 +44,8 @@ const Body = z.object({
   tags: z.array(z.object({ field: z.enum(TAG_FIELDS as [string, ...string[]]), value: z.string().trim().min(1).max(200) }).strict())
     .max(30).default([]),
   fisik: z.enum(FISIK_FILTERS as [string, ...string[]]).default("all"),
+  // filter per kolom (judul tabel) — sama dengan layar
+  kolom: z.partialRecord(z.enum(KOLOM_MON), z.string().max(200)).default({}),
 }).strict();
 
 export async function POST(req: Request) {
@@ -58,6 +60,7 @@ export async function POST(req: Request) {
       quickSearch: b.quick,
       tags: b.tags as MonitoringFilters["tags"],
       fisik: b.fisik as MonitoringFilters["fisik"],
+      kolom: b.kolom,
     });
   } catch (err) {
     return serverError("report/dat-summary", err);

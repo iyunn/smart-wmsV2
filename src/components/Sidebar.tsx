@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { useSession } from "@/components/SessionContext";
 import { MENU_TAGS, MENU_TAG_LABEL, type MenuTagKind, NAV_MENU, menuUntuk } from "@/lib/navMenu";
 import { KREDIT } from "@/lib/credit";
+import { FRESHNESS_EVENT } from "@/lib/freshness";
+
 
 // Hook ringan untuk timestamp upload DAT & LPP — dipanggil di Sidebar
 // supaya terlihat di semua halaman tanpa user harus buka Reconciliation.
@@ -15,10 +17,14 @@ function useFreshness() {
   const [versi, setVersi] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/freshness")
+    const muat = () => fetch("/api/freshness", { cache: "no-store" })
       .then(r => r.json())
       .then(j => { setDat(j.datLastUpload ?? null); setLpp(j.lppLastUpload ?? null); setVersi(j.versi ?? null); })
       .catch(() => {});
+    muat();
+    // dipicu halaman Upload setelah DAT / LPP berhasil di-upload
+    window.addEventListener(FRESHNESS_EVENT, muat);
+    return () => window.removeEventListener(FRESHNESS_EVENT, muat);
   }, []);
 
   return { dat, lpp, versi };

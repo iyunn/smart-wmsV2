@@ -4676,3 +4676,24 @@ Fillian (screenshot): klik R → isian Keterangan jadi kosong.
 [VERIFIKASI] Uji browser 9 skenario (R & B → catatan tetap tampil, hasil tersimpan, catatan Monitoring tidak berubah, ubah
 lokasi, Ctrl+Z, edit keterangan tetap tersimpan, reload). Kode lama: 3 gagal (bug terbukti), kode baru: 9/9. Regresi:
 konflik-fix 19/19, fix123 11/11, fisiksj 13/13, M otomatis 9/9, hapus SO 9/9. Vitest 101/101, tsc 0 error.
+
+### 24 Des 2026 — Tahap 10r: Hasil SO dari Data Fisik + waktu "DAT terakhir"
+Catatan User Fillian (22 Des): status diubah jadi Baik di /fisik, tetapi SO yang dibuka sesudahnya tidak otomatis B.
+Bukan bug — sejak 10c hasil SO sengaja dimulai kosong. Fillian memilih opsi B: semua aset yang punya status Data Fisik
+langsung berhasil status itu; Last Update tetap terlihat sehingga petugas tahu asalnya.
+- `isiOtomatis()` (service SO, dipanggil saat SO dibuka & setiap halaman isi SO dibuka, dalam transaksi yang mengunci sesi):
+  (1) baris `diisi_oleh = 'data fisik'` mengikuti status Data Fisik terkini; (2) M sistem tanpa alokasi dikosongkan;
+  (3) aset dialokasikan → M sistem (menang atas "dari Data Fisik"); (4) baris kosong belum ditinjau + punya status
+  Data Fisik → status itu (D ikut peminjam). Baris yang pernah diisi/dikosongkan petugas tidak disentuh.
+- Selesai SO: baris "dari Data Fisik" yang tidak disentuh petugas TIDAK ditulis ke Data Fisik (tanpa riwayat SO), jadi
+  Last Update tetap = kapan aset itu terakhir benar-benar dicek; tidak ikut aturan "dilewati"/konflik. KKSO cetak tetap
+  kosong untuk aset ini (hanya ✓ M alokasi), jadi hitung manual tidak terpengaruh.
+- Halaman isi SO: label "dari Data Fisik · update DD-MMM-YY" di baris; "Terakhir diisi" mengabaikan isian otomatis ini.
+- Catatan User 21 Des (jam "DAT terakhir" kurang akurat): Sidebar kini memakai waktu upload DAT selesai
+  (`dat_uploads.finished_at`, fallback `assets_raw.uploaded_at` untuk data impor V1) dan memuat ulang setelah upload
+  DAT/LPP berhasil (`src/lib/freshness.ts`, event `smartwms:freshness`) — sebelumnya Sidebar baru berubah setelah pindah halaman.
+[VERIFIKASI] Uji 17 skenario dari Data Fisik (B/R/H/D, kosong, prioritas M alokasi, ikut perubahan Fisik, aset baru diberi
+status, isian petugas tidak ditimpa + konflik, dikosongkan tidak diisi ulang, stabil, alokasi dilepas, selesai tidak
+menulis ulang & tanpa riwayat, konflik dilewati). Freshness = finished_at, Sidebar segar setelah event. Regresi:
+konflik-fix 19/19, fix123 11/11, fisiksj 13/13, keterangan 9/9, hapus SO 9/9, M otomatis 9/9 (uji disesuaikan: aset
+non-alokasi yang punya status kini terisi). Vitest 101/101, tsc 0 error, kredit utuh.

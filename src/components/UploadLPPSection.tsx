@@ -10,7 +10,8 @@
  *   4. Live progress UI
  */
 
-import { useState, useCallback, useRef, useReducer } from "react";
+import { useState, useCallback, useRef, useReducer, useEffect } from "react";
+import { segarkanFreshness } from "@/lib/freshness";
 import { parseLPPFiles, type LPPFileSummary } from "@/lib/lppParser";
 import { processLPPBatches, type LPPProcessSummary } from "@/lib/lppBatchProcessor";
 
@@ -97,6 +98,8 @@ const CGA_BADGE: Record<string, string> = {
 // ─── Component ───────────────────────────────────────────────────────────
 export default function UploadLPPSection() {
   const [state, dispatch] = useReducer(reducer, initialState);
+  // Sidebar "DAT/LPP terakhir" langsung ikut waktu upload ini.
+  useEffect(() => { if (state.phase === "success") segarkanFreshness(); }, [state.phase]);
   const [showWarnings, setShowWarnings] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);

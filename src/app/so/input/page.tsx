@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
+import { tglPendekWib } from "@/lib/dates";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
 import { GUDANG_WARNA_KELAS, SUMBER_FISIK_LABEL, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
@@ -136,7 +137,8 @@ function InputSO() {
   // Urutan sama dengan KKSO: jenis → merk → gudang → kode terbesar dulu.
   const items = useMemo(() => urutKKSO(data?.items ?? []), [data?.items]);
   // Keterangan last update: baris yang paling akhir diisi.
-  const terakhir = useMemo(() => items.reduce<SoItemRow | null>((a, i) => (i.diisi_at && (!a || i.diisi_at > (a.diisi_at ?? "")) ? i : a), null), [items]);
+  // "Terakhir diisi" = isian petugas / sistem; hasil "dari Data Fisik" (diambil otomatis) tidak dihitung.
+  const terakhir = useMemo(() => items.reduce<SoItemRow | null>((a, i) => (i.diisi_at && i.diisi_oleh !== "data fisik" && (!a || i.diisi_at > (a.diisi_at ?? "")) ? i : a), null), [items]);
   const ring = useMemo(() => {
     const r = { terisi: 0, per: Object.fromEntries(FISIK_STATUS.map((s) => [s, 0])) as Record<FisikStatus, number> };
     for (const i of items) if (i.hasil) { r.terisi++; r.per[i.hasil]++; }
@@ -477,7 +479,11 @@ function InputSO() {
                               ⚠ Sesudah dihitung berubah jadi {FISIK_LABEL[it.konflik.status].label} lewat {SUMBER_FISIK_LABEL[it.konflik.sumber] ?? it.konflik.sumber}
                             </span>
                           )}
-                          {it.hasil && it.diisi_at && <span className="block text-[10px] text-dim" title="Terakhir diisi">diisi {it.diisi_oleh} · {waktu(it.diisi_at)}</span>}
+                          {it.hasil && it.diisi_at && (it.diisi_oleh === "data fisik"
+                            ? <span className="block text-[10px] text-dim" data-testid="so-dari-fisik"
+                                title="Hasil diambil dari Data Fisik (halaman Fisik / Monitoring). Ubah bila kondisi di gudang berbeda. Bila tidak diubah, Data Fisik & Last Update-nya tidak ditimpa saat SO diselesaikan.">
+                                dari Data Fisik · update {tglPendekWib(it.fisik_update ?? "") || "—"}</span>
+                            : <span className="block text-[10px] text-dim" title="Terakhir diisi">diisi {it.diisi_oleh} · {waktu(it.diisi_at)}</span>)}
                           {it.hasil === "dipinjam" && pinjamFor !== it.kode_asset && (
                             <button type="button" disabled={terkunci} onClick={() => setPinjamFor(it.kode_asset)}
                               className="block truncate text-left text-[11px] text-plum-700" title="Ubah peminjam">→ {it.peminjam}</button>

@@ -31,6 +31,7 @@
  */
 
 import { useState, useCallback, useRef, useReducer, useEffect } from "react";
+import { segarkanFreshness } from "@/lib/freshness";
 import { parseTxtFile } from "@/lib/txtParser";
 import { processBatches } from "@/lib/batchProcessor";
 import type { PipelineState, PipelinePhase, ProcessSummary } from "@/lib/types";
@@ -338,6 +339,8 @@ function CommitSummary({ c }: { c: NonNullable<PipelineState["commit"]> }) {
 // ═══ KOMPONEN UTAMA — MULAI (baris 203-akhir) ══════════════════════════════
 export default function UploadSection() {
   const [state, dispatch] = useReducer(reducer, initialState);
+  // Sidebar "DAT/LPP terakhir" langsung ikut waktu upload ini.
+  useEffect(() => { if (state.phase === "success") segarkanFreshness(); }, [state.phase]);
   // inputRef menunjuk ke elemen input file yang disembunyikan. Tombol "Pilih File"
   // sebenarnya mengklik elemen itu dari balik layar.
   const inputRef = useRef<HTMLInputElement>(null);

@@ -20,7 +20,8 @@ import { latestTujuanByKode } from "@/server/modules/assets/queries";
 //
 // Bersinggungan dengan Rekap Alokasi (bedah 18 Des): aset yang sedang dialokasikan (SJ keluar terakhir, belum
 // mutasi Oracle) masih ada di DAT gudang → ikut SO, diberi tanda tujuan & otomatis berhasil M (sistem) — saat SO dibuka
-// DAN setiap halaman isi SO dibuka (sinkronAlokasiM, 0015: juga SO lama & alokasi baru); "Sisa = Baik"
+// DAN setiap halaman isi SO dibuka (isiOtomatis, 0015: juga SO lama & alokasi baru); aset lain berhasil status Data
+// Fisik-nya ("dari Data Fisik", 24 Des; tidak ditulis ulang saat selesai bila tidak disentuh petugas); "Sisa = Baik"
 // mengisinya M, bukan B. Saat selesai, baris yang Data Fisik-nya berubah lewat SJ / edit manual SESUDAH dihitung
 // DILEWATI (tidak ditimpa) dan dicatat; hasil SO yang sama dengan status dari SJ tidak merebut sumber "sj".
 // ══════════════════════════════════════════════════════════════════════════
@@ -118,38 +119,72 @@ export async function createSesi(input: { gudang: SoGudang; tanggal: string; pet
     if (n === 0) {
       throw new SOError(`Tidak ada aset ${input.gudang === "SEMUA" ? "" : input.gudang + " "}${jenis.length ? `berjenis ${jenis.join(", ")} ` : ""}di DAT.`, 409);
     }
-    // Aset yang sedang dialokasikan (SJ keluar) → hasil awal M oleh sistem; checker mengubah ke B bila barang masih ada.
-    const dialokasikan = [...(await latestTujuanByKode()).keys()];
-    let otomatisM = 0;
-    if (dialokasikan.length) {
-      const u = await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date(), alokasi_ditinjau: true })
-        .where("so_id", "=", sesi.id).where("kode_asset", "in", dialokasikan).executeTakeFirst();
-      otomatisM = Number(u.numUpdatedRows);
-    }
-    return { id: sesi.id, nomor: sesi.nomor, jumlah: n, otomatis_mutasi: otomatisM };
+    // Hasil awal otomatis: aset dialokasikan (SJ keluar) → M oleh sistem; aset lain yang punya status Data Fisik →
+    // status itu ("dari Data Fisik"). Petugas mengoreksi yang berbeda dengan kondisi di gudang.
+    const oto = await isiOtomatis(trx, sesi.id, [...(await latestTujuanByKode()).keys()]);
+    return { id: sesi.id, nomor: sesi.nomor, jumlah: n, otomatis_mutasi: oto.mutasi, dari_fisik: oto.dariFisik };
   });
 }
 
+/** Penanda baris yang hasilnya diambil dari Data Fisik (bukan dihitung petugas). */
+export const DARI_DATA_FISIK = "data fisik";
+
 /**
- * Sinkron hasil M otomatis dengan Rekap Alokasi selama SO berjalan (dipanggil saat halaman isi SO dibuka):
- *  - aset yang (kini) dialokasikan, hasil masih kosong & belum pernah ditinjau → M oleh sistem;
- *  - M oleh sistem yang alokasinya sudah tidak ada (SJ dihapus / dirilis) & belum disentuh user → dikosongkan lagi.
- * Baris yang hasilnya pernah diisi/dikosongkan user (alokasi_ditinjau) tidak diisi ulang.
+ * Hasil otomatis selama SO berjalan — dijalankan saat SO dibuka & setiap halaman isi SO dibuka, di dalam transaksi yang
+ * sudah mengunci sesi. Urutan (yang lebih atas menang):
+ *  1. baris "dari Data Fisik" mengikuti status Data Fisik terkini (diubah di Fisik/Monitoring/SJ selama SO berjalan);
+ *  2. M oleh sistem yang alokasinya sudah tidak ada (SJ dihapus / dirilis) & belum disentuh user → dikosongkan;
+ *  3. aset yang sedang dialokasikan (SJ keluar) → M oleh sistem (juga menggantikan baris "dari Data Fisik");
+ *  4. baris kosong yang belum pernah ditinjau & punya status Data Fisik → hasil = status itu ("dari Data Fisik",
+ *     keputusan Fillian 24 Des: opsi B — Last Update Data Fisik tetap terlihat di baris).
+ * Baris yang hasilnya pernah diisi / dikosongkan user (alokasi_ditinjau, diisi_oleh = username) tidak disentuh.
  */
-async function sinkronAlokasiM(id: string) {
+async function isiOtomatis(trx: Trx, id: string, dialokasikan: string[]) {
+  const now = new Date();
+  await sql`
+    with cur as (
+      select i.kode_asset, f.status, f.peminjam
+      from so_item i left join asset_fisik f on f.kode_asset = i.kode_asset
+      where i.so_id = ${id} and i.diisi_oleh = ${DARI_DATA_FISIK} and i.hasil is distinct from f.status
+    )
+    update so_item i set
+      hasil = cur.status,
+      peminjam = case when cur.status = 'dipinjam' then coalesce(cur.peminjam, '') else '' end,
+      diisi_oleh = case when cur.status is null then null else ${DARI_DATA_FISIK} end,
+      diisi_at = case when cur.status is null then null else ${now}::timestamptz end,
+      alokasi_ditinjau = cur.status is not null
+    from cur where i.so_id = ${id} and i.kode_asset = cur.kode_asset`.execute(trx);
+  let lepas = trx.updateTable("so_item").set({ hasil: null, diisi_oleh: null, diisi_at: null, alokasi_ditinjau: false })
+    .where("so_id", "=", id).where("diisi_oleh", "=", "sistem").where("hasil", "=", "mutasi");
+  if (dialokasikan.length) lepas = lepas.where("kode_asset", "not in", dialokasikan);
+  await lepas.execute();
+  let mutasi = 0;
+  if (dialokasikan.length) {
+    const u = await trx.updateTable("so_item").set({ hasil: "mutasi", peminjam: "", diisi_oleh: "sistem", diisi_at: now, alokasi_ditinjau: true })
+      .where("so_id", "=", id).where("kode_asset", "in", dialokasikan)
+      .where((eb) => eb.or([
+        eb.and([eb("hasil", "is", null), eb("alokasi_ditinjau", "=", false)]),
+        eb("diisi_oleh", "=", DARI_DATA_FISIK),
+      ]))
+      .executeTakeFirst();
+    mutasi = Number(u.numUpdatedRows);
+  }
+  const df = await sql`
+    update so_item i set hasil = f.status,
+      peminjam = case when f.status = 'dipinjam' then coalesce(f.peminjam, '') else '' end,
+      diisi_oleh = ${DARI_DATA_FISIK}, diisi_at = ${now}::timestamptz, alokasi_ditinjau = true
+    from asset_fisik f
+    where f.kode_asset = i.kode_asset and i.so_id = ${id} and i.hasil is null and not i.alokasi_ditinjau
+      and f.status is not null and not (f.status = 'dipinjam' and coalesce(f.peminjam, '') = '')`.execute(trx);
+  return { mutasi, dariFisik: Number(df.numAffectedRows ?? 0) };
+}
+
+async function sinkronOtomatis(id: string) {
   const dialokasikan = [...(await latestTujuanByKode()).keys()];
   await db.transaction().execute(async (trx) => {
     const s = await trx.selectFrom("so_sesi").select("status").where("id", "=", id).forUpdate().executeTakeFirst();
     if (s?.status !== "berjalan") return;
-    if (dialokasikan.length) {
-      await trx.updateTable("so_item").set({ hasil: "mutasi", diisi_oleh: "sistem", diisi_at: new Date(), alokasi_ditinjau: true })
-        .where("so_id", "=", id).where("hasil", "is", null).where("alokasi_ditinjau", "=", false)
-        .where("kode_asset", "in", dialokasikan).execute();
-    }
-    let lepas = trx.updateTable("so_item").set({ hasil: null, diisi_oleh: null, diisi_at: null, alokasi_ditinjau: false })
-      .where("so_id", "=", id).where("diisi_oleh", "=", "sistem").where("hasil", "=", "mutasi");
-    if (dialokasikan.length) lepas = lepas.where("kode_asset", "not in", dialokasikan);
-    await lepas.execute();
+    await isiOtomatis(trx, id, dialokasikan);
   });
 }
 
@@ -157,7 +192,7 @@ export async function getSesi(id: string) {
   const sesi = await db.selectFrom("so_sesi").selectAll().where("id", "=", id).where("dihapus_at", "is", null).executeTakeFirst();
   if (!sesi) throw new SOError("Sesi stock opname tidak ditemukan (mungkin sudah dihapus).", 404);
   const berjalan = sesi.status === "berjalan";
-  if (berjalan) await sinkronAlokasiM(id);
+  if (berjalan) await sinkronOtomatis(id);
   const [items, alokasi] = await Promise.all([
     db.selectFrom("so_item as i")
       .leftJoin("asset_notes as n", "n.kode_asset", "i.kode_asset")
@@ -175,7 +210,8 @@ export async function getSesi(id: string) {
     lokasi: i.lokasi, peminjam: i.peminjam,
     keterangan: berjalan ? (i.catatan ?? "") : i.keterangan, diisi_oleh: i.diisi_oleh, diisi_at: iso(i.diisi_at),
     alokasi: alokasi.get(i.kode_asset) ?? null,
-    konflik: berjalan && i.hasil && i.diisi_at && i.f_updated_at && i.f_sumber !== "so" && new Date(i.f_updated_at) > new Date(i.diisi_at)
+    fisik_update: iso(i.f_updated_at),
+    konflik: berjalan && i.hasil && i.diisi_oleh !== DARI_DATA_FISIK && i.diisi_at && i.f_updated_at && i.f_sumber !== "so" && new Date(i.f_updated_at) > new Date(i.diisi_at)
       ? { status: i.f_status as FisikStatus, sumber: i.f_sumber ?? "", at: iso(i.f_updated_at)! } : null,
   }));
   const tersimpan = (sesi.ringkasan ?? null) as { dilewati?: SoDilewati[] } | null;
@@ -387,6 +423,7 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
       select i.kode_asset, i.hasil, f.status, f.sumber, f.updated_at
       from so_item i join asset_fisik f on f.kode_asset = i.kode_asset
       where i.so_id = ${id} and i.hasil is not null and i.diisi_at is not null
+        and i.diisi_oleh is distinct from ${DARI_DATA_FISIK}
         and f.sumber <> 'so' and f.updated_at > i.diisi_at
       order by i.kode_asset`.execute(trx);
     const dilewati: SoDilewati[] = lewat.rows.map((r) => ({
@@ -408,12 +445,16 @@ export async function selesaiSesi(id: string, by: string, izinkanKosong: boolean
              'so', ${s.nomor}, ${by}
       from so_item i left join asset_fisik f on f.kode_asset = i.kode_asset
       where i.so_id = ${id} and i.hasil is not null and not (i.kode_asset = any(${skip}::text[]))
+        and i.diisi_oleh is distinct from ${DARI_DATA_FISIK}
         and (f.status is distinct from i.hasil or (i.lokasi <> '' and i.lokasi is distinct from f.lokasi) or i.keterangan <> '')`.execute(trx);
     await sql`
       insert into asset_fisik (kode_asset, status, lokasi, peminjam, dipinjam_sejak, keterangan, sumber, updated_by, updated_at)
       select i.kode_asset, i.hasil, i.lokasi, case when i.hasil = 'dipinjam' then i.peminjam else '' end,
              case when i.hasil = 'dipinjam' then ${s.tanggal}::date end, i.keterangan, 'so', ${by}, now()
       from so_item i where i.so_id = ${id} and i.hasil is not null and not (i.kode_asset = any(${skip}::text[]))
+        -- hasil "dari Data Fisik" yang tidak disentuh petugas = Data Fisik itu sendiri → tidak ditulis ulang, sehingga
+        -- Last Update tetap menunjukkan kapan aset itu terakhir benar-benar dicek.
+        and i.diisi_oleh is distinct from ${DARI_DATA_FISIK}
       on conflict (kode_asset) do update set
         status = excluded.status,
         lokasi = case when excluded.lokasi <> '' then excluded.lokasi else asset_fisik.lokasi end,

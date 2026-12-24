@@ -8,10 +8,16 @@ import type { FisikStatus } from "@/lib/fisik";
 
 /** Timestamp upload terakhir DAT & LPP (Sidebar). */
 export async function getFreshness() {
-  const [dat, lpp] = await Promise.all([
+  const [log, dat, lpp] = await Promise.all([
+    // Waktu upload DAT = saat upload diselesaikan (riwayat dat_uploads, timestamptz) — Catatan User 21 Des.
+    db.selectFrom("dat_uploads").select((eb) => eb.fn.max("finished_at").as("t")).where("status", "=", "selesai").executeTakeFirst(),
     db.selectFrom("assets_raw").select((eb) => eb.fn.max("uploaded_at").as("t")).executeTakeFirst(),
     db.selectFrom("lpp_raw").select((eb) => eb.fn.max("uploaded_at").as("t")).executeTakeFirst(),
   ]);
+  if (log?.t != null) {
+    return { datLastUpload: new Date(log.t as unknown as string).toISOString(), lppLastUpload: lpp?.t ?? null };
+  }
+  // Belum ada riwayat upload (data hasil impor V1) → pakai assets_raw.uploaded_at.
   // assets_raw.uploaded_at = timestamp TANPA zona berisi jam UTC (D-22). Tanpa akhiran "Z" browser
   // membacanya sebagai jam lokal → Sidebar "DAT terakhir" mundur 7 jam (9r). lpp_raw sudah timestamptz.
   const datT = dat?.t == null ? null : String(dat.t);

@@ -526,6 +526,11 @@ berisi posisi barang), bukan penanda barang terpakai.
   sebagai penanda (`dihapus_at/by`, migrasi 0014) supaya nomor SO tidak dipakai ulang. SO Berjalan/Selesai tidak bisa dihapus.
 - Perbaikan: hasil M otomatis untuk aset dialokasikan kini juga pada SO yang sudah berjalan (SO lama / alokasi baru),
   disinkronkan setiap halaman isi SO dibuka (`so_item.alokasi_ditinjau`, migrasi 0015).
+- 10r ✅ (kode) Hasil SO "dari Data Fisik": aset yang punya status Data Fisik langsung berhasil status itu (opsi B,
+  24 Des), mengikuti perubahan Fisik selama SO berjalan, tidak ditulis ulang saat selesai bila tidak disentuh petugas.
+  Sidebar "DAT terakhir" = waktu upload selesai (`dat_uploads.finished_at`) & langsung segar setelah upload.
+- 10s (rencana) AT Lebih: jenis/merk dropdown dari database; setelah SO selesai masuk halaman Fisik (bagian sendiri,
+  ikut jumlah fisik bertag AT Lebih) — bisa dihapus atau diakui dengan kode aset CGA.
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

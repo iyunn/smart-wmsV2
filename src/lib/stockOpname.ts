@@ -11,6 +11,8 @@ export interface SoItemRow {
   diisi_oleh: string | null; diisi_at: string | null;
   /** Sedang dialokasikan: SJ keluar terakhir untuk kode ini (dibaca langsung, bukan snapshot). */
   alokasi?: SoAlokasi | null;
+  /** Last Update Data Fisik aset ini (ditampilkan untuk hasil "dari Data Fisik"). */
+  fisik_update?: string | null;
   /** Data Fisik berubah (Surat Jalan / manual) SESUDAH baris ini dihitung → dilewati saat SO diselesaikan. */
   konflik?: SoKonflik | null;
 }

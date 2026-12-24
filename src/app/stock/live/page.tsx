@@ -2,7 +2,8 @@
 
 /**
  * Live Stock — halaman idle/screensaver.
- * Menampilkan stock per Jenis Barang (akumulasi CGA1 + CGA2, CGA3 dikecualikan).
+ * Menampilkan stock per Jenis Barang (akumulasi CGA1 + CGA2; CGA3 = calon musnah, tampil sebagai kartu terpisah dan
+ * tidak ikut total / tersedia / %). Panel "DAT vs Fisik" per jenis + pie kecil komposisi CGA1/CGA2/CGA3 (24 Des).
  *
  * Layout:
  *   - Kiri: tabel list Jenis + jumlah item (klik untuk pilih)
@@ -23,6 +24,12 @@ import ThemeToggle from "@/components/ThemeToggle";
 import {
   PieChart, Pie, Cell,
 } from "recharts";
+import { KELOMPOK, type KelompokId } from "@/lib/fisikSummary";
+import { tglPendekWib } from "@/lib/dates";
+
+type FisikPerStatus = Record<"baik" | "mutasi" | "hilang" | "rusak" | "service" | "dipinjam" | "belum", number>;
+const kelompokDari = (f: FisikPerStatus): Record<KelompokId, number> =>
+  Object.fromEntries(KELOMPOK.map((k) => [k.id, k.status.reduce((n, s) => n + (f[s as keyof FisikPerStatus] ?? 0), 0)])) as Record<KelompokId, number>;
 
 interface MerkCount { merk: string; count: number }
 interface SubCoceCount { subCoce: string; count: number }
@@ -43,6 +50,8 @@ interface JenisStock {
   /** siap kirim: tidak dialokasikan & Data Fisik Baik / belum dicek (opsi A, bedah 18 Des) */
   tersedia: number; tersediaCga1: number; tersediaCga2: number;
   dialokasikan: number; fisikBermasalah: number;
+  cga3: number; nonProdsusCga3: number; prodsusCga3: number;
+  fisik: FisikPerStatus; atLebih: number; terakhirDicek: string | null;
 }
 interface LiveStockData {
   jenisList: JenisStock[];
@@ -50,6 +59,9 @@ interface LiveStockData {
   totalTersedia: number;
   totalCGA1: number;
   totalCGA2: number;
+  totalCGA3: number;
+  fisikTotal: FisikPerStatus | null;
+  atLebihTotal: number;
   updatedAt: string | null;
 }
 
@@ -124,6 +136,9 @@ function LiveStockPage() {
           totalTersedia: json.totalTersedia ?? 0,
           totalCGA1: json.totalCGA1 ?? 0,
           totalCGA2: json.totalCGA2 ?? 0,
+          totalCGA3: json.totalCGA3 ?? 0,
+          fisikTotal: json.fisikTotal ?? null,
+          atLebihTotal: json.atLebihTotal ?? 0,
           updatedAt: json.updatedAt ?? null,
         });
       }
@@ -272,6 +287,11 @@ function LiveStockPage() {
               <span className="text-[15px]" style={{ color: "var(--text-muted)" }}>
                 Live Stock — CGA1 + CGA2 · DAT update: {formatUpdatedAt(data?.updatedAt ?? null)}
                 {data && <> · stok DAT {data.totalStock.toLocaleString()} · <b data-testid="ls-total-tersedia">tersedia {data.totalTersedia.toLocaleString()}</b></>}
+                {data?.fisikTotal && (() => {
+                  const k = kelompokDari(data.fisikTotal);
+                  return <> · <span data-testid="ls-header-fisik">ada di gudang {(k.baik + k.rs).toLocaleString()}{data.atLebihTotal > 0 && ` + ${data.atLebihTotal} AT Lebih`}</span></>;
+                })()}
+                {data && data.totalCGA3 > 0 && <> · CGA3 {data.totalCGA3.toLocaleString()} (di luar stok)</>}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -413,20 +433,25 @@ function LiveStockPage() {
                             {selected.fisikBermasalah > 0 && <> · fisik bukan Baik {selected.fisikBermasalah.toLocaleString()}</>}
                           </span>
                         </div>
-                        <h2 className="mt-[clamp(0.5rem,1.5vmin,1.25rem)] font-bold leading-tight break-words" style={{ color: "var(--text)", fontSize: "clamp(1.5rem, 3.5vw, 3rem)" }}>
+                        <h2 className="mt-[clamp(0.5rem,1.5vmin,1.25rem)] font-bold leading-tight [overflow-wrap:normal] [word-break:normal]" style={{ color: "var(--text)", fontSize: "clamp(1.4rem, 2.6vw, 3rem)" }}>
                           {selected.jenis}
                         </h2>
                         <p className="text-[16px] mt-1.5" style={{ color: "var(--text-dim)" }}>
                           {selected.kategori}
                         </p>
+                        {/* layar < 1536 px: pie kecil versi ringkas di bawah nama jenis */}
+                        <MiniPieCGA cga1={selected.cga1} cga2={selected.cga2} cga3={selected.cga3} varian="ringkas" />
                       </div>
 
+                      {/* Pie kecil: komposisi CGA1 / CGA2 / CGA3 jenis terpilih (mengisi ruang kosong) */}
+                      <MiniPieCGA cga1={selected.cga1} cga2={selected.cga2} cga3={selected.cga3} varian="besar" />
+
                       {/* Kolom kanan: LIVE STOCK label di ATAS, pie di bawahnya */}
-                      <div className="flex flex-col items-center w-[clamp(140px,26vw,300px)] shrink-0">
+                      <div className="flex flex-col items-center w-[clamp(120px,18vw,300px)] shrink-0">
                         <span className="font-bold tracking-tight mb-3" style={{ color: "var(--text)", fontSize: "clamp(1.6rem, 2.6vw, 2.2rem)" }}>
                           LIVE STOCK
                         </span>
-                        <div ref={pieBoxRef} className="relative w-full max-w-[300px] aspect-square mx-auto">
+                        <div ref={pieBoxRef} className="relative w-full max-w-[300px] aspect-square mx-auto" title={`${selected.total.toLocaleString()} item ${selected.jenis} dari total ${totalCGADisplay.toLocaleString()} item seluruh jenis (CGA1 + CGA2)`}>
                           <PieChart width={pieSize} height={pieSize}>
                             <Pie
                               data={pieData} dataKey="value" nameKey="name"
@@ -458,6 +483,7 @@ function LiveStockPage() {
                         value={selected.nonProdsus}
                         cga1={selected.nonProdsusCga1}
                         cga2={selected.nonProdsusCga2}
+                        cga3={selected.nonProdsusCga3}
                       />
                       {/* PRODSUS */}
                       <ProdsusBlock
@@ -465,6 +491,7 @@ function LiveStockPage() {
                         value={selected.prodsus}
                         cga1={selected.prodsusCga1}
                         cga2={selected.prodsusCga2}
+                        cga3={selected.prodsusCga3}
                       />
                       {/* LIST PRODSUS */}
                       <div className="rounded-xl border flex flex-col overflow-hidden"
@@ -500,15 +527,10 @@ function LiveStockPage() {
                       </div>
                     </div>
 
-                    {/* Legend proporsi */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-[clamp(0.75rem,2vmin,1.75rem)] text-[clamp(12px,1.2vw,15px)]" style={{ color: "var(--text-muted)" }}>
-                      <span className="font-mono font-semibold" style={{ color: "var(--accent)" }}>{selected.total.toLocaleString()}</span>
-                      <span>item</span>
-                      <span className="font-medium" style={{ color: "var(--accent)" }}>{selected.jenis}</span>
-                      <span>dari total</span>
-                      <span className="font-mono font-semibold" style={{ color: "var(--text)" }}>{totalCGADisplay.toLocaleString()}</span>
-                      <span>item seluruh jenis</span>
-                    </div>
+                    {/* DAT vs Fisik (hasil SO / Data Fisik) */}
+                    <DatVsFisik j={selected} />
+
+                    {/* (Legend "x item dari total" dipindah ke tooltip pie besar — ruang untuk panel DAT vs Fisik) */}
                   </div>
 
                   {/* Kolom kanan: List Merk (atas) + Top 10 (bawah) */}
@@ -588,35 +610,133 @@ function LiveStockPage() {
   );
 }
 
-// Block angka besar NON-PRODSUS / PRODSUS dengan CGA1/CGA2 cards
-const ProdsusBlock = ({ label, value, cga1, cga2 }: { label: string; value: number; cga1: number; cga2: number }) => (
-  <div className="flex flex-col">
+// Block angka besar NON-PRODSUS / PRODSUS + kartu CGA1 / CGA2 / CGA3 (berjajar, teks besar — Catatan User 24 Des).
+// CGA3 (calon musnah) tidak ikut angka besar; kartunya bergaris putus-putus + "di luar stok".
+const ProdsusBlock = ({ label, value, cga1, cga2, cga3 }: { label: string; value: number; cga1: number; cga2: number; cga3: number }) => (
+  <div className="flex flex-col min-w-0">
     <p className="font-bold tracking-tight mb-2" style={{ color: "var(--text)", fontSize: "clamp(1.3rem, 2vw, 1.75rem)" }}>{label}</p>
-    <div className="flex items-baseline gap-2 mb-4">
+    <div className="flex items-baseline gap-2 mb-2">
       <span className="font-mono font-bold leading-none tabular-nums"
-        style={{ color: "var(--accent)", fontSize: "clamp(2.5rem, 7vmin, 5rem)" }}>
+        style={{ color: "var(--accent)", fontSize: "clamp(2.2rem, 6vmin, 4.25rem)" }}>
         {value.toLocaleString()}
       </span>
       <span className="text-[15px]" style={{ color: "var(--text-dim)" }}>item</span>
     </div>
-    <div className="flex flex-col gap-2.5">
-      <div className="rounded-lg border px-4 py-2.5" style={{ borderColor: "var(--border)", background: "var(--surface-2)" }}>
-        <div className="flex items-center gap-1.5 mb-1">
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--cga1)" }} />
-          <span className="text-[10px] uppercase tracking-widest" style={{ color: "var(--text-muted)" }}>CGA1</span>
+    <div className="grid grid-cols-3 gap-2">
+      {([["CGA1", cga1, "var(--cga1)"], ["CGA2", cga2, "var(--cga2)"], ["CGA3", cga3, "var(--cga3)"]] as const).map(([g, n, w]) => (
+        <div key={g} className={`rounded-lg border px-3 py-2 min-w-0 ${g === "CGA3" ? "border-dashed" : ""}`}
+          style={{ borderColor: "var(--border)", background: "var(--surface-2)" }} data-testid={`ls-kartu-${g}`}
+          title={g === "CGA3" ? "CGA3 = calon musnah, tidak dihitung di total stok" : undefined}>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: w }} />
+            <span className="text-[clamp(12px,1vw,14px)] font-bold tracking-wider" style={{ color: w }}>{g}</span>
+          </div>
+          <span className="flex items-baseline gap-1.5">
+            <span className="font-mono font-bold tabular-nums leading-tight text-[clamp(22px,2.2vw,32px)]"
+              style={{ color: g === "CGA3" ? "var(--text-muted)" : "var(--text)" }}>{n.toLocaleString()}</span>
+            {g === "CGA3" && <span className="text-[10px] leading-tight" style={{ color: "var(--text-dim)" }}>di luar stok</span>}
+          </span>
         </div>
-        <span className="font-mono font-semibold text-[20px]" style={{ color: "var(--text)" }}>{cga1.toLocaleString()}</span>
-      </div>
-      <div className="rounded-lg border px-4 py-2.5" style={{ borderColor: "var(--border)", background: "var(--surface-2)" }}>
-        <div className="flex items-center gap-1.5 mb-1">
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--cga2)" }} />
-          <span className="text-[10px] uppercase tracking-widest" style={{ color: "var(--text-muted)" }}>CGA2</span>
-        </div>
-        <span className="font-mono font-semibold text-[20px]" style={{ color: "var(--text)" }}>{cga2.toLocaleString()}</span>
-      </div>
+      ))}
     </div>
   </div>
 );
+
+// Pie kecil komposisi gudang untuk jenis terpilih — basis CGA1 + CGA2 + CGA3.
+// varian "besar" = di ruang kosong antara angka besar & LIVE STOCK (layar ≥ 1536 px); "ringkas" = di bawah nama jenis.
+const MiniPieCGA = ({ cga1, cga2, cga3, varian }: { cga1: number; cga2: number; cga3: number; varian: "besar" | "ringkas" }) => {
+  const total = cga1 + cga2 + cga3;
+  if (total === 0) return null;
+  const data = [{ g: "CGA1", n: cga1, w: "var(--cga1)" }, { g: "CGA2", n: cga2, w: "var(--cga2)" }, { g: "CGA3", n: cga3, w: "var(--cga3)" }];
+  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  const besar = varian === "besar";
+  const ukuran = besar ? 128 : 64;
+  return (
+    <div className={besar ? "hidden 2xl:flex shrink-0 flex-col items-center self-center gap-2" : "mt-3 flex 2xl:hidden items-center gap-3"}
+      data-testid={`ls-mini-pie-${varian}`} aria-label="Komposisi gudang">
+      {besar && <span className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "var(--text-muted)" }}>Per gudang</span>}
+      <PieChart width={ukuran} height={ukuran}>
+        <Pie data={data.filter((d) => d.n > 0)} dataKey="n" nameKey="g" cx="50%" cy="50%" innerRadius={ukuran * 0.27} outerRadius={ukuran * 0.47}
+          startAngle={90} endAngle={-270} stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}>
+          {data.filter((d) => d.n > 0).map((d) => <Cell key={d.g} fill={d.w} />)}
+        </Pie>
+      </PieChart>
+      <div className={besar ? "flex flex-col gap-0.5" : "flex flex-col gap-0"}>
+        {data.map((d) => (
+          <span key={d.g} className="flex items-center gap-1.5 whitespace-nowrap text-[13px] tabular-nums" style={{ color: "var(--text-muted)" }}>
+            <span className="w-2 h-2 rounded-full" style={{ background: d.w }} />
+            <b style={{ color: "var(--text)" }}>{d.g}</b> {d.n.toLocaleString()} · {pct(d.n)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// DAT vs Fisik untuk jenis terpilih (aset CGA1 + CGA2): ada di gudang = Baik + Rusak + Service; selisih = Dipinjam +
+// Mutasi + Hilang + Belum dicek. AT Lebih = fisik ada tetapi tidak ada di DAT. Warna = Ringkasan Data Fisik.
+const DatVsFisik = ({ j }: { j: JenisStock }) => {
+  const k = kelompokDari(j.fisik);
+  const ada = k.baik + k.rs;
+  const selisih = j.total - ada;
+  const dicek = j.total - k.belum;
+  const pctDicek = j.total > 0 ? Math.round((dicek / j.total) * 100) : 0;
+  const Tile = ({ judul, nilai, ket, warna, id }: { judul: string; nilai: string; ket: string; warna?: string; id: string }) => (
+    <div className="rounded-lg border px-3 py-2 min-w-0" style={{ borderColor: "var(--border)", background: "var(--surface-2)" }} data-testid={id}>
+      <p className="text-[clamp(11px,0.9vw,13px)] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>{judul}</p>
+      <p className="flex items-baseline gap-2 min-w-0">
+        <span className="font-mono font-bold tabular-nums leading-tight text-[clamp(22px,2.2vw,30px)]" style={{ color: warna ?? "var(--text)" }}>{nilai}</span>
+        <span className="text-[clamp(11px,0.85vw,13px)] truncate" style={{ color: "var(--text-dim)" }} title={ket}>{ket}</span>
+      </p>
+    </div>
+  );
+  return (
+    <section className="fs-chart mt-[clamp(0.75rem,2vmin,1.5rem)] rounded-xl border p-[clamp(0.75rem,1.2vw,1.25rem)]"
+      style={{ borderColor: "var(--border)", background: "var(--surface)" }} data-testid="ls-dat-fisik" aria-label="DAT vs Fisik">
+      {/* warna status = Ringkasan Data Fisik (src/components/fisik/FisikSummary.tsx) */}
+      <style>{`
+        .fs-chart { --fs-baik:#2E7D55; --fs-mutasi:#2F6FE8; --fs-rs:#E39B2D; --fs-dipinjam:#7650BD; --fs-hilang:#D4483B; --fs-belum:var(--line-strong); }
+        .dark .fs-chart { --fs-baik:#4FA67A; --fs-mutasi:#3F6FD8; --fs-rs:#C4862A; --fs-dipinjam:#7652BE; --fs-hilang:#D45A4D; }
+      `}</style>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="font-bold tracking-tight" style={{ color: "var(--text)", fontSize: "clamp(1.1rem, 1.6vw, 1.5rem)" }}>DAT vs FISIK</p>
+        <p className="text-[clamp(12px,1vw,14px)]" style={{ color: "var(--text-muted)" }}>
+          CGA1 + CGA2 · sudah dicek <b style={{ color: "var(--text)" }}>{pctDicek}%</b>
+          {j.terakhirDicek && <> · terakhir dicek <b style={{ color: "var(--text)" }}>{tglPendekWib(j.terakhirDicek)}</b></>}
+        </p>
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        <Tile id="ls-df-dat" judul="Data (DAT)" nilai={j.total.toLocaleString()} ket="tercatat" />
+        <Tile id="ls-df-ada" judul="Ada di gudang" nilai={ada.toLocaleString()} warna="var(--cga1)"
+          ket={k.rs > 0 ? `Baik ${k.baik} · R/S ${k.rs}` : `Baik ${k.baik}`} />
+        <Tile id="ls-df-selisih" judul="Selisih" nilai={selisih.toLocaleString()} warna={selisih > 0 ? "var(--cga2)" : undefined}
+          ket={([["Dipinjam", k.dipinjam], ["Mutasi", k.mutasi], ["Hilang", k.hilang], ["Belum dicek", k.belum]] as const)
+            .filter(([, n]) => n > 0).map(([l, n]) => `${l} ${n}`).join(" · ") || "cocok"} />
+        <Tile id="ls-df-atlebih" judul="AT Lebih" nilai={j.atLebih > 0 ? `+${j.atLebih}` : "0"} warna={j.atLebih > 0 ? "var(--plum-700)" : undefined}
+          ket="tanpa DAT" />
+      </div>
+      {j.total > 0 && (
+        <>
+          <div className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full gap-[2px]" style={{ background: "var(--surface-3)" }} role="img"
+            aria-label={KELOMPOK.map((x) => `${x.label} ${k[x.id]}`).join(", ")}>
+            {KELOMPOK.filter((x) => k[x.id] > 0).map((x) => (
+              <div key={x.id} className="h-full first:rounded-l-full last:rounded-r-full" title={`${x.label} ${k[x.id]}`}
+                style={{ width: `${(k[x.id] / j.total) * 100}%`, background: `var(--fs-${x.id})` }} />
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+            {KELOMPOK.map((x) => (
+              <span key={x.id} className="inline-flex items-center gap-1.5 text-[clamp(12px,0.95vw,14px)]" style={{ color: "var(--text-muted)" }}>
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: `var(--fs-${x.id})` }} aria-hidden="true" />
+                {x.label} <b className="tabular-nums" style={{ color: "var(--text)" }}>{k[x.id].toLocaleString()}</b>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+};
 
 const PlayIcon = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>

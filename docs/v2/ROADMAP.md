@@ -535,6 +535,8 @@ berisi posisi barang), bukan penanda barang terpakai.
 - 10t ✅ (kode) Rekap Alokasi: kategori item AT ber-kode dari kode asetnya di DAT, selain itu dari jenis (tanpa beda
   huruf/spasi); chip "Tanpa kategori" & "Jenis ≠ DAT"; ejaan jenis/merk SJ disamakan dengan master saat disimpan; tanda
   "Jenis baru — tanpa kategori" di form SJ; Filter kolom di judul tabel (DAN antar kolom, koma = atau, "=" sama persis).
+- 10u ✅ (kode) Live Stock: panel DAT vs Fisik per jenis (DAT · ada di gudang B+R+S · selisih D/M/H/belum · AT Lebih
+  + bar kondisi), kartu CGA1/CGA2/CGA3 berjajar & lebih besar (CGA3 terpisah, di luar total), pie kecil per gudang.
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

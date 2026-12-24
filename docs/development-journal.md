@@ -4744,3 +4744,20 @@ dari satu kategori → kategori terbanyak, walau kode asetnya jelas.
 chip Tanpa kategori & Jenis ≠ DAT, filter kolom DAN / live / chip / koma / = / Esc / ✕ / Reset). Tanda jenis baru di
 form Buat & Penerimaan (edit). Regresi: konflik-fix 19/19, fix123 11/11, fisiksj 13/13, dari Data Fisik 17/17, AT Lebih
 20/20. Uji UI lama draft/edit/kode.js gagal sama persis di kode sebelum perubahan (usang). Vitest 109/109, tsc 0 error.
+
+### 24 Des 2026 — Tahap 10u: Live Stock — DAT vs Fisik, CGA3, pie per gudang
+Catatan User Fillian (24 Des): perbandingan DAT vs Fisik + summary kondisi (hasil SO) di Live Stock, teks kartu CGA1/CGA2
+terlalu kecil, tambah CGA3. Keputusan: CGA3 kartu terpisah (tidak ikut Total Stock / Tersedia / % pie); panel di detail
+jenis; tambah pie kecil persentase CGA1/CGA2/CGA3 jenis aktif di ruang kosong.
+- `reports/stock-live.ts`: baris CGA3 ikut dibaca tetapi hanya ke `cga3 / nonProdsusCga3 / prodsusCga3` (+ `totalCGA3`);
+  per jenis `fisik` (status Data Fisik aset CGA1+CGA2, "belum" = belum dicek), `atLebih` (AT Lebih aktif CGA1/CGA2/tanpa
+  gudang, kunci ejaan jenis), `terakhirDicek`; total `fisikTotal`, `atLebihTotal`. Angka lama (total, tersedia, %) tidak berubah.
+- Halaman: kartu CGA1/CGA2/CGA3 berjajar, label 12–14 px & angka 22–32 px (CGA3 bergaris putus + "di luar stok");
+  panel "DAT vs FISIK" (Data DAT · Ada di gudang · Selisih rinci · AT Lebih · bar kondisi warna Ringkasan Data Fisik ·
+  % sudah dicek · terakhir dicek); pie kecil "Per gudang" di antara angka besar & LIVE STOCK (≥1536 px) atau versi ringkas
+  di bawah nama jenis; ringkasan "ada di gudang + AT Lebih · CGA3 (di luar stok)" di baris info. Baris legend "x item dari
+  total" dipindah ke tooltip pie besar. Layar sempit: kolom pie besar & ukuran nama jenis disesuaikan (sebelumnya nama
+  jenis pecah per huruf di 1366 px).
+[VERIFIKASI] Uji 10 (CGA3 terpisah, totalStock tetap, fisik per status = Data Fisik, jumlah = DAT, AT Lebih per jenis,
+UI ada di gudang / kartu CGA3 / pie / header / auto-cycle). Tangkapan layar 1920×1080 (gelap, muat satu layar) & 1366×768
+(terang). fix123 11/11; fix123ui & masukdat (Live Stock) konsisten. Vitest 109/109, tsc 0 error.

@@ -14,7 +14,7 @@ const MODUL: { nama: string; href: string; isi: string }[] = [
   { nama: "Monitoring DAT", href: "/monitoring", isi: "Daftar aset DAT per gudang beserta catatan, Kode Tujuan, filter, dan cetak PDF." },
   { nama: "Data Fisik", href: "/fisik", isi: "Kondisi fisik tiap kode aset — Baik, Mutasi, Hilang, Rusak, Service, Dipinjam — plus lokasi & riwayat, serta AT Lebih hasil SO (akui dengan kode aset / hapus)." },
   { nama: "Stock Opname", href: "/so", isi: "SO per gudang / per jenis barang, cetak KKSO, isi hasil B/H/R/S/M/D, AT Lebih, laporan hasil SO." },
-  { nama: "Live Stock", href: "/stock/live", isi: "Tampilan stok gudang untuk layar pantau." },
+  { nama: "Live Stock", href: "/stock/live", isi: "Tampilan stok gudang untuk layar pantau, termasuk DAT vs Fisik per jenis & komposisi CGA1/CGA2/CGA3." },
   { nama: "Reconciliation", href: "/reconciliation", isi: "Mencocokkan data DAT dengan LPP Web Tracking." },
   { nama: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah", isi: "DAT × LPP × Data Fisik per kode aset, lengkap dengan kesimpulan dan tindakan yang perlu dilakukan." },
   { nama: "Classification", href: "/review", isi: "Aturan kata kunci untuk menentukan jenis & merk aset dari deskripsi DAT." },

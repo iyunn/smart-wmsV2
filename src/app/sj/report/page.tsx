@@ -4,6 +4,7 @@ import { memo, useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { useSJReport, type SJReportItem } from "@/hooks/useSJReport";
+import { cocokSemua, filterAktif } from "@/lib/filterKolom";
 import { exportSJReportToExcel } from "@/lib/excelExporter";
 import { addDaysIso, monthStartIso, todayWib } from "@/lib/dates";
 
@@ -14,13 +15,23 @@ type SearchField  =
   | "tujuan" | "jenis" | "merk" | "status" | "keterangan";
 
 // Filter status mutasi untuk review cepat item yang belum dimutasi
-type MutasiFilter = "all" | "belum_oracle" | "belum_wt" | "belum_keduanya" | "non_at_kode";
+type MutasiFilter = "all" | "belum_oracle" | "belum_wt" | "belum_keduanya" | "non_at_kode" | "jenis_beda";
 
 // Filter jenis SJ: keluar (SJ Manual) / masuk (Penerimaan Barang)
 type JenisSJFilter = "all" | "keluar" | "masuk";
 const JENIS_SJ_SLUG: Record<JenisSJFilter, string> = { all: "", keluar: "SJ-Keluar", masuk: "SJ-Masuk" };
 
 const PAGE_SIZE = 30;
+
+// Filter per kolom (judul tabel) — urutan = urutan kolom tabel; null = kolom tanpa filter.
+type KolomFilter = "tanggal" | "no_sj" | "tujuan" | "pembawa" | "jenis" | "merk" | "sn" | "baru" | "satuan" | "keterangan" | "status" | "kode";
+const KOLOM_FILTER: ({ id: KolomFilter; label: string } | null)[] = [
+  { id: "tanggal", label: "Tanggal" }, { id: "no_sj", label: "No. SJ" }, { id: "tujuan", label: "Tujuan" }, { id: "pembawa", label: "Pembawa" },
+  { id: "jenis", label: "Jenis" }, { id: "merk", label: "Merk" }, { id: "sn", label: "SN" }, { id: "baru", label: "Baru" }, null,
+  { id: "satuan", label: "Satuan" }, { id: "keterangan", label: "Keterangan" }, { id: "status", label: "Status" }, { id: "kode", label: "Kode Aset" }, null, null,
+];
+/** Huruf kategori item ("C" dari "C - PERALATAN KOMPUTER"); "-" = tanpa kategori. */
+const katKode = (it: SJReportItem) => (it.kategori ?? "").trim().charAt(0).toUpperCase() || "-";
 
 // ─── StyledSelect (sama pattern existing) ────────────────────────────────
 function StyledSelect<T extends string>({
@@ -657,16 +668,25 @@ export default function SJReportPage() {
   // Daftar kode kategori yang benar-benar ada di data (huruf depan kategori_oracle,
   // mis. "C - PERALATAN KOMPUTER" → "C"). Tombol filter dibuat dari sini supaya
   // otomatis mengikuti kategori yang ada di DAT.
+  // "-" = Tanpa kategori (jenis di SJ tidak dikenal di DAT) — supaya barang yang tak terkategori tidak "hilang" saat
+  // filter kategori dipakai, dan mudah dicek (Catatan User 24 Des).
   const kategoriCodes = useMemo(() => {
     const set = new Set<string>();
+    let tanpa = false;
     for (const it of items) {
       const kat = (it.kategori ?? "").trim();
-      if (!kat) continue;
+      if (!kat) { tanpa = true; continue; }
       const code = kat.charAt(0).toUpperCase();
       if (code) set.add(code);
     }
-    return Array.from(set).sort();
+    return [...Array.from(set).sort(), ...(tanpa ? ["-"] : [])];
   }, [items]);
+  const jumlahPerKat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of items) m.set(katKode(it), (m.get(katKode(it)) ?? 0) + 1);
+    return m;
+  }, [items]);
+  const jenisBeda = useMemo(() => items.filter((it) => it.jenis_beda).length, [items]);
 
   const toggleKategori = useCallback((code: string) => {
     setKatFilter(prev => {
@@ -713,6 +733,16 @@ export default function SJReportPage() {
   // Klik tombol = toggle: masuk Set kalau belum ada, keluar kalau sudah ada.
   const [katFilter, setKatFilter]       = useState<Set<string>>(new Set());
   const [page, setPage]                 = useState(1);
+  // Filter per kolom: draft = isi kotak; diterapkan otomatis 250 ms setelah berhenti mengetik (atau langsung saat Enter).
+  const [kolomBuka, setKolomBuka]       = useState(false);
+  const [kolomDraft, setKolomDraft]     = useState<Partial<Record<KolomFilter, string>>>({});
+  const [kolomFilter, setKolomFilter]   = useState<Partial<Record<KolomFilter, string>>>({});
+  useEffect(() => {
+    const t = setTimeout(() => { setKolomFilter(kolomDraft); setPage(1); }, 250);
+    return () => clearTimeout(t);
+  }, [kolomDraft]);
+  const terapkanKolom = useCallback((f: Partial<Record<KolomFilter, string>>) => { setKolomDraft(f); setKolomFilter(f); setPage(1); }, []);
+  const nKolom = filterAktif(kolomFilter);
 
   // Period preset handler
   const handlePeriodPreset = useCallback((preset: PeriodPreset) => {
@@ -777,6 +807,27 @@ export default function SJReportPage() {
       });
     }
 
+    // Filter per kolom (DAN antar kolom, koma = ATAU, "=" = sama persis).
+    if (filterAktif(kolomFilter) > 0) {
+      const kodeOf = (it: typeof items[number]) => (allocOverride[it.item_id]?.kode_asset ?? it.kode_asset) || "";
+      result = result.filter(it => cocokSemua<KolomFilter>((k) => {
+        switch (k) {
+          case "tanggal":    return `${formatTanggal(it.tanggal)} ${it.tanggal}`;
+          case "no_sj":      return it.no_sj;
+          case "tujuan":     return `${it.tujuan_kode} ${it.tujuan_nama}`;
+          case "pembawa":    return it.pembawa;
+          case "jenis":      return it.jenis;
+          case "merk":       return it.merk ?? "";
+          case "sn":         return it.serial_number;
+          case "baru":       return it.is_baru ? "baru" : "lama";
+          case "satuan":     return it.satuan;
+          case "keterangan": return it.keterangan;
+          case "status":     return `${STATUS_LABEL[it.status] ?? it.status} ${it.status}`;
+          case "kode":       return kodeOf(it);
+        }
+      }, kolomFilter));
+    }
+
     // Filter status mutasi — untuk review item yang belum dimutasi.
     // Resolve nilai dengan override (allocOverride) agar akurat setelah user
     // baru ubah checkbox tanpa refetch. Hanya item is_aktiva yang relevan
@@ -784,11 +835,13 @@ export default function SJReportPage() {
     // Filter kategori (huruf depan kategori_oracle, mis. "C - PERALATAN KOMPUTER").
     // Multi-pilih: item lolos kalau kategorinya ada di salah satu yang dipilih.
     if (katFilter.size > 0) {
-      result = result.filter(it =>
-        katFilter.has((it.kategori ?? "").trim().charAt(0).toUpperCase()));
+      result = result.filter(it => katFilter.has(katKode(it)));
     }
 
-    if (mutasiFilter === "non_at_kode") {
+    if (mutasiFilter === "jenis_beda") {
+      // Review: jenis di SJ berbeda dengan jenis kode asetnya di DAT (kemungkinan salah input jenis).
+      result = result.filter(it => !!it.jenis_beda);
+    } else if (mutasiFilter === "non_at_kode") {
       // Review data lama: barang non-AT yang masih menyimpan kode (kode diabaikan sistem) — cek apakah memang non-AT,
       // atau sebenarnya aset yang lupa dicentang AT.
       result = result.filter(it => !it.is_aktiva && !!(allocOverride[it.item_id]?.kode_asset ?? it.kode_asset ?? "").trim());
@@ -811,7 +864,7 @@ export default function SJReportPage() {
     return [...result].sort((a, b) =>
       b.no_sj.localeCompare(a.no_sj) || a.urutan - b.urutan
     );
-  }, [items, dateFrom, dateTo, search, searchField, mutasiFilter, katFilter, allocOverride]);
+  }, [items, dateFrom, dateTo, search, searchField, mutasiFilter, katFilter, allocOverride, kolomFilter]);
 
   const jenisSJCount = useMemo(() => {
     const keluar = baseFiltered.filter(it => it.jenis_sj !== "masuk").length;
@@ -837,6 +890,7 @@ export default function SJReportPage() {
     setMutasiFilter("all");
     setJenisSJFilter("all");
     setKatFilter(new Set());
+    setKolomDraft({}); setKolomFilter({});
     setPage(1);
   }, []);
 
@@ -867,7 +921,7 @@ export default function SJReportPage() {
   const totalQty     = filtered.reduce((s, it) => s + (it.qty ?? 0), 0);
   const periodLabel  = getPeriodLabel(periodPreset, dateFrom, dateTo);
 
-  const hasActiveFilter = periodPreset !== "all" || !!search.trim() || mutasiFilter !== "all" || katFilter.size > 0 || jenisSJFilter !== "all";
+  const hasActiveFilter = periodPreset !== "all" || !!search.trim() || mutasiFilter !== "all" || katFilter.size > 0 || jenisSJFilter !== "all" || nKolom > 0;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#080e18] text-white">
@@ -970,6 +1024,7 @@ export default function SJReportPage() {
                 { value: "belum_wt" as const,       label: "Belum WT",       color: "violet"  },
                 { value: "belum_keduanya" as const, label: "Belum Keduanya", color: "rose"    },
                 ...(nonAtBerkode > 0 || mutasiFilter === "non_at_kode" ? [{ value: "non_at_kode" as const, label: `Non-AT berkode ${nonAtBerkode}`, color: "amber" }] : []),
+                ...(jenisBeda > 0 || mutasiFilter === "jenis_beda" ? [{ value: "jenis_beda" as const, label: `Jenis ≠ DAT ${jenisBeda}`, color: "amber" }] : []),
               ]).map(chip => {
                 const active = mutasiFilter === chip.value;
                 const colorCls = active
@@ -1009,17 +1064,19 @@ export default function SJReportPage() {
                   </button>
                   {kategoriCodes.map(code => {
                     const active = katFilter.has(code);
-                    const contoh = items.find(it => (it.kategori ?? "").trim().charAt(0).toUpperCase() === code);
+                    const contoh = items.find(it => katKode(it) === code);
+                    const nama = code === "-" ? "Tanpa kategori — jenis barang di SJ tidak dikenal di DAT (cek ejaan jenisnya)" : contoh?.kategori || code;
                     return (
                       <button key={code}
                         onClick={() => toggleKategori(code)}
-                        title={`${contoh?.kategori || code}${active ? " — klik untuk matikan" : ""}`}
-                        className={`text-[11px] font-semibold w-7 h-7 rounded-lg border transition-all ${
+                        data-kat={code}
+                        title={`${nama} · ${jumlahPerKat.get(code) ?? 0} item${active ? " — klik untuk matikan" : ""}`}
+                        className={`text-[11px] font-semibold ${code === "-" ? "px-2" : "w-7"} h-7 rounded-lg border transition-all ${
                           active
                             ? "bg-cyan-500/15 border-cyan-500/40 text-cyan-300"
                             : "bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/80 hover:bg-white/[0.05]"
                         }`}>
-                        {code}
+                        {code === "-" ? `Tanpa kategori ${jumlahPerKat.get("-") ?? 0}` : code}
                       </button>
                     );
                   })}
@@ -1099,6 +1156,25 @@ export default function SJReportPage() {
             </p>
           </div>
 
+          {/* Filter per kolom: tombol + ringkasan filter aktif */}
+          <div className="flex flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
+            <button onClick={() => setKolomBuka((v) => !v)} aria-pressed={kolomBuka}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition-all ${kolomBuka || nKolom > 0
+                ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/60 hover:text-white/80"}`}
+              title="Tampilkan kotak filter di bawah judul tiap kolom">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
+              Filter kolom{nKolom > 0 ? ` (${nKolom})` : ""}
+            </button>
+            {(Object.entries(kolomFilter) as [KolomFilter, string][]).filter(([, v]) => v?.trim()).map(([k, v]) => (
+              <span key={k} className="flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[11px] text-cyan-200" data-testid="chip-kolom">
+                <b className="uppercase tracking-wide">{KOLOM_FILTER.find((c) => c?.id === k)?.label}</b>: {v}
+                <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
+              </span>
+            ))}
+            {nKolom > 0 && <button onClick={() => terapkanKolom({})} className="text-[11px] font-semibold text-amber-300 hover:text-amber-200">Hapus filter kolom</button>}
+            {kolomBuka && <span className="text-[10px] text-white/35">Mengandung · koma = atau (T00A, T00B) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
+          </div>
+
           {/* Table */}
           <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.03] shadow-xl shadow-black/30">
             <div className="overflow-x-auto">
@@ -1120,6 +1196,25 @@ export default function SJReportPage() {
                   <span className="text-center">Mutasi WT</span>
                   <span className="text-center">Keduanya</span>
                 </div>
+                {kolomBuka && (
+                  <div className="grid grid-cols-[90px_180px_140px_100px_130px_100px_80px_50px_50px_70px_180px_90px_150px_80px_70px] gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2" data-testid="filter-kolom-row">
+                    {KOLOM_FILTER.map((c, i) => !c ? <span key={i} /> : c.id === "baru" ? (
+                      <select key={c.id} value={kolomDraft.baru ?? ""} aria-label="Filter Baru"
+                        onChange={(e) => terapkanKolom({ ...kolomDraft, baru: e.target.value })}
+                        className="w-full rounded-md border border-white/[0.08] bg-white/[0.04] px-1 py-1 text-[11px] text-white/80">
+                        <option value="">—</option><option value="=baru">Baru</option><option value="=lama">Lama</option>
+                      </select>
+                    ) : (
+                      <input key={c.id} value={kolomDraft[c.id] ?? ""} placeholder={c.label} aria-label={`Filter ${c.label}`}
+                        onChange={(e) => setKolomDraft((d) => ({ ...d, [c.id]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") terapkanKolom({ ...kolomDraft, [c.id]: e.currentTarget.value });
+                          if (e.key === "Escape") terapkanKolom({ ...kolomDraft, [c.id]: "" });
+                        }}
+                        className={`w-full min-w-0 rounded-md border px-2 py-1 text-[11px] text-white/80 placeholder:text-white/25 focus:outline-none focus:border-cyan-500/50 ${kolomFilter[c.id]?.trim() ? "border-cyan-500/40 bg-cyan-500/10" : "border-white/[0.08] bg-white/[0.04]"}`} />
+                    ))}
+                  </div>
+                )}
 
                 {loading ? (
                   <div className="divide-y divide-white/5">
@@ -1163,7 +1258,15 @@ export default function SJReportPage() {
                             <p className="text-[9px] text-white/40 truncate" title={it.tujuan_nama}>{it.tujuan_nama}</p>
                           </div>
                           <span className="text-white/60 truncate" title={it.pembawa}>{it.pembawa || "—"}</span>
-                          <span className="text-white/70 truncate" title={it.jenis}>{it.jenis || "—"}</span>
+                          <div className="min-w-0">
+                            <p className="text-white/70 truncate" title={`${it.jenis}${it.kategori ? ` · ${it.kategori}${it.kategori_sumber === "kode" ? " (dari kode aset)" : ""}` : " · tanpa kategori"}`}>{it.jenis || "—"}</p>
+                            {it.jenis_beda && (
+                              <p className="text-[9px] font-semibold text-amber-400 truncate" data-testid="jenis-beda"
+                                title={`Jenis kode aset ${kodeVal} di DAT: ${it.jenis_dat}. Kategori diambil dari kode aset. Perbaiki jenis lewat Edit SJ bila salah input.`}>
+                                ⚠ DAT: {it.jenis_dat}
+                              </p>
+                            )}
+                          </div>
                           <span className="text-white/60 truncate" title={it.merk}>{it.merk || "—"}</span>
                           <span className="font-mono text-white/50 truncate" title={it.serial_number}>{it.serial_number || "—"}</span>
                           <span className={`text-[10px] font-medium ${it.is_baru ? "text-emerald-400" : "text-white/30"}`}>

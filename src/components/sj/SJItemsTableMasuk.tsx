@@ -9,6 +9,7 @@
 
 import { memo, useCallback, useState, useRef, useEffect } from "react";
 import SearchableDropdown from "@/components/sj/SearchableDropdown";
+import { kunciEjaan } from "@/lib/ejaan";
 import { SATUAN_OPTIONS, createEmptyItem, type SJItem, type SatuanType } from "@/lib/sjTypes";
 
 interface Props {
@@ -77,6 +78,8 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
   }, [items, onChange]);
 
   const jenisOpts = jenisOptions.map(j => ({ value: j, label: j }));
+  // Jenis di luar daftar DAT → tanpa kategori di Rekap Alokasi (Catatan User 24 Des) → beri tanda di baris.
+  const jenisKunci = new Set(jenisOptions.map(kunciEjaan));
   const merkOpts  = merkOptions.map(m => ({ value: m, label: m }));
 
   // Grid via inline style — reliable tanpa bergantung Tailwind JIT arbitrary class
@@ -130,8 +133,15 @@ function SJItemsTableMasuk({ items, jenisOptions, merkOptions, onChange }: Props
               </div>
 
               {/* Jenis */}
-              <SearchableDropdown options={jenisOpts} value={item.jenis}
-                onChange={(v) => updateItem(idx, { jenis: v })} placeholder="Pilih jenis" allowCustom />
+              <div className="min-w-0">
+                <SearchableDropdown options={jenisOpts} value={item.jenis}
+                  onChange={(v) => updateItem(idx, { jenis: v })} placeholder="Pilih jenis" allowCustom />
+                {item.jenis.trim() && !jenisKunci.has(kunciEjaan(item.jenis)) && (
+                <p className="mt-0.5 text-[9px] leading-tight text-amber-400" data-testid="jenis-baru"
+                  title="Jenis ini tidak ada di daftar jenis DAT, jadi di Rekap Alokasi masuk 'Tanpa kategori'. Pilih dari daftar bila barangnya sama.">
+                  Jenis baru — tanpa kategori</p>
+              )}
+              </div>
 
               {/* Merk */}
               <SearchableDropdown options={merkOpts} value={item.merk}

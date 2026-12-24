@@ -4720,3 +4720,27 @@ Fisik setelah refactor (D tanpa peminjam, kode luar DAT, panjang lokasi). Regres
 fisiksj 13/13, dari Data Fisik 17/17, keterangan 9/9, hapus SO 9/9, regresi10n 12/12 (migrasi ulang 0013–0016).
 soapi.mjs / soselesai.mjs lama (10c) sudah tidak sesuai perilaku 10k/10q/10r & fixture → tidak dipakai lagi.
 Vitest 101/101, tsc 0 error, kredit utuh.
+
+### 24 Des 2026 — Tahap 10t: Kategori barang SJ × Rekap Alokasi + Filter kolom
+Catatan User Fillian (24 Des): khawatir barang salah kategori saat membuat SJ (terkait filter kategori Rekap Alokasi);
+minta filter per judul kolom (TUJUAN "T00A" + JENIS "CPU" → keduanya).
+Bedah: kategori Rekap Alokasi dicari dari TEKS jenis item SJ yang harus sama persis dengan jenis DAT (hanya btrim). Celah:
+(1) beda huruf/spasi ("Gun scanner") → tanpa kategori → item hilang dari tabel begitu filter kategori dipakai, tanpa
+tanda apa pun; (2) jenis ketik bebas (allowCustom) / salah pilih jenis → kategori salah; (3) jenis yang tercatat di lebih
+dari satu kategori → kategori terbanyak, walau kode asetnya jelas.
+- `report.ts`: kategori item AT ber-kode yang masih di DAT = kategori_oracle kode itu (`kategori_sumber: "kode"`); selain
+  itu dari jenis dengan kunci huruf besar + spasi rapi; tidak ketemu → "". Tambah `jenis_dat` & `jenis_beda` (jenis SJ ≠
+  jenis kode di DAT).
+- `src/lib/ejaan.ts` (+tes): `createSJ` / `updateSJFull` menyamakan ejaan jenis & merk dengan master sebelum disimpan
+  (jenis baru tetap boleh, dirapikan spasinya).
+- Form SJ keluar & penerimaan: tanda "Jenis baru — tanpa kategori" bila jenis di luar daftar DAT.
+- Rekap Alokasi: chip kategori "Tanpa kategori n" (huruf "-"), review chip "Jenis ≠ DAT n", tanda "⚠ DAT: <jenis>" di
+  kolom Jenis, tooltip jenis menyebut kategori & asalnya.
+- Filter kolom (`src/lib/filterKolom.ts` + tes): tombol "Filter kolom" → baris kotak di bawah judul (Tanggal, No. SJ,
+  Tujuan, Pembawa, Jenis, Merk, SN, Baru, Satuan, Keterangan, Status, Kode Aset). Langsung tersaring 250 ms setelah
+  mengetik / Enter; DAN antar kolom, koma = ATAU, awalan "=" = sama persis, Esc = kosongkan; chip filter aktif + ✕;
+  ikut Reset Filter, statistik & Export Excel.
+[VERIFIKASI] Uji 16 skenario (ejaan disamakan, jenis baru boleh, kategori dari jenis / kosong / dari kode + jenis ≠ DAT,
+chip Tanpa kategori & Jenis ≠ DAT, filter kolom DAN / live / chip / koma / = / Esc / ✕ / Reset). Tanda jenis baru di
+form Buat & Penerimaan (edit). Regresi: konflik-fix 19/19, fix123 11/11, fisiksj 13/13, dari Data Fisik 17/17, AT Lebih
+20/20. Uji UI lama draft/edit/kode.js gagal sama persis di kode sebelum perubahan (usang). Vitest 109/109, tsc 0 error.

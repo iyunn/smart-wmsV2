@@ -532,6 +532,9 @@ berisi posisi barang), bukan penanda barang terpakai.
 - 10s ✅ (kode) AT Lebih: jenis/merk dropdown dari database (divalidasi server), gudang per baris untuk SO semua gudang;
   saat SO selesai tiap unit masuk Data Fisik → bagian AT Lebih (migrasi 0016 `fisik_at_lebih`, backfill SO lama), ikut
   Ringkasan Data Fisik bertag AT Lebih; Akui dengan kode aset DAT (Data Fisik kode = kondisi & lokasi) / Hapus / Kembalikan.
+- 10t ✅ (kode) Rekap Alokasi: kategori item AT ber-kode dari kode asetnya di DAT, selain itu dari jenis (tanpa beda
+  huruf/spasi); chip "Tanpa kategori" & "Jenis ≠ DAT"; ejaan jenis/merk SJ disamakan dengan master saat disimpan; tanda
+  "Jenis baru — tanpa kategori" di form SJ; Filter kolom di judul tabel (DAN antar kolom, koma = atau, "=" sama persis).
 
 ### 9b — Pemilih warna lanjutan ✅ (9b-1 `59bb5e9`, 9b-2 `0d2d7b3`)
 Dipecah per tahap kecil (preferensi Fillian), masing-masing berhenti untuk dicek:

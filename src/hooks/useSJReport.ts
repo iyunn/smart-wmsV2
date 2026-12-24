@@ -16,6 +16,12 @@ export interface SJReportItem {
   mutasi_oracle: boolean;
   kode_asset: string;
   kategori: string;   // kategori_oracle, mis. "C - PERALATAN KOMPUTER"
+  /** asal kategori: "kode" = dari kode aset di DAT (pasti), "jenis" = dari jenis barang, "" = tidak ketemu */
+  kategori_sumber?: "kode" | "jenis" | "";
+  /** jenis kode aset itu menurut DAT (barang AT ber-kode) */
+  jenis_dat?: string;
+  /** jenis di SJ ≠ jenis kode aset di DAT → kemungkinan salah input jenis */
+  jenis_beda?: boolean;
   is_mutated: boolean;
   mutasi_wt: boolean;
   // SJ info

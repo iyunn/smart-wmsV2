@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
+import { kunciEjaan } from "@/lib/ejaan";
 import { syncFisikFromSJ } from "@/server/modules/fisik/sj-sync";
 
 // Rekap Alokasi: 1 baris per item SJ + status mutasi, dan update alokasi per item.
@@ -20,22 +21,41 @@ export async function listReportItems() {
         "t.id as tujuan_id", "t.kode as tujuan_kode", "t.nama as tujuan_nama",
       ])
       .execute(),
-    db.selectFrom("assets_raw").select("kode_asset").execute(),
+    // kode aset di DAT + jenis & kategori-nya: kategori item ber-kode diambil langsung dari kode itu (pasti benar).
+    sql<{ kode_asset: string; jenis: string | null; kategori: string | null }>`
+      select r.kode_asset, btrim(c.jenis) as jenis, btrim(r.kategori_oracle) as kategori
+      from assets_raw r left join assets_clean c on c.raw_id = r.id
+      where coalesce(r.kode_asset, '') <> ''`.execute(db),
     // jenis → kategori_oracle. V1 memakai kategori yang KEBETULAN ditemui pertama (urutan fisik);
     // V2 memakai kategori yang paling sering untuk jenis itu (deterministik).
+    // Kunci jenis tanpa beda huruf besar/kecil & spasi ganda (Catatan User 24 Des).
     sql<{ jenis: string; kategori: string }>`
       select distinct on (jenis) jenis, kategori from (
-        select btrim(c.jenis) as jenis, btrim(r.kategori_oracle) as kategori, count(*) as n
+        select upper(regexp_replace(btrim(c.jenis), '\\s+', ' ', 'g')) as jenis, btrim(r.kategori_oracle) as kategori, count(*) as n
         from assets_clean c join assets_raw r on r.id = c.raw_id
         where coalesce(btrim(c.jenis), '') <> '' and coalesce(btrim(r.kategori_oracle), '') <> ''
         group by 1, 2
       ) x order by jenis, n desc, kategori`.execute(db),
   ]);
 
-  const codes = rawCodes.map((r) => r.kode_asset).filter((k): k is string => !!k);
+  const datByKode = new Map(rawCodes.rows.map((r) => [r.kode_asset, r]));
   // Guard: DAT belum pernah di-upload → jangan anggap semua kode sudah mutasi.
-  const activeKodeSet = codes.length > 0 ? new Set(codes) : null;
+  const activeKodeSet = datByKode.size > 0 ? new Set(datByKode.keys()) : null;
   const kategoriByJenis = new Map(kategori.rows.map((r) => [r.jenis, r.kategori]));
+  /**
+   * Kategori item: (1) barang AT ber-kode yang masih ada di DAT → kategori kode itu; (2) selain itu dari jenis
+   * (kategori terbanyak untuk jenis itu di DAT); (3) tidak ketemu → "" (chip "Tanpa kategori" di Rekap Alokasi).
+   */
+  const kategoriItem = (it: { jenis: string | null; kode_asset: string | null; is_aktiva: boolean | null }) => {
+    const dat = it.is_aktiva ? datByKode.get((it.kode_asset ?? "").trim()) : undefined;
+    const dariJenis = kategoriByJenis.get(kunciEjaan(it.jenis)) ?? "";
+    if (dat?.kategori) {
+      return { kategori: dat.kategori, kategori_sumber: "kode" as const, jenis_dat: dat.jenis ?? "",
+        jenis_beda: !!dat.jenis && kunciEjaan(dat.jenis) !== kunciEjaan(it.jenis) };
+    }
+    return { kategori: dariJenis, kategori_sumber: dariJenis ? ("jenis" as const) : ("" as const), jenis_dat: dat?.jenis ?? "",
+      jenis_beda: !!dat?.jenis && kunciEjaan(dat.jenis) !== kunciEjaan(it.jenis) };
+  };
 
   const isMutated = (kode: string | null, mutasi: boolean, jenisSJ: string): boolean => {
     const k = (kode ?? "").trim();
@@ -58,7 +78,7 @@ export async function listReportItems() {
       keterangan:    it.keterangan ?? "",
       mutasi_oracle: !!it.mutasi_oracle_status,
       kode_asset:    it.kode_asset ?? "",
-      kategori:      kategoriByJenis.get((it.jenis ?? "").trim()) ?? "",
+      ...kategoriItem(it),
       is_mutated:    isMutated(it.kode_asset, !!it.mutasi_oracle_status, jenisSJ),
       mutasi_wt:     !!it.mutasi_wt_status,
       sj_id:         it.sj_id,

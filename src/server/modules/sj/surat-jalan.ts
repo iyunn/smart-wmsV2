@@ -4,6 +4,19 @@ import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
 import { nextNoSJFrom, noSJPrefix } from "./no-sj";
 import { syncFisikFromSJ } from "@/server/modules/fisik/sj-sync";
+import { distinctCleanValues } from "@/server/modules/assets/queries";
+import { ejaanMaster, petaMaster } from "@/lib/ejaan";
+
+/**
+ * Jenis & merk item disamakan ejaannya dengan daftar master (tanpa beda huruf besar/kecil & spasi) sebelum disimpan —
+ * kategori di Rekap Alokasi dicari dari jenis, jadi "Gun scanner" harus tersimpan "GUN SCANNER" (Catatan User 24 Des).
+ * Jenis/merk baru (tidak ada di DAT, mis. barang non-AT) tetap boleh, hanya dirapikan spasinya.
+ */
+async function rapikanItems(items: SJItemInput[]): Promise<SJItemInput[]> {
+  const [j, m] = await Promise.all([distinctCleanValues("jenis"), distinctCleanValues("merk")]);
+  const pj = petaMaster(j), pm = petaMaster(m);
+  return items.map((it) => ({ ...it, jenis: ejaanMaster(it.jenis, pj), merk: ejaanMaster(it.merk, pm) }));
+}
 
 // Surat Jalan (keluar & masuk/Penerimaan): daftar, detail, buat, ubah, hapus.
 // Bedanya dengan V1:
@@ -117,7 +130,8 @@ export interface SJHeaderInput {
 }
 
 /** `createdBy` = username akun yang membuat (dari sesi, bukan dari body request) → kolom "Dibuat" di PDF. */
-export async function createSJ(h: SJHeaderInput & { jenis?: string }, items: SJItemInput[], createdBy: string) {
+export async function createSJ(h: SJHeaderInput & { jenis?: string }, itemsMasuk: SJItemInput[], createdBy: string) {
+  const items = await rapikanItems(itemsMasuk);
   return db.transaction().execute(async (trx) => {
     const no_sj = await nextNoSJ(trx, h.tanggal);
     const jenis = h.jenis === "masuk" ? "masuk" : "keluar";
@@ -203,7 +217,8 @@ const normJenis = (s: string | null | undefined) => (s ?? "").trim().toLowerCase
  * urutan bila jenisnya sama. Item yang dibuang dari form dihapus; tag Allocated kodenya dibersihkan.
  * kode_asset hanya diubah bila dikirim (form SJ Masuk); kode berubah → status mutasi Oracle direset.
  */
-export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: string }, items: SJItemInput[], by = "") {
+export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: string }, itemsMasuk: SJItemInput[], by = "") {
+  const items = await rapikanItems(itemsMasuk);
   return db.transaction().execute(async (trx) => {
     const sebelum = await trx.selectFrom("surat_jalan").select(["tanggal", "status", "jenis"]).where("id", "=", id).forUpdate().executeTakeFirst();
     const sj = await trx

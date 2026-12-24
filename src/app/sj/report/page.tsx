@@ -734,7 +734,7 @@ export default function SJReportPage() {
   const [katFilter, setKatFilter]       = useState<Set<string>>(new Set());
   const [page, setPage]                 = useState(1);
   // Filter per kolom: draft = isi kotak; diterapkan otomatis 250 ms setelah berhenti mengetik (atau langsung saat Enter).
-  const [kolomBuka, setKolomBuka]       = useState(false);
+  const [kolomBuka, setKolomBuka]       = useState(true); // selalu menyala (Catatan User 24 Des 22.43)
   const [kolomDraft, setKolomDraft]     = useState<Partial<Record<KolomFilter, string>>>({});
   const [kolomFilter, setKolomFilter]   = useState<Partial<Record<KolomFilter, string>>>({});
   useEffect(() => {
@@ -1143,18 +1143,17 @@ export default function SJReportPage() {
             </div>
           </div>
 
-          {/* Result info + Filter kolom (ikon di kiri, sejajar — Catatan User 24 Des 19.14).
-              Tombol nonaktif → klik = buka kotak filter di judul kolom; aktif (kotak terbuka / ada filter) → klik = reset
-              semua filter kolom & tutup. */}
+          {/* Result info + Filter kolom (ikon di kiri "Menampilkan…"). Kotak filter di judul kolom selalu tampil & ikon selalu
+              menyala (Catatan User 24 Des 22.43); klik ikon = reset semua filter kolom, tetap menyala. */}
           <div className="mb-3 flex items-center justify-between gap-3 text-[11px]">
             <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
               {(() => {
                 const aktif = kolomBuka || nKolom > 0;
                 return (
                   <button
-                    onClick={() => { if (aktif) { terapkanKolom({}); setKolomBuka(false); } else setKolomBuka(true); }}
-                    aria-pressed={aktif} aria-label={aktif ? "Reset & tutup filter kolom" : "Filter kolom"} data-testid="btn-filter-kolom"
-                    title={aktif ? "Klik untuk reset semua filter kolom & menutupnya" : "Filter per kolom: kotak isian di bawah judul tiap kolom"}
+                    onClick={() => { terapkanKolom({}); setKolomBuka(true); }}
+                    aria-pressed={aktif} aria-label="Reset filter kolom" data-testid="btn-filter-kolom"
+                    title={nKolom > 0 ? `Reset ${nKolom} filter kolom` : "Filter per kolom aktif — isi kotak di bawah judul kolom (koma = atau, awali = untuk sama persis, Esc = kosongkan)"}
                     className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all ${aktif
                       ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/50 hover:text-white/80"}`}>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
@@ -1176,7 +1175,6 @@ export default function SJReportPage() {
                   <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
                 </span>
               ))}
-              {kolomBuka && nKolom === 0 && <span className="text-[10px] text-white/35">Mengandung · koma = atau (T00A, T00B) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
             </div>
             <p className="shrink-0 text-white/30">
               Periode: <span className="text-white/60">{periodLabel}</span>

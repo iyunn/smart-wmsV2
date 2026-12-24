@@ -560,7 +560,7 @@ export default function MonitoringPage() {
   const [page, setPage]             = useState(1);
   const [sort, setSort]             = useState<SortState>({ key: null, dir: "asc" });
   // Filter per kolom (sama dengan Rekap Alokasi): draft = isi kotak, diterapkan 250 ms setelah berhenti mengetik / Enter.
-  const [kolomBuka, setKolomBuka]     = useState(false);
+  const [kolomBuka, setKolomBuka]     = useState(true); // selalu menyala (Catatan User 24 Des 22.43)
   const [kolomDraft, setKolomDraft]   = useState<Partial<Record<KolomMon, string>>>({});
   const [kolomFilter, setKolomFilter] = useState<Partial<Record<KolomMon, string>>>({});
   useEffect(() => {
@@ -1036,17 +1036,17 @@ export default function MonitoringPage() {
                 ))}
               </div>
 
-              {/* Result info + Filter kolom (ikon di kiri — sama dengan Rekap Alokasi). Nonaktif → klik = buka kotak filter di
-                  judul kolom; aktif (kotak terbuka / ada filter) → klik = reset semua filter kolom & tutup. */}
+              {/* Result info + Filter kolom (ikon di kiri "Menampilkan…"). Kotak filter di judul kolom selalu tampil & ikon selalu
+              menyala (Catatan User 24 Des 22.43); klik ikon = reset semua filter kolom, tetap menyala. */}
               <div className="mb-3 flex items-center justify-between text-[11px]">
                 <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="filter-kolom-bar">
                 {(() => {
                   const aktif = kolomBuka || nKolom > 0;
                   return (
                     <button
-                      onClick={() => { if (aktif) { terapkanKolom({}); setKolomBuka(false); } else setKolomBuka(true); }}
-                      aria-pressed={aktif} aria-label={aktif ? "Reset & tutup filter kolom" : "Filter kolom"} data-testid="btn-filter-kolom"
-                      title={aktif ? "Klik untuk reset semua filter kolom & menutupnya" : "Filter per kolom: kotak isian di bawah judul tiap kolom"}
+                      onClick={() => { terapkanKolom({}); setKolomBuka(true); }}
+                      aria-pressed={aktif} aria-label="Reset filter kolom" data-testid="btn-filter-kolom"
+                      title={nKolom > 0 ? `Reset ${nKolom} filter kolom` : "Filter per kolom aktif — isi kotak di bawah judul kolom (koma = atau, awali = untuk sama persis, Esc = kosongkan)"}
                       className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all ${aktif
                         ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" : "border-white/[0.08] bg-white/[0.03] text-white/50 hover:text-white/80"}`}>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
@@ -1075,7 +1075,6 @@ export default function MonitoringPage() {
                     <button aria-label={`Hapus filter ${k}`} onClick={() => terapkanKolom({ ...kolomFilter, [k]: "" })} className="ml-0.5 text-cyan-300/70 hover:text-white">✕</button>
                   </span>
                 ))}
-                {kolomBuka && nKolom === 0 && <span className="text-[10px] text-white/35">Mengandung · koma = atau (C06.01, C06.02) · awali = untuk sama persis (=PC) · Esc = kosongkan</span>}
                 </div>
               </div>
 

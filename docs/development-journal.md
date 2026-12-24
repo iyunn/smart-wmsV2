@@ -4784,3 +4784,11 @@ Permintaan Fillian (24 Des 19.47): mekanisme filter header Rekap Alokasi juga di
 [VERIFIKASI] monitoringFilter.test.ts +2 (DAN / = / koma / fisik / tujuan / last update); monkolom.js 11/11 (ikon sejajar,
 live, DAN, PDF 200 + kolom asing 400, Excel, dropdown Fisik, reset via ikon, "=" kode, Reset Filter). Regresi monfisik /
 monchip / fix123 OK; note.js gagal sama di kode lama (fixture). Vitest 111/111, tsc 0 error.
+
+### 24 Des 2026 — Filter kolom selalu menyala (Monitoring DAT & Rekap Alokasi)
+Catatan User Fillian (24 Des 22.43): hilangkan tulisan petunjuk; tombol filter header default menyala, diklik = reset filter
+lalu tetap menyala.
+- Kedua halaman: baris kotak filter di bawah judul kolom selalu tampil (`kolomBuka` default true); klik ikon = kosongkan
+  semua filter kolom, kotak & ikon tetap menyala. Petunjuk cara isi dipindah ke tooltip ikon.
+[VERIFIKASI] monkolom.js 12/12, rekapkat.js 21/21 (default tampil & menyala, tanpa petunjuk, klik = reset tetap menyala).
+Vitest 111/111, tsc 0 error.

@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useState } from "react";
 import type { KeywordRule } from "@/lib/reviewTypes";
 import { useKeywordRuleValues } from "@/hooks/useKeywordRuleValues";
 import AutocompleteInput from "@/components/review/AutocompleteInput";
+import PratinjauDampak, { type AksiAturan, type HasilPratinjau, ambilPratinjau } from "@/components/review/PratinjauDampak";
 
 // ─── Edit Modal ───────────────────────────────────────────────────────────────
 
@@ -50,34 +51,33 @@ const EditRuleModal = memo(({ rule, onClose, onSaved }: EditRuleModalProps) => {
     if (isNoMerk && value !== "Non-Merk") setValue("Non-Merk");
   }, [isNoMerk, value]);
 
+  const [pratinjau, setPratinjau] = useState<HasilPratinjau | null>(null);
+
+  const simpan = useCallback(async (): Promise<string | void> => {
+    const res = await fetch("/api/keyword-rules", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: rule.id, keyword, rule_type: ruleType, value }),
+    });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); return j.error ?? `Gagal menyimpan (HTTP ${res.status}).`; }
+    onSaved(); onClose();
+  }, [keyword, ruleType, value, rule.id, onClose, onSaved]);
+
+  // 13b: hitung dampak dulu — kalau ada aset yang berubah / aturan kalah, tampilkan pratinjau sebelum menyimpan
   const handleSave = useCallback(async () => {
     if (!keyword.trim()) { setError("Keyword wajib diisi"); return; }
     if (!isNoMerk && !value.trim()) { setError("Value wajib diisi"); return; }
-
-    setSaving(true);
-    setError("");
-
+    setSaving(true); setError("");
     try {
-      const res = await fetch("/api/keyword-rules", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: rule.id, keyword, rule_type: ruleType, value }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        setError(j.error ?? `Gagal menyimpan (HTTP ${res.status}).`);
-        setSaving(false);
-        return;
-      }
-
-      onSaved();
-      onClose();
+      const h = await ambilPratinjau({ aksi: "ubah", id: rule.id!, keyword, rule_type: ruleType, value });
+      if (h.jumlah_aset > 0 || (h.kalah?.kalah ?? 0) > 0) { setPratinjau(h); return; }
+      const e = await simpan(); if (e) setError(e);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
       setSaving(false);
     }
-  }, [keyword, ruleType, value, rule.id, isNoMerk, onClose, onSaved]);
+  }, [keyword, ruleType, value, rule.id, isNoMerk, simpan]);
+
 
   const handleBackdrop = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) onClose();
@@ -96,7 +96,7 @@ const EditRuleModal = memo(({ rule, onClose, onSaved }: EditRuleModalProps) => {
         <div className="flex items-start justify-between px-6 pt-5 pb-4">
           <div>
             <h2 className="text-base font-semibold text-white">Edit Keyword Rule</h2>
-            <p className="mt-0.5 text-xs text-white/40">Perubahan akan diterapkan saat Reclassify dijalankan</p>
+            <p className="mt-0.5 text-xs text-white/40">Edit tidak mengubah urutan prioritas. Dampaknya ke aset ditampilkan sebelum disimpan.</p>
           </div>
           <button onClick={onClose} className="ml-4 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 1l12 12M13 1L1 13" /></svg>
@@ -168,108 +168,14 @@ const EditRuleModal = memo(({ rule, onClose, onSaved }: EditRuleModalProps) => {
           </button>
         </div>
       </div>
+      {pratinjau && (
+        <PratinjauDampak aksi={{ aksi: "ubah", id: rule.id!, keyword, rule_type: ruleType, value }} awal={pratinjau}
+          judul={`Simpan perubahan aturan ${keyword.toUpperCase()}?`} labelTerapkan="Simpan" onTerapkan={simpan} onClose={() => setPratinjau(null)} />
+      )}
     </div>
   );
 });
 EditRuleModal.displayName = "EditRuleModal";
-
-// ─── Delete Confirm Modal ─────────────────────────────────────────────────────
-
-interface DeleteConfirmProps {
-  rule: KeywordRule;
-  onClose: () => void;
-  onDeleted: (rule: KeywordRule) => void;
-}
-
-const DeleteConfirmModal = memo(({ rule, onClose, onDeleted }: DeleteConfirmProps) => {
-  const [deleting, setDeleting] = useState(false);
-  const [status, setStatus] = useState<"confirm" | "reverting">("confirm");
-
-  const handleDelete = useCallback(async () => {
-    setDeleting(true);
-
-    const res = await fetch(`/api/keyword-rules?id=${encodeURIComponent(rule.id!)}`, { method: "DELETE" }).catch(() => null);
-    if (!res?.ok) { setDeleting(false); return; }
-
-    setStatus("reverting");
-    try {
-      const body: Record<string, string> = {};
-      if (rule.rule_type === "merk")    body.revert_merk  = rule.value;
-      else if (rule.rule_type === "no_merk") body.revert_merk = "Non-Merk";
-      else                              body.revert_jenis = rule.value;
-
-      await fetch("/api/reclassify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    } catch (_) {}
-
-    setDeleting(false);
-    onDeleted(rule);
-    onClose();
-  }, [rule, onClose, onDeleted]);
-
-  const handleBackdrop = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget && !deleting) onClose();
-  }, [onClose, deleting]);
-
-  return (
-    <div onClick={handleBackdrop} className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-      <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-[#0c1421]/95 shadow-2xl backdrop-blur-xl p-6">
-        <div className="flex flex-col items-center text-center gap-3">
-          <div className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${
-            status === "reverting"
-              ? "border-violet-500/20 bg-violet-500/10"
-              : "border-rose-500/20 bg-rose-500/10"
-          }`}>
-            {status === "reverting" ? (
-              <svg className="animate-spin text-violet-400" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M10 2a8 8 0 1 0 8 8" />
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-rose-400">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                <path d="M10 11v6M14 11v6" />
-                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-              </svg>
-            )}
-          </div>
-          <div>
-            {status === "reverting" ? (
-              <>
-                <h3 className="text-base font-semibold text-white">Reverting aset terdampak…</h3>
-                <p className="mt-1 text-xs text-white/40">Aset yang terklasifikasi oleh rule ini sedang dikembalikan ke Unknown</p>
-              </>
-            ) : (
-              <>
-                <h3 className="text-base font-semibold text-white">Hapus Rule?</h3>
-                <p className="mt-1 text-xs text-white/40">
-                  Rule <span className="font-mono text-white/70">{rule.keyword}</span> akan dihapus dan aset yang terklasifikasi oleh rule ini akan di-revert ke Unknown secara otomatis.
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-        {status === "confirm" && (
-          <div className="flex gap-2 mt-5">
-            <button onClick={onClose} disabled={deleting}
-              className="flex-1 rounded-lg border border-white/10 py-2 text-sm text-white/50 hover:bg-white/5 hover:text-white transition-colors disabled:opacity-40">
-              Batal
-            </button>
-            <button onClick={handleDelete} disabled={deleting}
-              className="flex-1 flex items-center justify-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 py-2 text-sm font-medium text-rose-300 hover:bg-rose-500/20 transition-all disabled:opacity-50">
-              {deleting ? "Menghapus…" : "Hapus & Revert"}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-});
-DeleteConfirmModal.displayName = "DeleteConfirmModal";
 
 // ─── Rule Type Badge ──────────────────────────────────────────────────────────
 
@@ -294,12 +200,17 @@ interface KeywordRulesTabProps {
   onRulesChanged?: () => void;
 }
 
+const URUT_TIPE: Record<string, number> = { jenis: 0, merk: 1, no_merk: 2 };
+
 export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps) {
   const [rules, setRules] = useState<KeywordRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [tipe, setTipe] = useState<"semua" | "jenis" | "merk" | "no_merk">("semua");
   const [editTarget, setEditTarget] = useState<KeywordRule | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<KeywordRule | null>(null);
+  const [aksi, setAksi] = useState<{ aksi: AksiAturan; judul: string; catatan?: React.ReactNode; label: string; awal?: HasilPratinjau } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const fetchRules = useCallback(async () => {
     setLoading(true);
@@ -316,25 +227,64 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
     onRulesChanged?.();
   }, [fetchRules, onRulesChanged]);
 
-  const handleDeleted = useCallback((_rule: KeywordRule) => {
-    fetchRules();
-    onRulesChanged?.();
-  }, [fetchRules, onRulesChanged]);
+  // urutan tampilan = urutan pengecekan per tipe (server sudah mengurutkan suku cadang → prioritas)
+  const urut = rules.slice().sort((a, b) => (URUT_TIPE[a.rule_type] ?? 9) - (URUT_TIPE[b.rule_type] ?? 9));
+  const nomor = new Map<string, number>();
+  const hitung: Record<string, number> = {};
+  for (const r of urut) { hitung[r.rule_type] = (hitung[r.rule_type] ?? 0) + 1; nomor.set(r.id!, hitung[r.rule_type]); }
+  const sekelompok = (r: KeywordRule) => urut.filter((x) => x.rule_type === r.rule_type && !!x.suku_cadang === !!r.suku_cadang);
 
-  const filtered = rules.filter((r) => {
+  const filtered = urut.filter((r) => {
+    if (tipe !== "semua" && r.rule_type !== tipe) return false;
     const q = search.toLowerCase().trim();
     if (!q) return true;
     return r.keyword.toLowerCase().includes(q) || r.value.toLowerCase().includes(q);
   });
 
+  const kirimUrutan = useCallback(async (a: Extract<AksiAturan, { aksi: "pindah" | "suku_cadang" }>): Promise<string | void> => {
+    const res = await fetch("/api/keyword-rules/urutan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) return j.error ?? "Gagal menyimpan urutan.";
+    setNotice(j.reklasifikasi ? `${j.reklasifikasi} aset diklasifikasi ulang.` : "Urutan disimpan — tidak ada aset yang berubah.");
+    handleSaved();
+  }, [handleSaved]);
+
+  // ▲▼ & suku cadang: bila tidak ada aset yang berubah langsung disimpan, selain itu pratinjau dulu
+  const jalankan = useCallback(async (a: Extract<AksiAturan, { aksi: "pindah" | "suku_cadang" }>, judul: string, label: string) => {
+    setBusyId(a.aksi === "pindah" ? a.id : a.ids[0]); setNotice("");
+    try {
+      const h = await ambilPratinjau(a);
+      if (h.jumlah_aset === 0) { const e = await kirimUrutan(a); if (e) setNotice(e); }
+      else setAksi({ aksi: a, judul, label, awal: h });
+    } catch (e) { setNotice(e instanceof Error ? e.message : String(e)); }
+    finally { setBusyId(null); }
+  }, [kirimUrutan]);
+
+  const hapus = (rule: KeywordRule) => setAksi({
+    aksi: { aksi: "hapus", id: rule.id! }, label: "Hapus aturan",
+    judul: `Hapus aturan ${rule.keyword}?`,
+    catatan: <>Kalau hanya <b>salah ketik</b>, batalkan dan pakai <b>Edit</b> — Edit tidak mengubah urutan prioritas. Aturan yang dihapus lalu dibuat ulang pindah ke urutan paling bawah.</>,
+  });
+
+  const tombol = "flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-slate-500 transition-all disabled:opacity-30";
+
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.03] shadow-xl shadow-black/30">
 
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-5 py-3">
         <span className="text-[11px] text-white/40">
           <span className="text-white/70 font-mono">{filtered.length}</span> rule
         </span>
-        <div className="relative">
+        <div className="flex gap-1">
+          {(["semua", "jenis", "merk", "no_merk"] as const).map((t) => (
+            <button key={t} onClick={() => setTipe(t)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${tipe === t ? "bg-white/10 text-white" : "text-white/40 hover:text-white/70"}`}>
+              {t === "semua" ? "Semua" : t === "no_merk" ? "No Merk" : t === "jenis" ? "Jenis" : "Merk"}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-white/35">Dicek dari atas: <b className="text-amber-300/80">suku cadang</b> dulu, lalu nomor urut. Aturan pertama yang cocok menang.</p>
+        <div className="relative ml-auto">
           <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
@@ -343,9 +293,10 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
             className="bg-white/[0.04] border border-white/[0.08] text-slate-300 text-[12px] placeholder:text-slate-600 rounded-xl pl-8 pr-3 py-1.5 w-52 focus:outline-none focus:border-cyan-500/50 focus:bg-white/[0.06] transition-all" />
         </div>
       </div>
+      {notice && <p className="border-b border-white/[0.06] px-5 py-2 text-[12px] text-cyan-300" data-testid="rules-notice">{notice}</p>}
 
-      <div className="grid grid-cols-[1fr_80px_1fr_80px] gap-4 border-b border-white/[0.06] px-5 py-3">
-        {["Keyword", "Tipe", "Value", ""].map((h, i) => (
+      <div className="grid grid-cols-[44px_1fr_80px_1fr_110px_150px] gap-4 border-b border-white/[0.06] px-5 py-3">
+        {["#", "Keyword", "Tipe", "Value", "Suku cadang", ""].map((h, i) => (
           <span key={i} className="text-[10px] font-semibold uppercase tracking-widest text-white/25">{h}</span>
         ))}
       </div>
@@ -371,24 +322,41 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
         </div>
       ) : (
         <div className="divide-y divide-white/[0.04]">
-          {filtered.map((rule) => (
-            <div key={rule.id}
-              className="grid grid-cols-[1fr_80px_1fr_80px] gap-4 items-center px-5 py-3.5 hover:bg-white/[0.02] transition-colors group">
+          {filtered.map((rule) => {
+            const grup = sekelompok(rule);
+            const pos = grup.findIndex((x) => x.id === rule.id);
+            return (
+            <div key={rule.id} data-rule={rule.keyword}
+              className="grid grid-cols-[44px_1fr_80px_1fr_110px_150px] gap-4 items-center px-5 py-3 hover:bg-white/[0.02] transition-colors group">
+              <span className="font-mono text-[11px] text-white/35">{nomor.get(rule.id!)}</span>
               <span className="font-mono text-[12px] text-cyan-400/80 truncate">{rule.keyword}</span>
               <div><RuleTypeBadge type={rule.rule_type} /></div>
               <span className="text-slate-300 text-[12px] truncate">{rule.value}</span>
-              <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div>
+                {rule.rule_type === "jenis" ? (
+                  <button disabled={busyId === rule.id} data-testid="toggle-suku-cadang"
+                    onClick={() => jalankan({ aksi: "suku_cadang", ids: [rule.id!], nilai: !rule.suku_cadang },
+                      rule.suku_cadang ? `Lepas tanda suku cadang ${rule.keyword}?` : `Tandai ${rule.keyword} sebagai suku cadang?`, rule.suku_cadang ? "Lepas tanda" : "Tandai suku cadang")}
+                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition-all ${rule.suku_cadang ? "border-amber-400/40 bg-amber-400/10 text-amber-300" : "border-white/10 text-white/30 hover:text-white/60"}`}
+                    title="Aturan suku cadang selalu menang atas aturan barang biasa (mis. KOMPRESSOR atas COOLER 2 PINTU)">
+                    {rule.suku_cadang ? "✓ Suku cadang" : "Barang"}
+                  </button>
+                ) : <span className="text-[10px] text-white/15">—</span>}
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <button disabled={pos <= 0 || busyId === rule.id} onClick={() => jalankan({ aksi: "pindah", id: rule.id!, arah: "naik" }, `Naikkan prioritas ${rule.keyword}?`, "Naikkan")}
+                  className={`${tombol} hover:text-cyan-400`} title="Naikkan prioritas (dicek lebih dulu)" aria-label={`Naikkan ${rule.keyword}`}>▲</button>
+                <button disabled={pos < 0 || pos >= grup.length - 1 || busyId === rule.id} onClick={() => jalankan({ aksi: "pindah", id: rule.id!, arah: "turun" }, `Turunkan prioritas ${rule.keyword}?`, "Turunkan")}
+                  className={`${tombol} hover:text-cyan-400`} title="Turunkan prioritas" aria-label={`Turunkan ${rule.keyword}`}>▼</button>
                 <button onClick={() => setEditTarget(rule)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-slate-500 hover:text-cyan-400 hover:border-cyan-500/40 hover:bg-cyan-500/[0.05] transition-all"
-                  title="Edit rule">
+                  className={`${tombol} hover:text-cyan-400 hover:border-cyan-500/40`} title="Edit rule" aria-label={`Edit ${rule.keyword}`}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                   </svg>
                 </button>
-                <button onClick={() => setDeleteTarget(rule)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-slate-500 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/[0.05] transition-all"
-                  title="Hapus rule">
+                <button onClick={() => hapus(rule)}
+                  className={`${tombol} hover:text-rose-400 hover:border-rose-500/40`} title="Hapus rule" aria-label={`Hapus ${rule.keyword}`}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="3 6 5 6 21 6" />
                     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
@@ -397,12 +365,26 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
                 </button>
               </div>
             </div>
-          ))}
+          );})}
         </div>
       )}
 
       {editTarget && <EditRuleModal rule={editTarget} onClose={() => setEditTarget(null)} onSaved={handleSaved} />}
-      {deleteTarget && <DeleteConfirmModal rule={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={handleDeleted} />}
+      {aksi && (
+        <PratinjauDampak aksi={aksi.aksi} judul={aksi.judul} catatan={aksi.catatan} labelTerapkan={aksi.label} awal={aksi.awal ?? null}
+          onClose={() => setAksi(null)}
+          onTerapkan={async () => {
+            const a = aksi.aksi;
+            if (a.aksi === "hapus") {
+              const res = await fetch(`/api/keyword-rules?id=${encodeURIComponent(a.id)}`, { method: "DELETE" });
+              const j = await res.json().catch(() => ({}));
+              if (!res.ok) return j.error ?? "Gagal menghapus.";
+              setNotice(`Aturan dihapus${j.reklasifikasi ? ` — ${j.reklasifikasi} aset diklasifikasi ulang` : ""}.`);
+              handleSaved(); return;
+            }
+            if (a.aksi === "pindah" || a.aksi === "suku_cadang") return kirimUrutan(a);
+          }} />
+      )}
     </div>
   );
 }

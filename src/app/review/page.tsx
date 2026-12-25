@@ -228,7 +228,7 @@ export default function ClassificationPage() {
             {([
               { id: "review", label: "Review Aset", count: summary.total },
               { id: "rules",  label: "Keyword Rules", count: null },
-              { id: "audit",  label: "Audit & Simulasi", count: null },
+              { id: "audit",  label: "Audit Aturan", count: null },
             ] as { id: TabType; label: string; count: number | null }[]).map((tab) => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 className={["flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-all",

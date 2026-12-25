@@ -5041,3 +5041,26 @@ regresi10n 12/12 (s.d. 0024), datatomic (DAT tetap utuh saat commit gagal). data
   (`AuditKlasifikasiTab.tsx`).
 [VERIFIKASI] Vitest 146/146 (classifierV2 5). E2E klas13a.mjs 13/13 (simulasi mesin kopi/PRINTER(EPSON)/HONEYWELL1450G,
 tertutup, ejaan ganda, waktu kembar, basi, UI, data & aturan tidak berubah). tsc 0 error.
+
+### 25 Des 2026 — Tahap 13b: prioritas aturan, suku cadang, pratinjau dampak
+- Hasil 13a di data kantor (Fillian): simulasi v2 mengubah 42 aset dan semuanya salah — deskripsi memuat nama suku
+  cadang + nama barang induk ("PENGGANTIAN KOMPRESSOR COOLER 2 PINTU") dan yang benar suku cadangnya; "LCD MONITOR
+  ZYREX 15 INCH" memang LCD Monitor 15". Bagian audit lain 0, Unknown 27 → 27 → mesin v1 sudah tepat; v2 dihapus
+  (src/lib/classifierV2.ts). Pertanyaan Fillian: bagaimana mengantisipasi tumpang tindih bila aturan KOMPRESSOR dihapus
+  lalu dibuat ulang (jadi lebih baru → kalah oleh COOLER 2 PINTU).
+- Migrasi `0025_keyword_rules_prioritas`: prioritas = row_number(created_at nulls last, id) × 10 (hasil tidak berubah),
+  suku_cadang boolean. `src/lib/aturanKlasifikasi.ts` (+test 7): urutkanAturan (suku cadang → prioritas → created_at →
+  id), jejak, pratinjauPerubahan, kalahAturan, analisisTumpangTindih (usulan suku cadang = aturan yang sekarang menang
+  di tumpang tindih; aturan mati = cocok tapi tidak pernah menang). Mesin classifyAsset tidak diubah.
+- `rules.ts`: loadRulesForClassifier/listRules diurutkan sama; createRule → prioritas paling bawah; updateRule melepas
+  suku_cadang bila bukan jenis; semuaAturan, asetUntukKlasifikasi, reklasifikasiSemua (semua aset, hanya baris yang
+  berubah, per 500), terapkanAksi / pratinjauAksi / simpanUrutan. POST/PATCH/DELETE keyword-rules → reklasifikasi penuh.
+  `/api/keyword-rules/pratinjau` & `/api/keyword-rules/urutan` (skema.ts). Tombol Reclassify → reklasifikasi penuh.
+- UI Keyword Rules: kolom #, filter tipe, toggle Suku cadang (jenis), ▲▼ (langsung bila 0 aset berubah, selain itu
+  pratinjau), Edit → pratinjau bila ada dampak / kalah, Hapus → pratinjau + saran pakai Edit (revert lama dihapus).
+  `PratinjauDampak.tsx` (modal bersama). Tab "Audit Aturan": usulan suku cadang (pilih → pratinjau → tandai), aturan
+  yang tidak pernah berlaku; simulasi v2 dihapus.
+[VERIFIKASI] Vitest 148/148. E2E klas13b.mjs 25/25 (reklasifikasi penuh, pratinjau tanpa mengubah data, hapus & buat
+ulang KOMPRESSOR → kalah (masalah lama) → tandai suku cadang → Kompresor lagi, ▲▼, validasi/401, UI pratinjau & batal,
+Audit tandai suku cadang). klas13a 10/10, oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11,
+fix123 11/11, konflik-fix 19/19, antrianwt 17/17, oracle12d 14/14, regresi10n 12/12 (s.d. 0025). tsc 0 error.

@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
 import { classifyAsset } from "@/lib/classifier";
-import { invalidateClassificationCaches, loadRulesForClassifier } from "./rules";
+import { invalidateClassificationCaches, loadRulesForClassifier, reklasifikasiSemua } from "./rules";
 
 // Klasifikasi ulang aset Unknown (setelah rule baru) atau revert (setelah rule dihapus).
 // Logika keputusan identik dengan V1; bedanya update dilakukan dalam SATU transaksi
@@ -18,6 +18,16 @@ export interface ReclassifyResult {
 export async function reclassify(opts: { revertMerk?: string; revertJenis?: string }): Promise<ReclassifyResult> {
   const { revertMerk, revertJenis } = opts;
   const isRevertMode = !!(revertMerk || revertJenis);
+  // 13b: tombol Reclassify mengklasifikasi ulang SEMUA aset dengan urutan aturan sekarang (dulu hanya yang Unknown,
+  // sehingga aset yang telanjur salah tidak ikut diperbaiki).
+  if (!isRevertMode) {
+    const updated = await reklasifikasiSemua();
+    const sisa = await db.selectFrom("assets_clean").select((eb) => eb.fn.countAll<number>().as("n"))
+      .where((eb) => eb.or([eb("jenis", "=", "Unknown"), eb("merk", "=", "Unknown")])).executeTakeFirst();
+    const total_unknown = Number(sisa?.n ?? 0);
+    return { success: true, updated, total_unknown,
+      message: updated ? `${updated} aset diklasifikasi ulang · ${total_unknown} masih unknown` : `Semua aset sudah sesuai aturan · ${total_unknown} masih unknown` };
+  }
   const rules = await loadRulesForClassifier();
 
   let q = db.selectFrom("assets_clean").select(["id", "original_description", "jenis", "merk"]);

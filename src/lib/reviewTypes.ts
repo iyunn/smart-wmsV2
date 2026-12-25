@@ -24,6 +24,10 @@ export interface KeywordRule {
   rule_type: "jenis" | "merk" | "no_merk";
   value: string;
   created_at?: string;
+  /** 13b: urutan prioritas (kecil = dicek dulu) */
+  prioritas?: number | null;
+  /** 13b: aturan suku cadang selalu menang atas aturan barang biasa */
+  suku_cadang?: boolean;
 }
 
 // ─── Derived summary counts ───────────────────────────────────────────────────

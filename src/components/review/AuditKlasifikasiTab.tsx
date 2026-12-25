@@ -1,11 +1,11 @@
 "use client";
 
-// Tahap 13a — Audit & Simulasi Classification (hanya membaca, tidak mengubah data).
-// Menampilkan celah aturan keyword + simulasi mesin klasifikasi v2 terhadap aset DAT sekarang, supaya dampaknya bisa
-// dinilai SEBELUM mesin diganti (13b).
+// Tahap 13a/13b — Audit Classification: celah aturan keyword, usulan aturan suku cadang (bisa langsung ditandai, dengan
+// pratinjau dampak), aturan yang tidak pernah berlaku. Selain tombol "Tandai suku cadang", tab ini hanya membaca.
 
 import { useCallback, useEffect, useState } from "react";
 import type { HasilAudit, Perubahan } from "@/lib/auditKlasifikasi";
+import PratinjauDampak from "@/components/review/PratinjauDampak";
 
 type Data = HasilAudit & { dibuat_at: string };
 
@@ -52,6 +52,53 @@ function TabelPerubahan({ rows }: { rows: Perubahan[] }) {
   );
 }
 
+// 13b — usulan aturan suku cadang: aturan yang SEKARANG menang di deskripsi yang juga memuat nama barang lain.
+// Menandainya tidak mengubah hasil di sana, tetapi mengamankannya bila urutan bergeser.
+function UsulanSukuCadang({ d, onBerubah }: { d: Data; onBerubah: () => void }) {
+  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const [pesan, setPesan] = useState("");
+  const u = d.usulan_suku_cadang;
+  return (
+    <Bagian testid="audit-usulan" judul="Usulan aturan suku cadang" jumlah={u.length}
+      keterangan={`Aturan jenis yang sekarang menang atas nama barang lain di deskripsi yang sama (mis. KOMPRESSOR atas COOLER 2 PINTU). Centang yang memang suku cadang lalu tandai — aturan suku cadang selalu menang walau dihapus & dibuat ulang. Sudah bertanda: ${d.jumlah_suku_cadang}.`}>
+      {pesan && <p className="mb-2 text-[12px] text-success-700" data-testid="usulan-pesan">{pesan}</p>}
+      {u.length === 0 ? <p className="text-[12px] text-dim">Tidak ada.</p> : (
+        <>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <button onClick={() => setPilih(new Set(u.map((x) => x.id)))} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-semibold text-muted hover:text-heading">Pilih semua</button>
+            <button onClick={() => setPilih(new Set())} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-semibold text-muted hover:text-heading">Kosongkan</button>
+            <button disabled={pilih.size === 0} onClick={() => setKonfirmasi(true)} data-testid="tandai-suku-cadang"
+              className="ml-auto rounded-lg bg-linear-to-br from-brand-500 to-brand-700 px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40">Tandai suku cadang ({pilih.size})</button>
+          </div>
+          <table className="w-full text-[12px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-dim"><th className="w-6" /><th className="py-1 pr-3">Aturan</th><th className="pr-3">Menang atas</th><th className="pr-3 text-right">Aset</th><th>Contoh</th></tr></thead>
+            <tbody className="divide-y divide-line">{u.map((x) => (
+              <tr key={x.id} className="align-top" data-usulan={x.keyword}>
+                <td className="py-1.5"><input type="checkbox" aria-label={`Pilih ${x.keyword}`} checked={pilih.has(x.id)}
+                  onChange={(e) => setPilih((p) => { const n = new Set(p); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} /></td>
+                <td className="py-1.5 pr-3"><span className="font-mono font-semibold text-heading">{x.keyword}</span> → {x.value}</td>
+                <td className="pr-3 text-muted">{x.atas.join(", ")}</td>
+                <td className="pr-3 text-right font-mono">{x.menang}</td>
+                <td className="text-[11px] text-dim">{x.contoh[0]}</td>
+              </tr>))}</tbody></table>
+        </>
+      )}
+      {konfirmasi && (
+        <PratinjauDampak aksi={{ aksi: "suku_cadang", ids: [...pilih], nilai: true }} judul={`Tandai ${pilih.size} aturan sebagai suku cadang?`}
+          catatan="Biasanya tidak ada aset yang berubah (aturan-aturan ini sudah menang di tumpang tindihnya) — gunanya mengunci urutan."
+          labelTerapkan="Tandai" onClose={() => setKonfirmasi(false)}
+          onTerapkan={async () => {
+            const r = await fetch("/api/keyword-rules/urutan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aksi: "suku_cadang", ids: [...pilih], nilai: true }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) return j.error ?? "Gagal menandai.";
+            setPesan(`${j.diubah} aturan ditandai suku cadang${j.reklasifikasi ? ` · ${j.reklasifikasi} aset diklasifikasi ulang` : " · tidak ada aset yang berubah"}.`);
+            setPilih(new Set()); onBerubah();
+          }} />
+      )}
+    </Bagian>
+  );
+}
+
 export default function AuditKlasifikasiTab() {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
@@ -70,7 +117,7 @@ export default function AuditKlasifikasiTab() {
     <div className="space-y-3" data-testid="audit-klasifikasi">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-5 py-3">
         <p className="text-[12px] text-body">
-          <b className="text-heading">Hanya membaca — tidak mengubah data.</b> Memeriksa {d ? `${d.total_rules.toLocaleString("id-ID")} aturan & ${d.total_aset.toLocaleString("id-ID")} aset DAT` : "aturan & aset DAT"}
+          <b className="text-heading">Cek kesehatan aturan.</b> Memeriksa {d ? `${d.total_rules.toLocaleString("id-ID")} aturan & ${d.total_aset.toLocaleString("id-ID")} aset DAT` : "aturan & aset DAT"}
           {d && <span className="text-dim"> · dihitung {new Date(d.dibuat_at).toLocaleString("id-ID")}</span>}
         </p>
         <button onClick={load} disabled={muat} className="ml-auto rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading disabled:opacity-50">{muat ? "Menghitung…" : "Hitung ulang"}</button>
@@ -79,12 +126,18 @@ export default function AuditKlasifikasiTab() {
       {!d && !err && <p className="py-10 text-center text-[13px] text-dim">Menghitung…</p>}
       {d && (
         <>
-          <Bagian testid="audit-simulasi" judul="Simulasi mesin baru (v2): aset yang akan berubah" jumlah={d.simulasi.jumlah_aset}
-            keterangan={`Perbandingan mesin sekarang vs calon mesin v2 dengan aturan yang sama: aturan paling spesifik menang, semua tanda baca jadi pemisah, merk menempel nomor model terbaca, ejaan nilai disamakan. Jenis Unknown: ${d.simulasi.unknown_v1} → ${d.simulasi.unknown_v2}. Periksa contoh tiap baris — kalau sudah benar, mesin bisa diganti di tahap 13b.`}>
-            <TabelPerubahan rows={d.simulasi.perubahan} />
+          <UsulanSukuCadang d={d} onBerubah={load} />
+          <Bagian testid="audit-mati" judul="Aturan yang tidak pernah berlaku" jumlah={d.aturan_mati.length}
+            keterangan="Keyword-nya ada di deskripsi aset, tetapi aturan ini selalu kalah oleh aturan lain bernilai beda — jadi tidak pernah dipakai. Naikkan prioritasnya / tandai suku cadang bila seharusnya menang, atau hapus bila tidak perlu.">
+            {d.aturan_mati.length === 0 ? <p className="text-[12px] text-dim">Tidak ada.</p> : (
+              <table className="w-full text-[12px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-dim"><th className="py-1 pr-3">Aturan</th><th className="pr-3">Tipe</th><th className="pr-3 text-right">Cocok</th><th>Selalu kalah oleh</th></tr></thead>
+                <tbody className="divide-y divide-line">{d.aturan_mati.map((m) => (
+                  <tr key={m.id} data-mati={m.keyword}><td className="py-1 pr-3"><span className="font-mono">{m.keyword}</span> → {m.value}</td><td className="pr-3 text-muted">{m.rule_type}</td>
+                    <td className="pr-3 text-right font-mono">{m.cocok}</td><td className="font-mono text-muted">{m.oleh.join(", ")}</td></tr>))}</tbody></table>
+            )}
           </Bagian>
-          <Bagian testid="audit-tertutup" judul="Aturan spesifik yang kalah oleh aturan umum yang lebih tua" jumlah={d.tertutup.filter((t) => t.aset > 0).length}
-            keterangan="Mesin sekarang: aturan terlama menang. Contoh: aturan PC (lama) mengalahkan MESIN KOPI PC (baru), sehingga mesin kopi tercatat sebagai PC.">
+          <Bagian testid="audit-tertutup" judul="Aturan yang keyword-nya tercakup aturan lain yang dicek lebih dulu" jumlah={d.tertutup.filter((t) => t.aset > 0).length}
+            keterangan="Contoh: PC dicek sebelum MESIN KOPI PC → mesin kopi tercatat sebagai PC. Tidak selalu salah (suku cadang memang harus menang) — periksa dan atur dengan ▲▼ / suku cadang di Keyword Rules.">
             {d.tertutup.length === 0 ? <p className="text-[12px] text-dim">Tidak ada.</p> : (
               <table className="w-full text-[12px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-dim"><th className="py-1 pr-3">Tipe</th><th className="pr-3">Aturan umum (menang sekarang)</th><th className="pr-3">Aturan spesifik (kalah)</th><th className="text-right">Aset terdampak</th></tr></thead>
                 <tbody className="divide-y divide-line">{d.tertutup.map((t, i) => (
@@ -106,14 +159,14 @@ export default function AuditKlasifikasiTab() {
               <ul className="space-y-1 text-[12px]">{d.keyword_ganda.map((g, i) => <li key={i}><span className="text-muted">{g.rule_type}:</span> <b className="font-mono">{g.keyword}</b> → {g.nilai.join(" / ")}</li>)}</ul>
             )}
           </Bagian>
-          <Bagian testid="audit-kembar" judul="Aturan dengan waktu dibuat kembar (urutan acak di mesin sekarang)" jumlah={d.kembar_waktu.reduce((a, k) => a + k.jumlah, 0)}
-            keterangan="Bila waktunya sama persis, mesin sekarang mengurutkan dengan id acak — hasil bisa berbeda tanpa ada yang mengubah aturan. Mesin v2 selalu memakai urutan tetap.">
+          <Bagian testid="audit-kembar" judul="Aturan dengan waktu dibuat kembar" jumlah={d.kembar_waktu.reduce((a, k) => a + k.jumlah, 0)}
+            keterangan="Sejak 13b urutan ditentukan kolom prioritas, jadi ini hanya informasi (dulu urutannya bergantung pada id).">
             {d.kembar_waktu.length === 0 ? <p className="text-[12px] text-dim">Tidak ada.</p> : (
               <ul className="space-y-1 text-[12px]">{d.kembar_waktu.slice(0, 30).map((k, i) => <li key={i}><span className="font-mono text-muted">{new Date(k.created_at).toLocaleString("id-ID")}</span> · {k.jumlah} aturan: {k.keyword.join(", ")}{k.jumlah > k.keyword.length ? ", …" : ""}</li>)}</ul>
             )}
           </Bagian>
           <Bagian testid="audit-basi" judul="Hasil tersimpan yang berbeda dari aturan sekarang" jumlah={d.basi.jumlah}
-            keterangan="Aturan diubah setelah upload DAT terakhir; reclassify hanya menyentuh yang Unknown. Baris ini akan berubah sendiri di upload DAT berikutnya (mesin sekarang).">
+            keterangan="Sejak 13b setiap perubahan aturan langsung mengklasifikasi ulang semua aset, jadi normalnya 0. Bila ada, tombol Reclassify / upload DAT berikutnya akan menyamakannya.">
             <TabelPerubahan rows={d.basi.perubahan} />
           </Bagian>
         </>

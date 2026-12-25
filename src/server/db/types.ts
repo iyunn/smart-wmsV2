@@ -209,7 +209,9 @@ export interface KeywordRules {
   created_at: Generated<Timestamp | null>;
   id: Generated<string>;
   keyword: string;
+  prioritas: number | null;
   rule_type: string;
+  suku_cadang: Generated<boolean>;
   value: string;
 }
 

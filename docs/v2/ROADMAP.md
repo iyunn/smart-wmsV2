@@ -640,7 +640,12 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   (PC mengalahkan MESIN KOPI PC, MEJA mengalahkan MEJA DISPLAY D1), urutan acak bila created_at kembar, hanya - / . ,
   sebagai pemisah (PRINTER(EPSON) → Unknown), merk menempel nomor model tak terbaca (HONEYWELL1450G), ejaan nilai
   ganda (PRINTER/Printer), reclassify hanya Unknown. Simulasi calon mesin v2 (src/lib/classifierV2.ts) per aset.
-- 13b ⏳ Ganti mesin ke v2 setelah hasil simulasi di data asli disetujui; kanonik nilai + penggabung ejaan; reclassify
-  aset terdampak setiap aturan berubah.
-- 13c ⏳ Riwayat perubahan aturan, pratinjau dampak saat menyimpan, peringatan bentrok, opsi ganti nama jenis di SJ
-  yang belum mutasi.
+- 13a hasil di data kantor: 42 perubahan simulasi v2 semuanya SALAH (suku cadang vs barang induk: KOMPRESSOR vs COOLER
+  2 PINTU, MATA PRINTER vs PRINTER LQ, BBN/BOX/TAILGATE vs KENDARAAN NIAGA, LCD MONITOR 15" vs LCD CCTV); bagian lain 0,
+  Unknown 27 → 27. Mesin v1 dipertahankan; "yang paling spesifik menang" dibatalkan.
+- 13b ✅ Prioritas aturan terlihat (migrasi 0025: prioritas = urutan lama persis, suku_cadang) + tingkat suku cadang
+  (selalu menang) + ▲▼ + pratinjau dampak (tambah/ubah/hapus/pindah/suku cadang; "kalah oleh" untuk aturan baru) +
+  hapus menyarankan Edit + reklasifikasi SEMUA aset setiap aturan berubah (juga tombol Reclassify) + Audit Aturan:
+  usulan suku cadang (tandai langsung) & aturan yang tidak pernah berlaku.
+- 13c ⏳ Alarm di upload DAT bila jenis/merk aset berubah karena aturan (deskripsi sama) + riwayat perubahan aturan &
+  pulihkan aturan terhapus ke posisinya.

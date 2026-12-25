@@ -1,19 +1,13 @@
-// Tahap 13a — Audit Classification (hanya membaca): temuan aturan + simulasi mesin v2 terhadap aset DAT sekarang.
-// Murni supaya bisa diuji; dipakai src/server/modules/classification/audit.ts.
-import type { KeywordRule } from "./reviewTypes";
+// Tahap 13a/13b — Audit Classification (hanya membaca): temuan aturan + tumpang tindih (usulan suku cadang & aturan
+// yang tidak pernah berlaku) terhadap aset DAT sekarang. Murni; dipakai src/server/modules/classification/audit.ts.
+// (Simulasi "mesin v2 — yang paling spesifik menang" dari 13a dihapus: di data kantor hasilnya salah untuk suku cadang.)
 import { classifyAsset, normalizeText } from "./classifier";
-import { classifyAssetV2, kunciNilai, siapkanRules } from "./classifierV2";
+import { type Aturan, type AturanMati, type Perubahan, type UsulanSukuCadang, analisisTumpangTindih, kelompokkan, urutkanAturan } from "./aturanKlasifikasi";
 
-export interface RuleAudit extends KeywordRule { id: string; created_at: string }
+export type RuleAudit = Aturan;
 export interface AsetAudit { kode_asset: string; deskripsi: string; jenis: string; merk: string }
-
-export interface Perubahan {
-  kolom: "jenis" | "merk";
-  dari: string;
-  ke: string;
-  jumlah: number;
-  contoh: { kode_asset: string; deskripsi: string }[];
-}
+export type { Perubahan };
+const kunciNilai = (v: string) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 export interface HasilAudit {
   total_rules: number;
   total_aset: number;
@@ -23,26 +17,14 @@ export interface HasilAudit {
   tertutup: { rule_type: string; umum: string; umum_nilai: string; spesifik: string; spesifik_nilai: string; aset: number }[];
   /** v1 dengan aturan sekarang vs data tersimpan (yang akan berubah sendiri di upload DAT berikutnya) */
   basi: { jumlah: number; perubahan: Perubahan[] };
-  /** mesin v2 vs v1 (dengan aturan yang sama) */
-  simulasi: { jumlah_aset: number; perubahan: Perubahan[]; unknown_v1: number; unknown_v2: number };
-}
-
-const CONTOH = 5;
-
-function kelompokkan(baris: { kode_asset: string; deskripsi: string; kolom: "jenis" | "merk"; dari: string; ke: string }[]): Perubahan[] {
-  const m = new Map<string, Perubahan>();
-  for (const b of baris) {
-    const k = `${b.kolom}\u0000${b.dari}\u0000${b.ke}`;
-    if (!m.has(k)) m.set(k, { kolom: b.kolom, dari: b.dari, ke: b.ke, jumlah: 0, contoh: [] });
-    const p = m.get(k)!; p.jumlah++;
-    if (p.contoh.length < CONTOH) p.contoh.push({ kode_asset: b.kode_asset, deskripsi: b.deskripsi });
-  }
-  return [...m.values()].sort((a, b) => b.jumlah - a.jumlah || a.kolom.localeCompare(b.kolom) || a.dari.localeCompare(b.dari));
+  usulan_suku_cadang: UsulanSukuCadang[];
+  aturan_mati: AturanMati[];
+  jumlah_suku_cadang: number;
+  unknown_jenis: number;
 }
 
 export function auditKlasifikasi(rules: RuleAudit[], aset: AsetAudit[]): HasilAudit {
-  const v1Rules = rules.slice().sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-  const v2Rules = siapkanRules(rules);
+  const v1Rules = urutkanAturan(rules);
 
   // 1. created_at kembar → urutan v1 bergantung pada id acak (hanya yang ≥ 2 aturan jenis/merk)
   const perWaktu = new Map<string, RuleAudit[]>();
@@ -96,24 +78,21 @@ export function auditKlasifikasi(rules: RuleAudit[], aset: AsetAudit[]): HasilAu
   }
   tertutup.sort((a, b) => b.aset - a.aset);
 
-  // 5. basi & simulasi
+  // 5. basi (urutan aturan sekarang vs hasil tersimpan)
   const basiBaris: Parameters<typeof kelompokkan>[0] = [];
-  const simBaris: Parameters<typeof kelompokkan>[0] = [];
-  const asetBerubah = new Set<string>();
-  let unknown_v1 = 0, unknown_v2 = 0;
+  let unknown_jenis = 0;
   for (const a of aset) {
     const r1 = classifyAsset(a.deskripsi, v1Rules);
-    const r2 = classifyAssetV2(a.deskripsi, v2Rules);
-    if (r1.jenis === "Unknown") unknown_v1++;
-    if (r2.jenis === "Unknown") unknown_v2++;
+    if (r1.jenis === "Unknown") unknown_jenis++;
     for (const kolom of ["jenis", "merk"] as const) {
       if ((a[kolom] ?? "Unknown") !== r1[kolom]) basiBaris.push({ kode_asset: a.kode_asset, deskripsi: a.deskripsi, kolom, dari: a[kolom] ?? "Unknown", ke: r1[kolom] });
-      if (r1[kolom] !== r2[kolom]) { simBaris.push({ kode_asset: a.kode_asset, deskripsi: a.deskripsi, kolom, dari: r1[kolom], ke: r2[kolom] }); asetBerubah.add(a.kode_asset); }
     }
   }
+  // 6. tumpang tindih (13b)
+  const tt = analisisTumpangTindih(rules, aset);
   return {
     total_rules: rules.length, total_aset: aset.length, kembar_waktu, keyword_ganda, ejaan_ganda, tertutup,
     basi: { jumlah: new Set(basiBaris.map((b) => b.kode_asset)).size, perubahan: kelompokkan(basiBaris) },
-    simulasi: { jumlah_aset: asetBerubah.size, perubahan: kelompokkan(simBaris), unknown_v1, unknown_v2 },
+    usulan_suku_cadang: tt.usulan, aturan_mati: tt.mati, jumlah_suku_cadang: rules.filter((r) => r.suku_cadang).length, unknown_jenis,
   };
 }

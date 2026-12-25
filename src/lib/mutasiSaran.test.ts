@@ -21,7 +21,7 @@ describe("buildSaran", () => {
   it("satu aset hanya untuk satu item; aset tidak bebas dilewati", () => {
     const s = buildSaran([I("i1"), I("i2"), I("i3")], [A("K1"), A("K2", { bebas: false }), A("K3")]);
     expect(s.map((x) => x.kode_asset)).toEqual(["K1", "K3", null]);
-    expect(s[2]).toMatchObject({ alasan: "kosong", catatan: "Tidak ada PC bebas di CGA1" });
+    expect(s[2]).toMatchObject({ alasan: "kosong", catatan: "Tidak ada PC yang bisa dipakai di CGA1 / CGA2" });
     expect(s[0].kandidat).toEqual(["K3"]);
   });
 
@@ -43,5 +43,44 @@ describe("buildSaran", () => {
   it("SN pendek (< 5) diabaikan supaya tidak salah cocok", () => {
     const s = buildSaran([I("i1", { serial_number: "12" })], [A("K1", { deskripsi: "PC 12" }), A("K0")]);
     expect(s[0]).toMatchObject({ kode_asset: "K0", alasan: "sejenis" });
+  });
+
+  // ── revisi 11e (Catatan 25 Des) ──
+  it("gudang sesuai habis → gudang lain (diberi tanda gudang_lain)", () => {
+    const s = buildSaran([I("baru"), I("bekas", { is_baru: false })], [A("K1", { gudang: "CGA2" }), A("K2", { gudang: "CGA2" })]);
+    expect(s[0]).toMatchObject({ kode_asset: "K1", gudang: "CGA2", tanda: ["gudang_lain"] });
+    expect(s[0].catatan).toContain("CGA1 habis");
+    expect(s[1]).toMatchObject({ kode_asset: "K2", gudang: "CGA2", tanda: [] });
+  });
+
+  it("fisik: Baik > belum dicek > Rusak/Service (Rusak tetap disarankan paling akhir + tanda); Hilang/Dipinjam/Mutasi tidak pernah", () => {
+    const pool = [A("K1", { fisik: "rusak" }), A("K2", { fisik: null }), A("K3", { fisik: "baik" }), A("K4", { fisik: "hilang" }), A("K5", { fisik: "dipinjam" }), A("K6", { fisik: "mutasi" })];
+    const s = buildSaran([I("i1"), I("i2"), I("i3"), I("i4")], pool);
+    expect(s.map((x) => x.kode_asset)).toEqual(["K3", "K2", "K1", null]);
+    expect(s[2]).toMatchObject({ fisik: "rusak", tanda: ["fisik_cek"] });
+    expect(s[0].kandidat).toEqual(["K2", "K1"]);
+  });
+
+  it("prioritas: fisik tersedia > gudang sesuai > merk sama > Baik > kode terkecil", () => {
+    // baru (CGA1), merk HP
+    const pool = [
+      A("K1", { gudang: "CGA1", merk: "HP", fisik: "service" }),    // gudang & merk cocok tapi Service → paling akhir
+      A("K2", { gudang: "CGA2", merk: "HP", fisik: "baik" }),       // gudang lain
+      A("K3", { gudang: "CGA1", merk: "LENOVO", fisik: "baik" }),   // merk beda
+      A("K4", { gudang: "CGA1", merk: "HP", fisik: null }),         // cocok, belum dicek
+      A("K5", { gudang: "CGA1", merk: "HP", fisik: "baik" }),       // cocok, Baik → menang
+    ];
+    const s = buildSaran([I("i1", { merk: "hp" })], pool)[0];
+    expect(s.kode_asset).toBe("K5");
+    expect(s.kandidat).toEqual(["K4", "K3", "K2", "K1"]);
+    expect(s.jumlah_kandidat).toBe(5);
+  });
+
+  it("SN cocok tetap disarankan walau fisik Rusak / gudang CGA2 untuk barang baru (diberi tanda fisik_cek); CGA3 tidak", () => {
+    const s = buildSaran([I("i1", { serial_number: "SN77777" })], [A("K1"), A("K9", { deskripsi: "PC SN77777", gudang: "CGA2", fisik: "rusak" })]);
+    expect(s[0]).toMatchObject({ kode_asset: "K9", alasan: "sn", gudang: "CGA2", tanda: ["fisik_cek"] });
+    const t = buildSaran([I("i1", { serial_number: "SN77777" })], [A("K1"), A("K9", { deskripsi: "PC SN77777", gudang: "CGA3" })]);
+    expect(t[0]).toMatchObject({ kode_asset: "K1", alasan: "sejenis" });
+    expect(t[0].catatan).toContain("SN cocok dengan K9");
   });
 });

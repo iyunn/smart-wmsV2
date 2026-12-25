@@ -4873,3 +4873,26 @@ Belum diuji di Web Tracking asli (tidak terjangkau dari sandbox).
 [VERIFIKASI] wtisi.js 28/28 (+ tercatat otomatis, DB 3 item bernomor + Mutasi WT + wt_by "(otomatis WT)", idempoten,
 nomor lain ditolak, format salah ditolak, paket pindah ke Sudah dibuat). Regresi antrianwt 16/16, pembawa 13/13, fix123
 11/11, konflik-fix 19/19, regresi10n 12/12 (s.d. 0020). Vitest 118/118, tsc 0 error, API lain tetap 401 tanpa login.
+
+### 25 Des 2026 — Tahap 11e: saran kode aset Meja Mutasi v2
+- Permintaan: pemilihan kode aset otomatis harus meniru cara user (baru CGA1 tapi bisa CGA2 dan user harus tahu, jenis
+  sama, SN dulu, lalu kode terlama, fisik Baik diutamakan tapi R/S bisa saja sudah selesai service).
+- `src/lib/mutasiSaran.ts` ditulis ulang: `PoolAsset.fisik`, `bebas` tidak lagi memuat syarat fisik. SN cocok → aset itu
+  dari CGA1/CGA2 walau Rusak/Service (tanda `fisik_cek`). Sejenis: urut fisik tersedia > gudang sesuai > merk sama >
+  Baik > kode terkecil; gudang lain (tanda `gudang_lain`), merk lain (`merk_beda`), Rusak/Service paling akhir
+  (`fisik_cek`); Hilang/Dipinjam/Mutasi & CGA3 tidak pernah. Saran membawa `gudang`, `fisik`, `tanda`, `jumlah_kandidat`,
+  catatan alasan ("PC CGA1 (sesuai: baru) · fisik belum dicek · kode terlama dari 5 pilihan").
+- `meja.ts`: status fisik dikirim ke saran & info aset; stok bebas tetap hanya fisik tersedia; Cari aset menandai R/S tidak bebas.
+- `/sj/mutasi`: badge gudang (warna CGA) + fisik, peringatan per item, ringkasan "Perlu dicek sebelum diterapkan",
+  banner kekurangan per jenis + baru/bekas, panel lipat "Cara SmartWMS memilih kode aset"; kandidat datalist memuat gudang & fisik.
+[VERIFIKASI] Vitest 122/122 (mutasiSaran 10: + gudang lain, urutan fisik, urutan prioritas lengkap, SN+Rusak/CGA3).
+E2E meja11e.js 19/19 (6 PC + 1 printer: CGA1 belum dicek, merk beda, fallback CGA2, SN+Service, Rusak terakhir,
+Hilang/Mutasi kosong, badge/peringatan/ringkasan/penjelasan). Regresi fix123 11/11, konflik-fix 19/19, antrianwt 16/16,
+fisiksj 13/13. tsc 0 error.
+
+### 25 Des 2026 — Tahap 11e revisi: tanpa centang otomatis
+- Permintaan Fillian: saran kode jangan langsung tercentang (hindari "asal klik Terapkan" → semua kode ikut diterapkan).
+- `/sj/mutasi`: saran hanya mengisi kolom kode; semua checkbox kosong saat dimuat; tombol "Centang semua yang ber-kode"
+  dihapus; mengganti kode (ketik / Cari aset…) melepas centang item itu sehingga harus dicek ulang; info "n dicentang".
+[VERIFIKASI] meja11e.js 25/25 (+ 0 tercentang saat dimuat, tombol Terapkan nonaktif, centang manual → 1, ganti kode →
+centang lepas, kode kosong → checkbox nonaktif). tsc 0 error.

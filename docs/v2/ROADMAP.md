@@ -440,6 +440,12 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   diutamakan, kode terlama dulu; CGA3 tidak pernah. Kode bisa diganti manual / "Cari aset…"; diterapkan
   sekaligus (server cek: ada di DAT, tidak dipakai SJ lain yang belum mutasi, tidak dobel). Info stok kurang.
   Tab "Siap mutasi Oracle": salin kode aset & kode tujuan, tombol Oracle ✓
+- **9t-1b ✅ (11e, 25 Des) saran kode v2** (Catatan Fillian 25 Des): SN cocok tetap disarankan walau gudang lain / fisik
+  Rusak/Service (diberi tanda). Sejenis diurutkan: fisik Baik/belum dicek > gudang sesuai (baru CGA1, bekas CGA2;
+  gudang lain bila habis) > merk sama > Baik > kode terkecil; Rusak/Service paling akhir; Hilang/Dipinjam/Mutasi & CGA3
+  tidak pernah. UI: badge gudang & fisik, peringatan, ringkasan "perlu dicek", panel "Cara SmartWMS memilih kode aset".
+  Saran tidak dicentang otomatis — user mengecek & mencentang sendiri per item (tanpa "Centang semua").
+  Usulan berikutnya: "paling lama di cost center" memakai tanggal masuk CGA (butuh riwayat DAT/penerimaan).
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
   string Expense Account & Location yang sudah benar

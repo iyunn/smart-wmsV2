@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { copyText } from "@/lib/clipboard";
-import type { Saran, SaranAlasan } from "@/lib/mutasiSaran";
+import type { Saran, SaranAlasan, SaranTanda } from "@/lib/mutasiSaran";
+import { FISIK_LABEL, type FisikStatus } from "@/lib/fisik";
 
 interface Item {
   item_id: string; urutan: number; jenis: string; merk: string; serial_number: string; qty: number;
@@ -18,7 +19,19 @@ interface Item {
   tujuan_kode: string; tujuan_nama: string; sj_id: string;
 }
 interface PerluItem extends Item { saran: Saran }
-interface Aset { kode_asset: string; deskripsi: string; jenis: string; merk: string; gudang: string; bebas?: boolean }
+interface Aset { kode_asset: string; deskripsi: string; jenis: string; merk: string; gudang: string; bebas?: boolean; fisik?: FisikStatus | null }
+
+const GUDANG_CHIP: Record<string, string> = {
+  CGA1: "border-[var(--cga1)]/50 text-[var(--cga1)]", CGA2: "border-[var(--cga2)]/50 text-[var(--cga2)]", CGA3: "border-[var(--cga3)]/50 text-[var(--cga3)]",
+};
+const FISIK_CHIP: Record<string, string> = {
+  baik: "bg-success-50 text-success-700", belum: "bg-panel text-muted", rusak: "bg-orange-50 text-orange-700", service: "bg-warning-50 text-warning-700",
+};
+function tandaTeks(t: SaranTanda, it: { is_baru: boolean; merk: string }, a?: Aset): string {
+  if (t === "gudang_lain") return `${it.is_baru ? "Baru" : "Bekas"} diambil dari ${a?.gudang ?? "gudang lain"} — ${it.is_baru ? "CGA1" : "CGA2"} habis`;
+  if (t === "fisik_cek") return `Fisik ${a?.fisik ? FISIK_LABEL[a.fisik].label : "?"} — cek dulu (mungkin sudah selesai service)`;
+  return `Merk ${it.merk} tidak ada — merk lain`;
+}
 interface Data {
   perlu_kode: PerluItem[];
   siap_oracle: Item[];
@@ -71,12 +84,11 @@ export default function MejaMutasiPage() {
       if (!res.ok) throw new Error(json.error ?? "Gagal memuat antrean mutasi.");
       const d = json as Data;
       setData(d);
+      // 11e revisi: saran hanya mengisi kode — TIDAK dicentang otomatis. User mengecek & mencentang sendiri per item
+      // supaya tidak ada kode yang ikut diterapkan karena asal klik "Terapkan".
       const p: Record<string, string> = {};
-      const c = new Set<string>();
-      for (const it of d.perlu_kode) {
-        if (it.saran.kode_asset) { p[it.item_id] = it.saran.kode_asset; c.add(it.item_id); }
-      }
-      setPilihan(p); setCentang(c); setHasilError({}); setError("");
+      for (const it of d.perlu_kode) if (it.saran.kode_asset) p[it.item_id] = it.saran.kode_asset;
+      setPilihan(p); setCentang(new Set()); setHasilError({}); setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat antrean mutasi.");
     }
@@ -104,8 +116,16 @@ export default function MejaMutasiPage() {
   const kurangStok = useMemo(() => {
     if (!data) return [];
     const need = new Map<string, number>();
-    for (const it of data.perlu_kode) if (it.saran.alasan === "kosong") need.set(`${it.jenis} (${it.is_baru ? "CGA1" : "CGA2"})`, (need.get(`${it.jenis} (${it.is_baru ? "CGA1" : "CGA2"})`) ?? 0) + 1);
+    for (const it of data.perlu_kode) if (it.saran.alasan === "kosong") {
+      const k = `${it.jenis || "?"} ${it.is_baru ? "baru" : "bekas"}`;
+      need.set(k, (need.get(k) ?? 0) + 1);
+    }
     return [...need].map(([k, n]) => `${k}: kurang ${n}`);
+  }, [data]);
+  // 11e: ringkasan saran yang perlu perhatian
+  const perhatian = useMemo(() => {
+    const tanda = (t: SaranTanda) => (data?.perlu_kode ?? []).filter((it) => it.saran.kode_asset && (it.saran.tanda ?? []).includes(t)).length;
+    return { gudang: tanda("gudang_lain"), fisik: tanda("fisik_cek") };
   }, [data]);
 
   const terapkan = async () => {
@@ -165,17 +185,28 @@ export default function MejaMutasiPage() {
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-heading">Meja Mutasi Oracle</h1>
               <p className="mt-1 max-w-3xl text-[13px] text-muted">
-                Barang aktiva di SJ keluar yang belum dimutasi. Kode aset disarankan otomatis (SN di deskripsi DAT, atau aset sejenis
-                yang masih bebas dan fisiknya Baik: baru → CGA1, bekas → CGA2, kode terlama dulu). Periksa, ganti bila perlu, lalu terapkan.
+                Barang aktiva di SJ keluar yang belum dimutasi. Kode aset disarankan otomatis — periksa, ganti bila perlu, lalu terapkan.
               </p>
             </div>
             <button onClick={load} className="rounded-xl border border-line-strong px-4 py-2 text-[13px] font-semibold text-muted hover:text-heading">Muat ulang</button>
           </div>
 
-          <p className="rounded-xl border border-warning/30 bg-warning-50 px-4 py-2.5 text-[12px] text-warning-700">
-            <b>Dalam pengembangan.</b> Saran kode aset memakai Data Fisik: hanya aset berstatus fisik Baik / belum dicek yang
-            disarankan (catatan Monitoring tidak lagi dipertimbangkan). Lembar Oracle lengkap menyusul.
-          </p>
+          <details className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-body" data-testid="cara-pilih">
+            <summary className="cursor-pointer font-semibold text-heading">Cara SmartWMS memilih kode aset</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li><b>SN cocok</b> — SN di SJ ditemukan di deskripsi DAT (min. 5 huruf/angka) → aset itu, dari CGA1 / CGA2, walau fisiknya Rusak/Service (diberi tanda).</li>
+              <li>Selain itu, <b>jenis barang sama</b>, diurutkan:
+                <ol className="mt-1 list-[lower-alpha] space-y-0.5 pl-5">
+                  <li>fisik <b>Baik / belum dicek</b> dulu; Rusak / Service paling akhir (mungkin sudah selesai service tapi Data Fisik belum diubah);</li>
+                  <li><b>gudang sesuai kondisi</b>: Baru → CGA1, Bekas → CGA2; gudang lain hanya bila yang sesuai habis;</li>
+                  <li><b>merk sama</b> dengan di SJ sebelum merk lain;</li>
+                  <li>fisik <b>Baik</b> sebelum belum dicek;</li>
+                  <li><b>kode aset terkecil</b> (aset paling lama) dulu.</li>
+                </ol>
+              </li>
+              <li>Tidak pernah disarankan: CGA3, fisik Hilang / Dipinjam / Mutasi, aset Allocated / ber-Kode Tujuan / dipakai SJ lain. Satu aset hanya untuk satu item; SJ paling lama dapat giliran pertama.</li>
+            </ol>
+          </details>
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
           {notice && (
             <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-success/30 bg-success-50 px-4 py-3">
@@ -203,14 +234,19 @@ export default function MejaMutasiPage() {
             <section className="space-y-3" aria-label="Perlu kode aset">
               {kurangStok.length > 0 && (
                 <p className="rounded-xl border border-warning/30 bg-warning-50 px-4 py-2.5 text-[12px] text-warning-700">
-                  Stok bebas tidak cukup — {kurangStok.join(" · ")}
+                  Tidak ada aset yang bisa dipakai di CGA1 / CGA2 — {kurangStok.join(" · ")}
+                </p>
+              )}
+              {(perhatian.gudang > 0 || perhatian.fisik > 0) && (
+                <p className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-body" data-testid="ringkas-perhatian">
+                  Perlu dicek sebelum diterapkan:{" "}
+                  {[perhatian.gudang > 0 && `${perhatian.gudang} saran dari gudang lain (gudang sesuai habis)`,
+                    perhatian.fisik > 0 && `${perhatian.fisik} saran berfisik Rusak/Service`].filter(Boolean).join(" · ")}
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3">
-                <button onClick={() => setCentang(new Set(perlu.filter((it) => (pilihan[it.item_id] ?? "").trim()).map((it) => it.item_id)))}
-                  className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading">Centang semua yang ber-kode</button>
                 <button onClick={() => setCentang(new Set())} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading">Kosongkan centang</button>
-                <span className="text-[12px] text-dim">{perlu.length} item · {perlu.filter((it) => it.saran.kode_asset).length} punya saran</span>
+                <span className="text-[12px] text-dim">{perlu.length} item · {perlu.filter((it) => it.saran.kode_asset).length} punya saran · <b className="text-body">{nTerapkan} dicentang</b> — cek kodenya lalu centang satu per satu</span>
                 <button onClick={terapkan} disabled={busy || nTerapkan === 0 || kembar.size > 0}
                   className="ml-auto rounded-xl bg-linear-to-br from-brand-500 to-brand-700 px-4 py-2 text-[13px] font-semibold text-white shadow-lg disabled:opacity-40">
                   {busy ? "Menyimpan…" : `Terapkan ${nTerapkan} kode aset`}
@@ -234,7 +270,7 @@ export default function MejaMutasiPage() {
                       const diubah = kode.trim() !== (it.saran.kode_asset ?? "");
                       return (
                         <li key={it.item_id} data-item={it.item_id} className="grid grid-cols-[28px_minmax(0,1.1fr)_minmax(0,1.6fr)] items-start gap-3 px-4 py-2.5">
-                          <input type="checkbox" className="mt-1" aria-label={`Terapkan ${it.jenis}`} checked={centang.has(it.item_id)} disabled={!kode.trim()}
+                          <input type="checkbox" className="mt-1" aria-label={`Konfirmasi kode ${it.jenis}`} title="Centang setelah kode aset dicek" checked={centang.has(it.item_id)} disabled={!kode.trim()}
                             onChange={(e) => setCentang((s) => { const n = new Set(s); if (e.target.checked) n.add(it.item_id); else n.delete(it.item_id); return n; })} />
                           <div className="min-w-0">
                             <p className="text-[13px] font-semibold text-heading">{it.jenis} {it.merk && <span className="font-normal text-muted">· {it.merk}</span>}</p>
@@ -246,19 +282,27 @@ export default function MejaMutasiPage() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <input value={kode} list={`k-${it.item_id}`} aria-label={`Kode aset ${it.jenis}`}
-                                onChange={(e) => { const v = e.target.value.toUpperCase(); setPilihan((p) => ({ ...p, [it.item_id]: v })); setCentang((s) => { const n = new Set(s); if (v.trim()) n.add(it.item_id); else n.delete(it.item_id); return n; }); }}
+                                onChange={(e) => { const v = e.target.value.toUpperCase(); setPilihan((p) => ({ ...p, [it.item_id]: v })); setCentang((s) => { const n = new Set(s); n.delete(it.item_id); return n; }); }}
                                 placeholder="ketik / pilih kode"
                                 className={`w-40 rounded-lg border bg-field px-2.5 py-1.5 font-mono text-[13px] text-body focus:outline-none focus:border-accent ${kembar.has(kode.trim()) || hasilError[it.item_id] ? "border-danger" : "border-line-strong"}`} />
                               <datalist id={`k-${it.item_id}`}>
-                                {[it.saran.kode_asset, ...it.saran.kandidat].filter(Boolean).map((k) => <option key={k!} value={k!}>{asetOf(k!)?.deskripsi ?? ""}</option>)}
+                                {[it.saran.kode_asset, ...it.saran.kandidat].filter(Boolean).map((k) => {
+                                  const x = asetOf(k!);
+                                  return <option key={k!} value={k!}>{x ? `${x.gudang} · ${x.fisik ? FISIK_LABEL[x.fisik].label : "belum dicek"} · ${x.deskripsi}` : ""}</option>;
+                                })}
                               </datalist>
                               <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${diubah ? "bg-panel text-muted" : al.cls}`}>{diubah ? "Manual" : al.label}</span>
                               <button onClick={() => setCariFor(it)} className="text-[12px] font-semibold text-brand-700 underline underline-offset-2">Cari aset…</button>
                             </div>
-                            <p className="mt-1 truncate text-[12px] text-muted" title={a?.deskripsi}>
-                              {a ? <>{a.deskripsi} <span className="text-dim">· {a.gudang}</span></> : kode.trim() ? <i className="text-dim">kode manual — dicek saat disimpan</i> : null}
+                            <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-muted" title={a?.deskripsi}>
+                              {a && <span className={`shrink-0 rounded border px-1.5 text-[11px] font-bold ${GUDANG_CHIP[a.gudang] ?? "border-line"}`} data-testid="saran-gudang">{a.gudang}</span>}
+                              {a && <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${FISIK_CHIP[a.fisik ?? "belum"] ?? "bg-panel text-muted"}`} data-testid="saran-fisik">{a.fisik ? FISIK_LABEL[a.fisik].label : "belum dicek"}</span>}
+                              <span className="min-w-0 truncate">{a ? a.deskripsi : kode.trim() ? <i className="text-dim">kode manual — dicek saat disimpan</i> : null}</span>
                             </p>
-                            {!diubah && it.saran.catatan && <p className="text-[11px] text-dim">{it.saran.catatan}</p>}
+                            {!diubah && (it.saran.tanda ?? []).map((t) => (
+                              <p key={t} className="mt-0.5 text-[11px] font-semibold text-warning-700" data-testid="saran-tanda">⚠ {tandaTeks(t, it, a)}</p>
+                            ))}
+                            {!diubah && it.saran.catatan && <p className="text-[11px] text-dim" data-testid="saran-alasan">{it.saran.catatan}</p>}
                             {kembar.has(kode.trim()) && <p className="text-[11px] text-danger-700">Kode ini juga dipilih untuk item lain.</p>}
                             {hasilError[it.item_id] && <p className="text-[11px] text-danger-700">{hasilError[it.item_id]}</p>}
                           </div>
@@ -309,7 +353,7 @@ export default function MejaMutasiPage() {
           onPick={(a) => {
             setAsetExtra((x) => ({ ...x, [a.kode_asset]: a }));
             setPilihan((p) => ({ ...p, [cariFor.item_id]: a.kode_asset }));
-            setCentang((s) => new Set(s).add(cariFor.item_id));
+            setCentang((s) => { const n = new Set(s); n.delete(cariFor.item_id); return n; });   // kode baru → cek & centang ulang
             setCariFor(null);
           }} />
       )}
@@ -356,7 +400,7 @@ function CariModal({ item, onClose, onPick }: { item: Item; onClose: () => void;
                   className={`flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-panel ${a.bebas ? "" : "opacity-60"}`}>
                   <span className="w-28 shrink-0 font-mono text-[13px] font-semibold text-heading">{a.kode_asset}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px] text-body">{a.deskripsi}</span>
-                  <span className="text-[11px] text-dim">{a.gudang}</span>
+                  <span className="text-[11px] text-dim">{a.gudang} · {a.fisik ? FISIK_LABEL[a.fisik].label : "belum dicek"}</span>
                   <span className={`text-[11px] font-semibold ${a.bebas ? "text-success-700" : "text-danger-700"}`}>{a.bebas ? "bebas" : "tidak bebas"}</span>
                 </button>
               </li>

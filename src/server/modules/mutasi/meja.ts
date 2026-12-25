@@ -14,7 +14,7 @@ import { ReportError, listReportItems, patchAllocation } from "@/server/modules/
 // aturan "sudah mutasi" sama persis dengan halaman itu.
 // ══════════════════════════════════════════════════════════════════════════
 
-export interface AsetInfo { kode_asset: string; deskripsi: string; jenis: string; merk: string; gudang: string }
+export interface AsetInfo { kode_asset: string; deskripsi: string; jenis: string; merk: string; gudang: string; fisik: FisikStatus | null }
 
 const gudangOf = (toko: string | null) => /CGA\s*([123])/i.exec(toko ?? "")?.[0].replace(/\s+/g, "").toUpperCase() ?? (toko ?? "").trim();
 
@@ -31,8 +31,8 @@ function activeKodes(items: Awaited<ReturnType<typeof listReportItems>>, exceptI
 
 async function loadPool(items: Awaited<ReturnType<typeof listReportItems>>): Promise<PoolAsset[]> {
   const [rows, latest] = await Promise.all([
-    // 10a: catatan Monitoring TIDAK lagi dipakai (isinya bisa sekadar posisi barang). Yang menentukan
-    // adalah Data Fisik: hanya status Baik / belum dicek yang boleh disarankan.
+    // 10a: catatan Monitoring TIDAK lagi dipakai (isinya bisa sekadar posisi barang). Yang menentukan adalah Data Fisik —
+    // 11e: status fisik ikut dikirim ke buildSaran (Baik > belum dicek > Rusak/Service; Hilang/Dipinjam/Mutasi tidak pernah).
     sql<{ kode_asset: string; deskripsi: string | null; jenis: string | null; merk: string | null; toko: string | null; tag: string | null; fisik: string | null }>`
       select r.kode_asset, r.deskripsi, c.jenis, c.merk, r.toko, c.tag, f.status as fisik
       from assets_raw r
@@ -48,7 +48,8 @@ async function loadPool(items: Awaited<ReturnType<typeof listReportItems>>): Pro
     jenis: r.jenis ?? "",
     merk: r.merk ?? "",
     gudang: gudangOf(r.toko),
-    bebas: r.tag !== "Allocated" && !aktif.has(r.kode_asset) && !latest.has(r.kode_asset) && fisikTersedia(r.fisik as FisikStatus | null),
+    bebas: r.tag !== "Allocated" && !aktif.has(r.kode_asset) && !latest.has(r.kode_asset),
+    fisik: (r.fisik as FisikStatus | null) ?? null,
   }));
 }
 
@@ -70,7 +71,7 @@ export async function getMejaMutasi() {
   const aset: Record<string, AsetInfo> = {};
   const addAset = (k: string | null | undefined) => {
     const p = k ? byKode.get(k) : undefined;
-    if (p) aset[p.kode_asset] = { kode_asset: p.kode_asset, deskripsi: p.deskripsi, jenis: p.jenis, merk: p.merk, gudang: p.gudang };
+    if (p) aset[p.kode_asset] = { kode_asset: p.kode_asset, deskripsi: p.deskripsi, jenis: p.jenis, merk: p.merk, gudang: p.gudang, fisik: p.fisik ?? null };
   };
   for (const s of saran.values()) { addAset(s.kode_asset); s.kandidat.forEach(addAset); }
   siap.forEach((it) => addAset(it.kode_asset));
@@ -78,7 +79,7 @@ export async function getMejaMutasi() {
   // Stok bebas per jenis & gudang (info kekurangan stok).
   const stok: Record<string, { CGA1: number; CGA2: number }> = {};
   for (const p of pool) {
-    if (!p.bebas || (p.gudang !== "CGA1" && p.gudang !== "CGA2")) continue;
+    if (!p.bebas || !fisikTersedia(p.fisik ?? null) || (p.gudang !== "CGA1" && p.gudang !== "CGA2")) continue;
     const j = p.jenis || "-";
     stok[j] ??= { CGA1: 0, CGA2: 0 };
     stok[j][p.gudang as "CGA1" | "CGA2"]++;
@@ -100,6 +101,7 @@ export async function cariAset(q: string) {
   if (n.length < 3) return [];
   return pool
     .filter((p) => p.kode_asset.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(n) || p.deskripsi.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(n))
+    .map((p) => ({ ...p, bebas: p.bebas && p.gudang !== "CGA3" && fisikTersedia(p.fisik ?? null) }))
     .sort((a, b) => Number(b.bebas) - Number(a.bebas) || a.kode_asset.localeCompare(b.kode_asset))
     .slice(0, 30);
 }

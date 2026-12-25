@@ -4814,3 +4814,24 @@ disimpan di repo (repo publik) — dibaca dari halaman WT saat bookmarklet jalan
 [VERIFIKASI] pembawa.js 13/13 (seed, WT DEV→GA, NIK huruf ditolak, duplikat ditolak, UI tambah/ubah/hapus, peringatan
 angka, saran di Buat SJ, ketik bebas, menu aktif). webTracking.test.ts 4. Regresi fix123 11/11, konflik-fix 19/19,
 regresi10n 12/12 (migrasi ulang 0013–0017), rekapkat 21/21, sidebar2 OK. Vitest 115/115, tsc 0 error.
+
+### 25 Des 2026 — Tahap 11b: Antrian SJ Web Tracking
+- Migrasi `0018_sj_wt`: `surat_jalan_items.wt_nomor / wt_at / wt_by / wt_tujuan` (+ indeks wt_nomor).
+- `src/lib/antrianWT.ts` (+tes): `kelompokkanAntrian` — item SJ keluar (bukan draft/arsip) barang AT ber-kode yang belum
+  Mutasi WT → paket per tujuan efektif + pembawa, urut kode, dipotong 20; Dikirim Dari dari lokasi LPP WT (saldo > 0),
+  cadangan DAT, campuran → GA; Dikirim ke: kode non-toko (EDP/AS/HO/GA/ACL/VIRTUAL/CGA1-3/AREAn/Gnnn[DL]) langsung,
+  selain itu TOKO + kode toko (perkiraan — bookmarklet 11c memastikan dari daftar WT); pembawa dicocokkan ke Master
+  Pembawa (NIK; belum terdaftar → 0 + peringatan); peringatan nama berangka & kode tidak di LPP WT. SJ "TOKO TERLAMPIR"
+  (kode tujuan TOKO) → daftar "perlu tujuan" dengan saran kode toko dari keterangan ("… / TK52 - KRASAK"). `normalisasiNomorWT`
+  menerima "SJ-000575/GA/G801/XII/2026" maupun nama PDF "SJ-000576-GA-G801-XII-2026.pdf".
+- `src/server/modules/sj/antrian-wt.ts` + `/api/sj/antrian-wt` (GET, POST catat / tujuan / batal): catat = transaksi +
+  FOR UPDATE, tolak item yang sudah bernomor lain / total > 20 per nomor, set Mutasi WT; batal = item kembali ke antrian.
+- Rekap Alokasi: lepas centang Mutasi WT ikut melepas nomor SJ WT; nomor tampil sebagai tooltip kolom Mutasi WT.
+- Halaman `/sj/antrian-wt` (menu Surat Jalan Manual → Antrian SJ Web Tracking): tab Antrian / Sudah dibuat, kartu paket
+  (isian WT urut seperti form WT, tabel kode + lokasi WT + SJ asal, Salin kode aset, Catat nomor), panel perlu tujuan
+  ("Pakai semua isian"), riwayat + Batalkan.
+[VERIFIKASI] antrianwt.js 16/16 (draft tidak ikut, campuran → GA, TOKO→kode, pembawa master, G028DL langsung + DEV→GA +
+peringatan LPP, perlu tujuan + saran, UI isian, pakai semua isian, nomor tidak valid, catat dari nama PDF + Mutasi WT,
+tolak nomor ganda, tooltip Rekap, riwayat, batalkan, lepas centang Rekap). antrianWT.test.ts 3. Regresi fix123 11/11,
+konflik-fix 19/19, fisiksj 13/13, regresi10n 12/12 (migrasi ulang s.d. 0018), rekapkat 21/21; pembawa.js 12/13 (cek
+"dipakai SJ" butuh SJ fixture yang sudah dihapus uji lain). Vitest 118/118, tsc 0 error.

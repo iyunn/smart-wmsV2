@@ -209,6 +209,7 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/sj/list"))     return "sj-list";
   if (pathname.startsWith("/sj/tujuan"))   return "sj-tujuan";
   if (pathname.startsWith("/sj/pembawa"))  return "sj-pembawa";
+  if (pathname.startsWith("/sj/antrian-wt")) return "sj-antrian-wt";
   if (pathname.startsWith("/sj/report"))   return "sj-report";
   if (pathname.startsWith("/sj/mutasi"))   return "sj-mutasi";
   if (pathname.startsWith("/sj/pendingan")) return "sj-pendingan";

@@ -398,6 +398,10 @@ export interface SuratJalanItems {
   serial_number: string | null;
   sj_id: string | null;
   urutan: Generated<number>;
+  wt_at: Timestamp | null;
+  wt_by: string | null;
+  wt_nomor: string | null;
+  wt_tujuan: string | null;
 }
 
 export interface UserNotes {

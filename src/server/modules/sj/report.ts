@@ -15,7 +15,7 @@ export async function listReportItems() {
       .leftJoin("sj_tujuan as t", "t.id", "s.tujuan_id")
       .select([
         "i.id", "i.urutan", "i.jenis", "i.merk", "i.serial_number", "i.qty", "i.satuan", "i.is_baru", "i.is_aktiva",
-        "i.keterangan", "i.mutasi_oracle_status", "i.kode_asset", "i.mutasi_wt_status",
+        "i.keterangan", "i.mutasi_oracle_status", "i.kode_asset", "i.mutasi_wt_status", "i.wt_nomor",
         "s.id as sj_id", "s.no_sj", "s.tanggal", "s.pembawa", "s.penerima", "s.status", "s.approved_by",
         "s.jenis as sj_jenis", "s.created_at as sj_created_at",
         "t.id as tujuan_id", "t.kode as tujuan_kode", "t.nama as tujuan_nama",
@@ -81,6 +81,7 @@ export async function listReportItems() {
       ...kategoriItem(it),
       is_mutated:    isMutated(it.kode_asset, !!it.mutasi_oracle_status, jenisSJ),
       mutasi_wt:     !!it.mutasi_wt_status,
+      wt_nomor:      it.wt_nomor ?? null,
       sj_id:         it.sj_id,
       no_sj:         it.no_sj ?? "",
       tanggal:       it.tanggal ?? "",
@@ -202,6 +203,8 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
     if (p.mutasi_wt_status !== undefined) {
       set.mutasi_wt_status = !!p.mutasi_wt_status;
       set.mutasi_wt_at = p.mutasi_wt_status ? new Date() : null;
+      // Centang Mutasi WT dilepas → nomor SJ WT (Antrian SJ WT) ikut dilepas, item kembali ke antrian.
+      if (!p.mutasi_wt_status) { set.wt_nomor = null; set.wt_at = null; set.wt_by = null; }
     }
     if (Object.keys(set).length > 0) {
       await trx.updateTable("surat_jalan_items").set(set).where("id", "=", p.item_id).execute();

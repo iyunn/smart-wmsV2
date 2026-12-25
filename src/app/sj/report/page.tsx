@@ -1293,16 +1293,18 @@ export default function SJReportPage() {
                             onSaved={handleAllocSaved}
                             onFindKode={handleFindKode}
                           />
-                          <MutasiWTCell
-                            itemId={it.item_id}
-                            isAktiva={it.is_aktiva}
-                            initialMutasiWT={mutasiWtVal}
-                            onSaved={(itemId, mutasiWT) => handleWtSaved(itemId, mutasiWT, {
-                              kode_asset: kodeVal,
-                              mutasi_oracle: mutasiVal,
-                              mutasi_wt: mutasiWtVal,
-                            })}
-                          />
+                          <div title={it.wt_nomor && mutasiWtVal ? `SJ Web Tracking: ${it.wt_nomor}` : undefined} data-wt-nomor={it.wt_nomor ?? undefined}>
+                            <MutasiWTCell
+                              itemId={it.item_id}
+                              isAktiva={it.is_aktiva}
+                              initialMutasiWT={mutasiWtVal}
+                              onSaved={(itemId, mutasiWT) => handleWtSaved(itemId, mutasiWT, {
+                                kode_asset: kodeVal,
+                                mutasi_oracle: mutasiVal,
+                                mutasi_wt: mutasiWtVal,
+                              })}
+                            />
+                          </div>
                           <MutasiBothCell
                             itemId={it.item_id}
                             isAktiva={it.is_aktiva}

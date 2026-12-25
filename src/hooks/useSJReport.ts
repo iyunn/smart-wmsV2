@@ -24,6 +24,8 @@ export interface SJReportItem {
   jenis_beda?: boolean;
   is_mutated: boolean;
   mutasi_wt: boolean;
+  /** nomor SJ Web Tracking (Antrian SJ WT) */
+  wt_nomor?: string | null;
   // SJ info
   sj_id: string;
   no_sj: string;

@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { kelompokkanAntrian, normalisasiNomorWT, saranTokoDariKeterangan, tujuanLangsung, type ItemAntrian } from "./antrianWT";
+
+const it0: ItemAntrian = { item_id: "1", no_sj: "SJ-Manual/CGA/2026/12/0548", tanggal: "2026-12-20", kode_asset: "C06.000001", jenis: "PC", merk: "HP",
+  serial_number: "", keterangan: "", pembawa: "GA - KHAKIM", tujuan_kode: "TK52", tujuan_nama: "KRASAK", wt_tujuan: null, cga_lpp: "CGA1", cga_dat: "CGA1" };
+const mk = (o: Partial<ItemAntrian>) => ({ ...it0, ...o });
+
+describe("antrian SJ WT", () => {
+  it("nomor SJ WT dari teks atau nama PDF", () => {
+    expect(normalisasiNomorWT(" sj-000575/GA/G801/XII/2026 ")).toBe("SJ-000575/GA/G801/XII/2026");
+    expect(normalisasiNomorWT("SJ-000576-GA-G801-XII-2026.pdf")).toBe("SJ-000576/GA/G801/XII/2026");
+    expect(normalisasiNomorWT("SJ-Manual/CGA/2026/12/0548")).toBeNull();
+  });
+  it("saran toko dari keterangan & tujuan langsung", () => {
+    expect(saranTokoDariKeterangan("HP PCAFE / TK52 - KRASAK")).toBe("TK52");
+    expect(saranTokoDariKeterangan("TQMX - KYAI SALAH / HP PCAFE")).toBe("TQMX");
+    expect(saranTokoDariKeterangan("HP PCAFE")).toBeNull();
+    expect(tujuanLangsung("G028DL")).toBe(true); expect(tujuanLangsung("cga2")).toBe(true); expect(tujuanLangsung("TK52")).toBe(false);
+  });
+  it("kelompok per tujuan + pembawa, maks 20, dikirim dari campuran → GA", () => {
+    const items = [
+      ...Array.from({ length: 23 }, (_, i) => mk({ item_id: `a${i}`, kode_asset: `C06.1${String(i).padStart(5, "0")}`, cga_lpp: i === 22 ? "CGA2" : "CGA1" })),
+      mk({ item_id: "b", tujuan_kode: "G028DL", tujuan_nama: "DC", pembawa: "dev - Rama" }),
+      mk({ item_id: "c", tujuan_kode: "TOKO", tujuan_nama: "TOKO TERLAMPIR", keterangan: "HP / TK52 - KRASAK" }),
+      mk({ item_id: "d", tujuan_kode: "TOKO", tujuan_nama: "TOKO TERLAMPIR", wt_tujuan: "TK52" }),
+    ];
+    const { paket, perlu_tujuan } = kelompokkanAntrian(items, [{ departemen: "GA", nama: "Khakim", nik: "123" }], new Map([["TK52", "TK52 - KRASAK"]]));
+    expect(perlu_tujuan.map((x) => [x.item_id, x.saran])).toEqual([["c", "TK52"]]);
+    const tk = paket.filter((p) => p.tujuan_kode === "TK52");
+    expect(tk.map((p) => p.items.length)).toEqual([20, 4]);
+    expect(tk[0].dikirim_dari).toBe("CGA1");
+    expect(tk[1].dikirim_dari).toBe("GA");                       // CGA1 + CGA2
+    expect(tk[0].pembawa).toMatchObject({ nik: "123", dibawa_oleh: "GA", terdaftar: true });
+    expect(tk[0].dikirim_ke).toBe("TOKO"); expect(tk[0].toko).toBe("TK52");
+    const dc = paket.find((p) => p.tujuan_kode === "G028DL")!;
+    expect(dc).toMatchObject({ dikirim_ke: "G028DL", toko: null });
+    expect(dc.pembawa).toMatchObject({ departemen: "DEV", dibawa_oleh: "GA", nik: "0", terdaftar: false });
+    expect(dc.peringatan.join(" ")).toMatch(/belum ada di Master Pembawa/);
+  });
+});

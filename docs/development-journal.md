@@ -4987,3 +4987,20 @@ ekspor lagi setelah batal). Regresi meja11e 25/25, meja11g 11/11, fix123 11/11, 
 [VERIFIKASI] oracle12a.js 36/36 (+ kolom merah, hover, combobox semua pilihan/pilih/saring, kembalikan ditolak sebelum
 DAT, kembalikan setelah DAT, jejak diulang, ekspor ulang). Regresi meja11e 25/25, meja11g 11/11, fix123 11/11,
 konflik-fix 19/19, regresi10n 12/12 (s.d. 0023). Vitest 134/134, tsc 0 error.
+
+### 25 Des 2026 — Tahap 12c: tebakan Sub Coce untuk CSV Oracle
+- Catatan Fillian: dalam 1 SJ hanya sebagian item ber-sub-coce (mis. 3 sarana Point Cafe = PCAFE, sisanya default); 1 jenis
+  bisa beberapa sub-coce (Meja Display D1: GRILLFOOD/SAYB/STEAMED/default/SRNPNJ; Mesin Penyegel Gelas: PCAFE/YCGOLD;
+  Mesin Kopi PC = PCAFE; Mesin Kopi YCG = YCGOLD/YCOFFEE); toko biasanya hanya satu merek kopi (PCAFE atau YCGOLD);
+  sub-coce aset bisa diubah kapan saja; mengisi sub-coce di SJ memberatkan; data aturan lengkap belum ada.
+- `src/lib/subCoce.ts` (+test 7): subDariKeterangan (alias merek/produk + kode sub-coce dikenal sebagai kata utuh),
+  bangunStatJenis, tebakSubCoce — keterangan → statistik jenis pasti (1 sub-coce, ≥ 3 data) → jenis umumnya default →
+  teman satu SJ yang pasti → riwayat toko → wajib pilih; jenis tanpa data → default.
+- `oracle-ekspor.ts`: konteksSubCoce() (statistik DAT + riwayat CSV ×2, riwayat toko terbaru, kode dikenal); petaOracle
+  kini menerima sj_id/jenis/keterangan dan mengembalikan sub, sub_sumber, sub_info, sub_opsi, sub_wajib (+ sub_dat info).
+  Catatan: 12a/12b mengisi Sub Coce dari sub-coce DAT per kode — dihentikan karena sub-coce bisa sudah berubah.
+- UI: baris "Sub Coce: X · sumber" + chip pilihan cepat; wajib pilih → kotak merah & tidak bisa dicentang; pilihan user
+  ditampilkan "Sub Coce dipilih"; penjelasan urutan tebakan di atas daftar.
+[VERIFIKASI] Vitest 141/141. E2E subcoce12c.js 11/11 (Mesin Kopi PC → PCAFE, penyegel ikut SJ, wajib pilih ke TU46, chip
+YCGOLD → CSV, keterangan Yummy Coffee Gold → YCGOLD, riwayat toko TU46 → YCGOLD), oracle12a 37/37, meja11e 25/25,
+meja11g 11/11, fix123 11/11, konflik-fix 19/19. tsc 0 error.

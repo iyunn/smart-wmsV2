@@ -2,8 +2,9 @@ import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
 import {
-  type BarisAssignment, type PetaTujuan, buatCSV, cekBaris, namaFileAssignment, normalBaris, petakanTujuan, subDeptDariDAT,
+  type BarisAssignment, type PetaTujuan, buatCSV, cekBaris, namaFileAssignment, normalBaris, petakanTujuan,
 } from "@/lib/oracleAssignment";
+import { type SumberSub, bangunStatJenis, normSub, tebakSubCoce } from "@/lib/subCoce";
 
 // ══════════════════════════════════════════════════════════════════════════
 // Tahap 12a — CSV TEMPLATE_ASSIGNMENT Oracle dari Meja Mutasi (tab "Siap mutasi Oracle").
@@ -21,26 +22,63 @@ export class EksporError extends Error {
 
 export interface UsulanOracle extends PetaTujuan {
   tujuan: string;       // kode tujuan yang dipakai (tujuan SJ, atau tujuan WT per item untuk SJ TOKO TERLAMPIR)
-  sub: string;          // NEW_SUB_DEPT usulan
-  sub_dat: string;      // sub-coce aset di DAT apa adanya ("" bila tidak ada)
+  sub: string;          // NEW_SUB_DEPT usulan ("" = wajib dipilih user)
+  sub_sumber: SumberSub;
+  sub_info: string;
+  sub_opsi: string[];   // sub-coce yang pernah dipakai untuk jenis ini (pilihan cepat)
+  sub_wajib: boolean;
+  sub_dat: string;      // sub-coce aset di DAT apa adanya ("" bila tidak ada) — info saja (bisa sudah berubah)
+}
+
+/** 12c — bahan tebakan Sub Coce: statistik jenis (DAT + riwayat CSV, riwayat dihitung 2×) & riwayat toko tujuan. */
+async function konteksSubCoce() {
+  const [dat, eks, toko, kode] = await Promise.all([
+    sql<{ jenis: string; sub: string; n: number }>`
+      select coalesce(c.jenis, '') as jenis, coalesce(r.sub_coce, '0') as sub, count(*)::int as n
+      from assets_raw r join assets_clean c on c.raw_id = r.id group by 1, 2`.execute(db),
+    sql<{ jenis: string; sub: string; n: number }>`
+      select coalesce(i.jenis, '') as jenis, ei.new_sub_dept as sub, (count(*) * 2)::int as n
+      from oracle_ekspor_item ei join oracle_ekspor e on e.id = ei.ekspor_id join surat_jalan_items i on i.id = ei.item_id
+      where e.status = 'aktif' group by 1, 2`.execute(db),
+    sql<{ toko: string; sub: string }>`
+      select upper(ei.new_toko) as toko, upper(ei.new_sub_dept) as sub
+      from oracle_ekspor_item ei join oracle_ekspor e on e.id = ei.ekspor_id
+      where e.status = 'aktif' and ei.new_toko <> '0000' and ei.new_sub_dept !~ '^0+$'
+      group by 1, 2 order by max(e.dibuat_at) desc`.execute(db),
+    daftarSubCoce(),
+  ]);
+  const riwayatToko = new Map<string, string[]>();
+  for (const r of toko.rows) { if (!riwayatToko.has(r.toko)) riwayatToko.set(r.toko, []); riwayatToko.get(r.toko)!.push(r.sub); }
+  return { statJenis: bangunStatJenis([...dat.rows, ...eks.rows]), riwayatToko, kodeDikenal: kode.map((k) => k.kode) };
 }
 
 /** Usulan isian CSV untuk item-item ber-kode. */
-export async function petaOracle(items: { item_id: string; kode_asset: string; tujuan_kode: string }[]): Promise<Record<string, UsulanOracle>> {
+export async function petaOracle(items: { item_id: string; kode_asset: string; tujuan_kode: string; sj_id: string; jenis: string; keterangan: string }[]): Promise<Record<string, UsulanOracle>> {
   if (!items.length) return {};
   const ids = items.map((i) => i.item_id);
-  const [wt, sub] = await Promise.all([
+  const [wt, sub, ctx] = await Promise.all([
     db.selectFrom("surat_jalan_items").select(["id", "wt_tujuan"]).where("id", "in", ids).execute(),
     db.selectFrom("assets_raw").select(["kode_asset", "sub_coce"]).where("kode_asset", "in", items.map((i) => i.kode_asset.trim())).execute(),
+    konteksSubCoce(),
   ]);
   const wtOf = new Map(wt.map((r) => [r.id, (r.wt_tujuan ?? "").trim()]));
   const subOf = new Map(sub.map((r) => [r.kode_asset, (r.sub_coce ?? "").toString().trim()]));
-  const out: Record<string, UsulanOracle> = {};
-  for (const it of items) {
+  const peta = new Map(items.map((it) => {
     const tujuanSJ = it.tujuan_kode.trim().toUpperCase();
     const tujuan = tujuanSJ === "TOKO" && wtOf.get(it.item_id) ? wtOf.get(it.item_id)!.toUpperCase() : tujuanSJ;
-    const subDat = subOf.get(it.kode_asset.trim()) ?? "";
-    out[it.item_id] = { ...petakanTujuan(tujuan), tujuan, sub: subDeptDariDAT(subDat), sub_dat: /^0*$/.test(subDat) ? "" : subDat.toUpperCase() };
+    return [it.item_id, { ...petakanTujuan(tujuan), tujuan }];
+  }));
+  const tebak = tebakSubCoce(items.map((it) => ({
+    item_id: it.item_id, sj_id: it.sj_id, jenis: it.jenis, keterangan: it.keterangan, toko: peta.get(it.item_id)!.toko,
+  })), ctx);
+  const out: Record<string, UsulanOracle> = {};
+  for (const it of items) {
+    const t = tebak.get(it.item_id)!;
+    const subDat = normSub(subOf.get(it.kode_asset.trim()) ?? "");
+    out[it.item_id] = {
+      ...peta.get(it.item_id)!, sub: t.sub, sub_sumber: t.sumber, sub_info: t.info, sub_opsi: t.opsi, sub_wajib: t.wajib_pilih,
+      sub_dat: subDat === "00000000" ? "" : subDat,
+    };
   }
   return out;
 }

@@ -10,8 +10,15 @@ import SubCoceInput from "@/components/mutasi/SubCoceInput";
 import { tglPendekWib } from "@/lib/dates";
 
 export interface UsulanOracle {
-  jenis: "toko" | "dept" | "?"; toko: string; dept: string; yakin: boolean; catatan: string; tujuan: string; sub: string; sub_dat: string;
+  jenis: "toko" | "dept" | "?"; toko: string; dept: string; yakin: boolean; catatan: string; tujuan: string;
+  sub: string; sub_dat: string;
+  sub_sumber: "keterangan" | "statistik" | "sj" | "toko" | "default_umum" | "default" | "pilih";
+  sub_info: string; sub_opsi: string[]; sub_wajib: boolean;
 }
+const LABEL_SUMBER: Record<UsulanOracle["sub_sumber"], string> = {
+  keterangan: "dari keterangan SJ", statistik: "dari data jenis barang", sj: "dari SJ yang sama", toko: "dari riwayat toko",
+  default_umum: "umumnya default", default: "default", pilih: "perlu dipilih",
+};
 export interface ItemOracle {
   item_id: string; kode_asset: string; jenis: string; merk: string; no_sj: string; tanggal: string; sj_id: string;
   tujuan_kode: string; tujuan_nama: string; oracle?: UsulanOracle;
@@ -71,7 +78,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
     setIsian((prev) => {
       const n: Record<string, Isian> = {};
       for (const it of items) n[it.item_id] = prev[it.item_id] ?? {
-        toko: it.oracle?.toko ?? ORACLE_DEFAULT.toko, dept: it.oracle?.dept ?? ORACLE_DEFAULT.dept, sub: it.oracle?.sub ?? ORACLE_DEFAULT.sub,
+        toko: it.oracle?.toko ?? ORACLE_DEFAULT.toko, dept: it.oracle?.dept ?? ORACLE_DEFAULT.dept, sub: it.oracle ? it.oracle.sub : ORACLE_DEFAULT.sub,
       };
       return n;
     });
@@ -86,6 +93,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
 
   const salahOf = useCallback((it: ItemOracle) => {
     const v = isian[it.item_id]; if (!v) return "…";
+    if (!v.sub.trim()) return `Pilih Sub Coce dulu${it.oracle?.sub_opsi.length ? ` (${it.oracle.sub_opsi.join(" / ")})` : ""}.`;
     return cekBaris({ serial_number: it.kode_asset, new_toko: v.toko, new_dept: v.dept, new_sub_dept: v.sub });
   }, [isian]);
   const dipilih = useMemo(() => items.filter((it) => pilih.has(it.item_id)), [items, pilih]);
@@ -161,6 +169,8 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
         Centang item → periksa <b className="text-body">Toko Tujuan / Dept Tujuan / Sub Coce</b> → <b className="text-body">Buat CSV Oracle</b> → upload file
         TEMPLATE_ASSIGNMENT itu di Oracle (sekali saja). Item yang diekspor langsung tercentang Mutasi Oracle; &quot;✓ Dimutasi&quot; menunggu DAT berikutnya
         (kode sudah tidak di CGA). Toko tujuan <i>atau</i> dept tujuan diisi salah satu — yang lain default (toko 0000, dept 000000; sub coce default 00000000).
+        Sub Coce ditebak otomatis: kata di keterangan SJ → jenis barang yang selalu satu sub-coce → barang lain di SJ yang sama →
+        riwayat toko tujuan; yang belum bisa ditebak <b className="text-body">wajib dipilih</b> (tombol pilihan cepat di bawah kode).
       </p>
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3">
         <button onClick={() => setPilih(new Set())} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading">Kosongkan pilihan</button>
@@ -198,7 +208,25 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                     <p className="truncate text-[11px] text-dim" title={deskripsiOf(it.kode_asset)}>{deskripsiOf(it.kode_asset)}</p>
                     {o && (o.tujuan !== it.tujuan_kode.toUpperCase()) && <p className="text-[11px] text-muted">Tujuan per item (WT): <b className="font-mono">{o.tujuan}</b></p>}
                     {o && !o.yakin && <p className="text-[11px] font-semibold text-warning-700" data-testid="oracle-cek">⚠ {o.catatan}</p>}
-                    {o?.sub_dat && <p className="text-[11px] text-muted">Sub-coce di DAT: <b className="font-mono">{o.sub_dat}</b></p>}
+                    {o && (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]" data-testid="sub-saran">
+                        {v.sub && v.sub !== o.sub ? (
+                          <span className="text-muted">Sub Coce dipilih: <b className="font-mono text-body">{v.sub}</b>{o.sub ? <span className="text-dim"> (saran: {o.sub} · {LABEL_SUMBER[o.sub_sumber]})</span> : null}</span>
+                        ) : o.sub_wajib ? (
+                          <span className="font-semibold text-warning-700">Sub Coce perlu dipilih — {o.sub_info.replace(/ — pilih salah satu$/, "")}</span>
+                        ) : (
+                          <span className="text-muted">
+                            Sub Coce: <b className="font-mono">{o.sub}</b> · {LABEL_SUMBER[o.sub_sumber]}
+                            {["statistik", "toko", "default_umum"].includes(o.sub_sumber) && o.sub_info ? <span className="text-dim"> ({o.sub_info})</span> : null}
+                          </span>
+                        )}
+                        {o.sub_opsi.length > 1 && o.sub_opsi.map((x) => (
+                          <button key={x} type="button" onClick={() => ubah(it.item_id, "sub", x)} data-testid="chip-sub"
+                            className={`rounded-md border px-1.5 py-0 font-mono text-[10px] font-semibold ${v.sub === x ? "border-accent bg-brand-50 text-brand-700" : "border-line text-body hover:bg-surface"}`}>{x}</button>
+                        ))}
+                      </div>
+                    )}
+                    {o?.sub_dat && <p className="text-[11px] text-dim">Sub-coce di DAT sekarang: <span className="font-mono">{o.sub_dat}</span> (info saja — bisa sudah berubah)</p>}
                     {salah && salah !== "…" && <p className="text-[11px] font-semibold text-danger-700" data-testid="oracle-salah">{salah}</p>}
                     {galat[it.item_id] && <p className="text-[11px] font-semibold text-danger-700">{galat[it.item_id]}</p>}
                   </div>

@@ -462,6 +462,11 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   merah bila terisi dua-duanya; baris disorot saat hover / sedang diedit (juga di tab Perlu kode). Oracle tidak menolak
   kode yang sama di upload berikutnya (pengajuan terakhir yang berlaku) → kode di file aktif tidak bisa diekspor lagi
   dari item mana pun; "Kembalikan yang masih di CGA" (migrasi 0023) untuk mengekspor ulang setelah DAT menunjukkan gagal.
+- **9t-2c ✅ (12c, 25 Des) tebakan Sub Coce**: tidak diisi di SJ; Meja Mutasi menebak dari keterangan SJ (merek/produk:
+  point cafe, yummy coffee gold, sosis, saybread, steam, …) → statistik jenis barang (DAT + riwayat CSV; selalu satu
+  sub-coce ≥ 3 data) → jenis yang umumnya default tetap default → produk khusus "bisa beberapa" ikut barang pasti di SJ
+  yang sama → riwayat toko tujuan (toko satu merek kopi) → selain itu wajib dipilih (tombol pilihan cepat). Sub-coce DAT
+  per kode hanya info. Aturan manual per jenis (master) menyusul bila data tersedia.
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
   string Expense Account & Location yang sudah benar

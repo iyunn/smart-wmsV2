@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PoolAsset, type SaranItem, buildSaran } from "./mutasiSaran";
+import { type PoolAsset, type SaranItem, buildSaran, diagnosa } from "./mutasiSaran";
 
 const A = (kode: string, o: Partial<PoolAsset> = {}): PoolAsset => ({
   kode_asset: kode, deskripsi: "PC", jenis: "PC", merk: "LENOVO", gudang: "CGA1", bebas: true, ...o,
@@ -22,7 +22,7 @@ describe("buildSaran", () => {
     const s = buildSaran([I("i1"), I("i2"), I("i3")], [A("K1"), A("K2", { bebas: false }), A("K3")]);
     expect(s.map((x) => x.kode_asset)).toEqual(["K1", "K3", null]);
     expect(s[2]).toMatchObject({ alasan: "kosong", catatan: "Tidak ada PC yang bisa dipakai di CGA1 / CGA2" });
-    expect(s[0].kandidat).toEqual(["K3"]);
+    expect(s[0].kandidat).toEqual([]);   // 11g: kandidat = aset yang masih bebas setelah semua item kebagian
   });
 
   it("merk diutamakan; bila tidak ada, jenis sama dengan tanda merk beda", () => {
@@ -48,9 +48,10 @@ describe("buildSaran", () => {
   // ── revisi 11e (Catatan 25 Des) ──
   it("gudang sesuai habis → gudang lain (diberi tanda gudang_lain)", () => {
     const s = buildSaran([I("baru"), I("bekas", { is_baru: false })], [A("K1", { gudang: "CGA2" }), A("K2", { gudang: "CGA2" })]);
-    expect(s[0]).toMatchObject({ kode_asset: "K1", gudang: "CGA2", tanda: ["gudang_lain"] });
+    // 11g: item bekas (gudang sesuai) dilayani dulu, item baru mendapat sisa CGA2 dengan tanda
+    expect(s[1]).toMatchObject({ kode_asset: "K1", gudang: "CGA2", tanda: [] });
+    expect(s[0]).toMatchObject({ kode_asset: "K2", gudang: "CGA2", tanda: ["gudang_lain"] });
     expect(s[0].catatan).toContain("CGA1 habis");
-    expect(s[1]).toMatchObject({ kode_asset: "K2", gudang: "CGA2", tanda: [] });
   });
 
   it("fisik: Baik > belum dicek > Rusak/Service (Rusak tetap disarankan paling akhir + tanda); Hilang/Dipinjam/Mutasi tidak pernah", () => {
@@ -58,7 +59,7 @@ describe("buildSaran", () => {
     const s = buildSaran([I("i1"), I("i2"), I("i3"), I("i4")], pool);
     expect(s.map((x) => x.kode_asset)).toEqual(["K3", "K2", "K1", null]);
     expect(s[2]).toMatchObject({ fisik: "rusak", tanda: ["fisik_cek"] });
-    expect(s[0].kandidat).toEqual(["K2", "K1"]);
+    expect(s[0].kandidat).toEqual([]);
   });
 
   it("prioritas: fisik tersedia > gudang sesuai > merk sama > Baik > kode terkecil", () => {
@@ -82,5 +83,51 @@ describe("buildSaran", () => {
     const t = buildSaran([I("i1", { serial_number: "SN77777" })], [A("K1"), A("K9", { deskripsi: "PC SN77777", gudang: "CGA3" })]);
     expect(t[0]).toMatchObject({ kode_asset: "K1", alasan: "sejenis" });
     expect(t[0].catatan).toContain("SN cocok dengan K9");
+  });
+
+  // ── 11g: bug Gun Scanner (25 Des) ──
+  const G = (kode: string, o: Partial<PoolAsset> = {}) => A(kode, { jenis: "GUN SCANNER", deskripsi: "GUN SCANNER", merk: "ZEBRA", ...o });
+  it("item tanpa merk yang lebih tua tidak menghabiskan merk yang diminta item lain", () => {
+    const pool = [G("K1", { merk: "HONEYWELL" }), G("K2", { merk: "ZEBRA" })];
+    const s = buildSaran([I("tua", { jenis: "GUN SCANNER" }), I("baru", { jenis: "Gun Scanner", merk: "Honeywell" })], pool);
+    expect(s[1]).toMatchObject({ kode_asset: "K1", alasan: "sejenis", gudang: "CGA1", tanda: [] });
+    expect(s[0]).toMatchObject({ kode_asset: "K2", alasan: "sejenis" });
+  });
+
+  it("item bekas yang CGA2-nya habis tidak mengambil CGA1 milik item baru", () => {
+    const pool = [G("K1", { merk: "HONEYWELL" }), G("K2", { merk: "HONEYWELL", gudang: "CGA2" })];
+    const s = buildSaran([
+      I("bekas1", { jenis: "GUN SCANNER", is_baru: false }), I("bekas2", { jenis: "GUN SCANNER", is_baru: false }),
+      I("baru", { jenis: "GUN SCANNER", merk: "HONEYWELL" }),
+    ], pool);
+    expect(s[2]).toMatchObject({ kode_asset: "K1", gudang: "CGA1", tanda: [] });
+    expect(s[0]).toMatchObject({ kode_asset: "K2" });
+    expect(s[1]).toMatchObject({ kode_asset: null, alasan: "kosong" });
+  });
+
+  it("jenis & merk dibandingkan tanpa beda spasi / tanda baca", () => {
+    const s = buildSaran([I("i1", { jenis: "Gun-Scanner", merk: "Honey Well" })], [G("K1"), G("K2", { jenis: "GUN  SCANNER", merk: "HONEYWELL" })]);
+    expect(s[0]).toMatchObject({ kode_asset: "K2", alasan: "sejenis" });
+  });
+
+  it("diagnosa: status tiap aset sejenis + jenis DAT beda terdeteksi", () => {
+    const pool = [
+      G("K1", { merk: "HONEYWELL" }),                                  // saran item lain
+      G("K2", { merk: "HONEYWELL", bebas: false, ket: "dipakai SJ-9" }),
+      G("K3", { merk: "HONEYWELL", fisik: "hilang" }),
+      G("K4", { gudang: "CGA2" }),                                     // saran untuk item ini
+      G("K5", { gudang: "CGA3" }),
+      A("K6", { jenis: "SCANNER", merk: "HONEYWELL", deskripsi: "GUN SCANNER HONEYWELL 1450G" }),
+    ];
+    const items = [I("lain", { jenis: "GUN SCANNER", merk: "HONEYWELL" }), I("ini", { jenis: "GUN SCANNER", merk: "HONEYWELL" })];
+    const semua = buildSaran(items, pool);
+    expect(semua[1]).toMatchObject({ kode_asset: "K4", tanda: ["gudang_lain", "merk_beda"] });
+    const d = diagnosa(items[1], pool, semua, (id) => `item ${id}`);
+    const st = Object.fromEntries(d.baris.map((b) => [b.kode_asset, b.status]));
+    expect(st).toEqual({ K4: "saran", K1: "item_lain", K2: "tidak_bebas", K3: "fisik", K5: "cga3", K6: "jenis_beda" });
+    expect(d.baris.find((b) => b.kode_asset === "K2")!.info).toBe("dipakai SJ-9");
+    expect(d.ringkas[0]).toMatchObject({ gudang: "CGA1", total: 3, bisa: 0, item_lain: 1, tidak_bebas: 1, fisik: 1 });
+    expect(d.merk_diminta).toEqual([{ gudang: "CGA1", total: 3, bisa: 0 }, { gudang: "CGA2", total: 0, bisa: 0 }]);
+    expect(d.jenis_beda).toBe(1);
   });
 });

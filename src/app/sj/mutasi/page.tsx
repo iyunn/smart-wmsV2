@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { copyText } from "@/lib/clipboard";
-import type { Saran, SaranAlasan, SaranTanda } from "@/lib/mutasiSaran";
+import type { BarisDiagnosa, Diagnosa, Saran, SaranAlasan, SaranTanda, StatusDiagnosa } from "@/lib/mutasiSaran";
 import { FISIK_LABEL, type FisikStatus } from "@/lib/fisik";
 
 interface Item {
@@ -75,6 +75,7 @@ export default function MejaMutasiPage() {
   const [hasilError, setHasilError] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [cariFor, setCariFor] = useState<PerluItem | null>(null);
+  const [diagFor, setDiagFor] = useState<PerluItem | null>(null);
   const [asetExtra, setAsetExtra] = useState<Record<string, Aset>>({});
 
   const load = useCallback(async () => {
@@ -204,7 +205,8 @@ export default function MejaMutasiPage() {
                   <li><b>kode aset terkecil</b> (aset paling lama) dulu.</li>
                 </ol>
               </li>
-              <li>Tidak pernah disarankan: CGA3, fisik Hilang / Dipinjam / Mutasi, aset Allocated / ber-Kode Tujuan / dipakai SJ lain. Satu aset hanya untuk satu item; SJ paling lama dapat giliran pertama.</li>
+              <li>Tidak pernah disarankan: CGA3, fisik Hilang / Dipinjam / Mutasi, aset Allocated / ber-Kode Tujuan / dipakai SJ lain. Satu aset hanya untuk satu item.</li>
+              <li><b>Dibagi bertingkat untuk seluruh antrean</b>: semua item dilayani dulu dengan aset paling cocok (fisik tersedia + gudang sesuai + merk sama), baru tingkat berikutnya — jadi item lain tidak &quot;mengambil&quot; aset yang lebih cocok untukmu. Dalam satu tingkat, item yang merk-nya diisi didahulukan, lalu SJ terlama. Klik <b>Kenapa kode ini?</b> untuk melihat semua aset sejenis dan statusnya.</li>
             </ol>
           </details>
           {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-50 px-4 py-3 text-[13px] text-danger-700">{error}</p>}
@@ -293,6 +295,8 @@ export default function MejaMutasiPage() {
                               </datalist>
                               <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${diubah ? "bg-panel text-muted" : al.cls}`}>{diubah ? "Manual" : al.label}</span>
                               <button onClick={() => setCariFor(it)} className="text-[12px] font-semibold text-brand-700 underline underline-offset-2">Cari aset…</button>
+                              <button onClick={() => setDiagFor(it)} className="text-[12px] font-semibold text-muted underline decoration-dotted underline-offset-2 hover:text-heading"
+                                title="Lihat semua aset sejenis & kenapa kode ini yang disarankan">Kenapa kode ini?</button>
                             </div>
                             <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-muted" title={a?.deskripsi}>
                               {a && <span className={`shrink-0 rounded border px-1.5 text-[11px] font-bold ${GUDANG_CHIP[a.gudang] ?? "border-line"}`} data-testid="saran-gudang">{a.gudang}</span>}
@@ -348,6 +352,15 @@ export default function MejaMutasiPage() {
         </main>
       </div>
 
+      {diagFor && (
+        <DiagnosaModal item={diagFor} onClose={() => setDiagFor(null)}
+          onPick={(b) => {
+            setAsetExtra((x) => ({ ...x, [b.kode_asset]: { kode_asset: b.kode_asset, deskripsi: b.deskripsi, jenis: b.jenis, merk: b.merk, gudang: b.gudang, fisik: b.fisik } }));
+            setPilihan((p) => ({ ...p, [diagFor.item_id]: b.kode_asset }));
+            setCentang((st) => { const n = new Set(st); n.delete(diagFor.item_id); return n; });
+            setDiagFor(null);
+          }} />
+      )}
       {cariFor && (
         <CariModal item={cariFor} onClose={() => setCariFor(null)}
           onPick={(a) => {
@@ -406,6 +419,100 @@ function CariModal({ item, onClose, onPick }: { item: Item; onClose: () => void;
               </li>
             ))}
         </ul>
+        <div className="mt-4 flex justify-end">
+          <button onClick={onClose} className="rounded-xl border border-line-strong px-4 py-2 text-[13px] font-semibold text-muted hover:text-heading">Tutup</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── 11g: "Kenapa kode ini?" ───────────────────────────────────────────────────
+const STATUS_DIAG: Record<StatusDiagnosa, { label: string; cls: string }> = {
+  saran: { label: "Saran", cls: "bg-brand-50 text-brand-700" },
+  kandidat: { label: "Bisa dipakai", cls: "bg-success-50 text-success-700" },
+  item_lain: { label: "Item lain", cls: "bg-plum-50 text-plum-700" },
+  tidak_bebas: { label: "Tidak bebas", cls: "bg-danger-50 text-danger-700" },
+  fisik: { label: "Fisik", cls: "bg-orange-50 text-orange-700" },
+  cga3: { label: "CGA3", cls: "bg-panel text-muted" },
+  di_luar_cga: { label: "Bukan CGA", cls: "bg-panel text-muted" },
+  jenis_beda: { label: "Jenis DAT beda", cls: "bg-warning-50 text-warning-700" },
+};
+
+function DiagnosaModal({ item, onClose, onPick }: { item: Item; onClose: () => void; onPick: (b: BarisDiagnosa) => void }) {
+  const [d, setD] = useState<Diagnosa | null>(null);
+  const [err, setErr] = useState("");
+  const [filter, setFilter] = useState<"CGA1" | "CGA2" | "semua">("semua");
+  useEffect(() => {
+    (async () => {
+      const res = await fetch(`/api/mutasi?diagnosa=${encodeURIComponent(item.item_id)}`, { cache: "no-store" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) setErr(j.error ?? "Gagal memuat rincian."); else setD(j as Diagnosa);
+    })();
+  }, [item.item_id]);
+  const baris = (d?.baris ?? []).filter((b) => filter === "semua" || b.gudang === filter);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label="Kenapa kode ini" className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-line bg-surface p-6 shadow-2xl">
+        <h3 className="text-[16px] font-bold text-heading">Aset {item.jenis} untuk item ini</h3>
+        <p className="mt-0.5 text-[13px] text-muted">
+          {item.is_baru ? "Baru → CGA1 diutamakan" : "Bekas → CGA2 diutamakan"}{item.merk ? ` · merk ${item.merk} diutamakan` : " · merk bebas"} · SJ {item.no_sj}
+        </p>
+        {err && <p role="alert" className="mt-3 text-[13px] text-danger-700">{err}</p>}
+        {!d && !err && <p className="py-8 text-center text-[13px] text-dim">Memuat…</p>}
+        {d && (
+          <>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="diag-ringkas">
+              {d.ringkas.map((r) => {
+                const m = d.merk_diminta.find((x) => x.gudang === r.gudang);
+                return (
+                  <div key={r.gudang} className="rounded-xl border border-line bg-panel px-3 py-2 text-[12px] text-body" data-gudang={r.gudang}>
+                    <b className="text-heading">{r.gudang}</b>: {r.total} {item.jenis} · <b className="text-success-700">{r.bisa} bisa dipakai</b>
+                    {r.item_lain > 0 && <> · {r.item_lain} disarankan ke item lain</>}
+                    {r.tidak_bebas > 0 && <> · {r.tidak_bebas} tidak bebas</>}
+                    {r.fisik > 0 && <> · {r.fisik} fisik Hilang/Dipinjam/Mutasi</>}
+                    {m && <span className="block text-muted">merk {item.merk}: {m.total} ({m.bisa} bisa dipakai)</span>}
+                  </div>
+                );
+              })}
+            </div>
+            {d.jenis_beda > 0 && (
+              <p className="mt-2 rounded-lg border border-warning/30 bg-warning-50 px-3 py-1.5 text-[12px] text-warning-700" data-testid="diag-jenis-beda">
+                ⚠ {d.jenis_beda} aset di CGA1/CGA2 deskripsinya mirip &quot;{item.jenis}&quot; tapi jenis di DAT berbeda — tidak pernah ikut disarankan. Perbaiki jenisnya di Kelola Data.
+              </p>
+            )}
+            <div className="mt-3 flex gap-1.5 text-[12px]">
+              {(["semua", "CGA1", "CGA2"] as const).map((f) => (
+                <button key={f} onClick={() => setFilter(f)} className={`rounded-lg border px-2.5 py-1 font-semibold ${filter === f ? "border-accent bg-brand-50 text-brand-700" : "border-line text-muted"}`}>{f === "semua" ? "Semua" : f}</button>
+              ))}
+            </div>
+            <div className="mt-2 min-h-0 flex-1 overflow-y-auto rounded-lg border border-line">
+              <table className="w-full text-[12px]">
+                <thead className="sticky top-0 bg-surface">
+                  <tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
+                    <th className="px-3 py-1.5">Kode</th><th className="px-3 py-1.5">Gudang</th><th className="px-3 py-1.5">Merk</th><th className="px-3 py-1.5">Fisik</th><th className="px-3 py-1.5">Status</th><th className="px-3 py-1.5" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line" data-testid="diag-baris">
+                  {baris.map((b) => (
+                    <tr key={b.kode_asset} data-kode={b.kode_asset} data-status={b.status} title={b.deskripsi}>
+                      <td className="px-3 py-1.5 font-mono font-semibold text-heading">{b.kode_asset}</td>
+                      <td className={`px-3 py-1.5 font-semibold ${GUDANG_CHIP[b.gudang]?.split(" ").pop() ?? "text-muted"}`}>{b.gudang}</td>
+                      <td className="px-3 py-1.5 text-body">{b.merk}{b.status === "jenis_beda" && <span className="block text-[11px] text-dim">jenis: {b.jenis || "—"}</span>}</td>
+                      <td className="px-3 py-1.5 text-muted">{b.fisik ? FISIK_LABEL[b.fisik].label : "belum dicek"}</td>
+                      <td className="px-3 py-1.5"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_DIAG[b.status].cls}`}>{STATUS_DIAG[b.status].label}</span>
+                        <span className="ml-1.5 text-[11px] text-muted">{b.info}</span></td>
+                      <td className="px-3 py-1.5 text-right">
+                        {b.status === "kandidat" && <button onClick={() => onPick(b)} className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-panel">Pakai</button>}
+                      </td>
+                    </tr>
+                  ))}
+                  {baris.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-center text-dim">Tidak ada aset {item.jenis} di sini.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
         <div className="mt-4 flex justify-end">
           <button onClick={onClose} className="rounded-xl border border-line-strong px-4 py-2 text-[13px] font-semibold text-muted hover:text-heading">Tutup</button>
         </div>

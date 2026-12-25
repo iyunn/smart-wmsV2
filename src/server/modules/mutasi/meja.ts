@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
-import { type PoolAsset, type Saran, buildSaran } from "@/lib/mutasiSaran";
+import { type PoolAsset, type Saran, buildSaran, diagnosa } from "@/lib/mutasiSaran";
 import { type FisikStatus, fisikTersedia } from "@/lib/fisik";
 import { latestTujuanByKode } from "@/server/modules/assets/queries";
 import { ReportError, listReportItems, patchAllocation } from "@/server/modules/sj/report";
@@ -50,10 +50,14 @@ async function loadPool(items: Awaited<ReturnType<typeof listReportItems>>): Pro
     gudang: gudangOf(r.toko),
     bebas: r.tag !== "Allocated" && !aktif.has(r.kode_asset) && !latest.has(r.kode_asset),
     fisik: (r.fisik as FisikStatus | null) ?? null,
+    // 11g: alasan tidak bebas — ditampilkan di "Kenapa kode ini?"
+    ket: aktif.has(r.kode_asset) ? `Dipakai ${aktif.get(r.kode_asset)} (belum mutasi)`
+      : latest.has(r.kode_asset) ? `Punya Kode Tujuan ${latest.get(r.kode_asset)!.kode} (SJ keluar terakhir ${latest.get(r.kode_asset)!.no_sj})`
+      : r.tag === "Allocated" ? "Tag Allocated di DAT" : undefined,
   }));
 }
 
-export async function getMejaMutasi() {
+async function hitungSaran() {
   const all = await listReportItems();
   const antre = all.filter((it) => it.jenis_sj === "keluar" && it.is_aktiva && it.status !== "draft" && !it.is_mutated && !it.mutasi_oracle);
   const perlu = antre.filter((it) => !it.kode_asset.trim());
@@ -62,10 +66,24 @@ export async function getMejaMutasi() {
   const pool = await loadPool(all);
   // Item paling lama dulu supaya SJ yang lebih dulu dibuat mendapat aset lebih dulu.
   const urut = perlu.slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.no_sj.localeCompare(b.no_sj) || a.urutan - b.urutan);
-  const saran = new Map<string, Saran>(buildSaran(
-    urut.map((it) => ({ item_id: it.item_id, jenis: it.jenis, merk: it.merk, serial_number: it.serial_number, is_baru: it.is_baru })),
-    pool,
-  ).map((s) => [s.item_id, s]));
+  const saranItems = urut.map((it) => ({ item_id: it.item_id, jenis: it.jenis, merk: it.merk, serial_number: it.serial_number, is_baru: it.is_baru }));
+  const saranList = buildSaran(saranItems, pool);
+  return { urut, siap, pool, saranItems, saranList };
+}
+
+/** 11g — "Kenapa kode ini?": semua aset sejenis untuk satu item + statusnya (bebas / dipakai item lain / tidak bebas …). */
+export async function diagnosaItem(itemId: string) {
+  const { urut, pool, saranItems, saranList } = await hitungSaran();
+  const it = saranItems.find((x) => x.item_id === itemId);
+  if (!it) return null;
+  const byId = new Map(urut.map((x) => [x.item_id, x]));
+  const label = (id: string) => { const x = byId.get(id); return x ? `${x.no_sj} (${x.is_baru ? "baru" : "bekas"}${x.merk ? ` ${x.merk}` : ""})` : "item lain"; };
+  return diagnosa(it, pool, saranList, label);
+}
+
+export async function getMejaMutasi() {
+  const { urut, siap, pool, saranList } = await hitungSaran();
+  const saran = new Map<string, Saran>(saranList.map((s) => [s.item_id, s]));
 
   const byKode = new Map(pool.map((p) => [p.kode_asset, p]));
   const aset: Record<string, AsetInfo> = {};

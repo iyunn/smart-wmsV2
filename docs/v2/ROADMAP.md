@@ -445,6 +445,11 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   gudang lain bila habis) > merk sama > Baik > kode terkecil; Rusak/Service paling akhir; Hilang/Dipinjam/Mutasi & CGA3
   tidak pernah. UI: badge gudang & fisik, peringatan, ringkasan "perlu dicek", panel "Cara SmartWMS memilih kode aset".
   Saran tidak dicentang otomatis — user mengecek & mencentang sendiri per item (tanpa "Centang semua").
+- **9t-1c ✅ (11g, 25 Des) bug Gun Scanner**: item baru Honeywell mendapat CGA2 merk lain padahal CGA1/Honeywell ada —
+  penyebab: saran dibagikan item per item (SJ terlama dulu), jadi item tua tanpa merk menghabiskan aset yang lebih cocok
+  untuk item lain. Kini dibagikan bertingkat untuk seluruh antrean (fisik tersedia · gudang sesuai · merk sama → tingkat
+  berikutnya; item ber-merk didahulukan dalam satu tingkat); jenis/merk dibandingkan tanpa beda spasi/tanda baca;
+  tombol "Kenapa kode ini?" (rincian semua aset sejenis + status + aset jenis DAT beda).
   Usulan berikutnya: "paling lama di cost center" memakai tanggal masuk CGA (butuh riwayat DAT/penerimaan).
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh

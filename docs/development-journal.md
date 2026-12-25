@@ -4917,3 +4917,22 @@ submit_n tercatat, nomor tercatat, Submit setelahnya diblokir, token sama → "s
 terkunci, peringatan Antrian + konfirmasi, bookmarklet tiket baru konfirmasi, buka kunci → Submit kedua tercatat; kunci
 Rekap/Edit/Hapus SJ, edit biasa & Mutasi Oracle tetap boleh). Regresi wtisi 28/28, antrianwt 17/17, pembawa 13/13,
 fix123 11/11, konflik-fix 19/19, regresi10n 12/12 (s.d. 0021), meja11e 25/25. Vitest 122/122, tsc 0 error.
+
+### 25 Des 2026 — Tahap 11g: bug saran Gun Scanner di Meja Mutasi
+- Laporan Fillian: Gun Scanner baru (merk Honeywell, tanpa SN) disarankan dari CGA2 merk lain ("Baru diambil dari CGA2 —
+  CGA1 habis" + "Merk Honeywell tidak ada"), padahal Gun Scanner CGA1 & Honeywell CGA1/CGA2 masih banyak.
+- Akar masalah (direproduksi): buildSaran membagi aset item per item urut SJ terlama, dan tiap item mengambil aset terbaik
+  MENURUT DIRINYA. Item tua tanpa merk mengambil kode terkecil (bisa Honeywell CGA1); item bekas yang CGA2-nya habis
+  mengambil CGA1. Item baru Honeywell yang datang belakangan tinggal kebagian sisa. Contoh: 3 item tua tanpa merk + 1 item
+  Honeywell, CGA1 = Zebra, Zebra, Honeywell → versi 11e: Honeywell dapat CGA2 Zebra; versi 11g: Honeywell dapat CGA1 Honeywell.
+- `mutasiSaran.ts`: pembagian bertingkat (8 tingkat = fisik tersedia × gudang sesuai × merk sama) untuk seluruh antrean;
+  dalam satu tingkat item ber-merk didahulukan lalu SJ terlama; di dalam tingkat Baik > kode terkecil. Kandidat = aset yang
+  masih bebas setelah semua item kebagian. Jenis/merk dibandingkan tanpa beda huruf/spasi/tanda baca. `PoolAsset.ket`
+  (alasan tidak bebas). `diagnosa()` → status tiap aset sejenis (saran / bisa dipakai / item lain / tidak bebas / fisik /
+  CGA3 / bukan CGA) + aset yang deskripsinya mirip tapi jenis DAT beda.
+- `meja.ts`: `hitungSaran()` dipakai bersama; `diagnosaItem()`; `GET /api/mutasi?diagnosa=<item_id>`.
+- `/sj/mutasi`: tombol "Kenapa kode ini?" → modal ringkasan per gudang (+ merk diminta), peringatan jenis DAT beda,
+  tabel aset + status + tombol Pakai untuk aset yang bisa dipakai; panel "Cara SmartWMS memilih" diperbarui.
+[VERIFIKASI] Vitest 126/126 (mutasiSaran 14: + merk tidak dicuri item tanpa merk, CGA1 tidak dicuri item bekas, ejaan
+spasi/tanda baca, diagnosa). E2E meja11g.js 11/11 (skenario Gun Scanner + modal), meja11e 25/25, fix123 11/11,
+konflik-fix 19/19. tsc 0 error.

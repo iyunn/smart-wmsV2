@@ -13,6 +13,12 @@
  * ctl00$bodyx$btncari, modal ctl00$modalpopupx$datagrid (checkbox) + ctl00$modalpopupx$btnpilih, bodyx_listalat,
  * ctl00$bottomx$ddldikirimke, combobox bottomx_ctoko2 (TextBox + HiddenField = indeks <li>), ctl00$bottomx$ddldibawaoleh,
  * ctl00$bottomx$txtnik, ctl00$bottomx$txtnama, ctl00$bottomx$btnsimpan.
+ *
+ * Tahap 11f — pengaman SJ WT dobel (WT membuat SJ baru untuk SETIAP Submit yang sampai ke server, dan SJ WT hanya bisa
+ * dihapus Head Office): klik Submit pertama diteruskan, klik berikutnya diblokir sampai WT menjawab; form ditutup lapisan
+ * "sedang diproses"; refresh / tutup tab dimintai konfirmasi browser (beforeunload); SmartWMS diberi tahu Submit ditekan
+ * (/api/wt/submit) supaya paket yang nomornya belum tercatat diberi peringatan sebelum diisi ulang. Bila WT menjawab
+ * tanpa nomor SJ, Submit tetap terkunci sampai user menekan "Buka kunci Submit" (setelah memastikan SJ belum terbentuk).
  */
 (function () {
   "use strict";
@@ -35,24 +41,47 @@
   bar.innerHTML = '<b style="color:#38bdf8;white-space:nowrap">SmartWMS → Web Tracking</b>' +
     '<span data-x="judul" style="color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32%"></span>' +
     '<span data-x="status" style="flex:1;min-width:0"></span>' +
+    '<button data-x="buka" style="display:none;background:#b45309;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Buka kunci Submit</button>' +
     '<button data-x="salin" style="display:none;background:#22c55e;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Salin nomor</button>' +
     '<button data-x="tutup" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer">Tutup</button>';
   var fr = document.createElement("iframe");
   fr.setAttribute("data-smartwms-wt", "frame");
   fr.style.cssText = "position:fixed;left:0;right:0;bottom:0;top:46px;width:100%;height:calc(100% - 46px);border:0;z-index:2147483646;background:#fff";
+  // 11f: lapisan penutup form selama Submit diproses (klik apa pun di form tertahan)
+  var tirai = document.createElement("div");
+  tirai.setAttribute("data-smartwms-wt", "tirai");
+  tirai.style.cssText = "position:fixed;left:0;right:0;bottom:0;top:46px;z-index:2147483647;background:rgba(15,23,42,.55);display:none;" +
+    "align-items:center;justify-content:center;font:600 16px/1.5 Segoe UI,Arial,sans-serif;color:#fff;text-align:center;padding:20px";
   var $ = function (x) { return bar.querySelector('[data-x="' + x + '"]'); };
+  fr.addEventListener("load", function () { pasangPenjaga(); if (kirim) setTimeout(dijawab, 800); });
   var overflowLama = document.documentElement.style.overflow;
   document.documentElement.style.overflow = "hidden";
   document.body.appendChild(bar);
 
-  var nomorWT = null, selesaiIsi = false;
+  var nomorWT = null, selesaiIsi = false, sibuk = true;
+  // 11f: status Submit — null = belum; { mulai, diblok, dijawab } = sudah ditekan, menunggu / sudah dijawab WT tanpa nomor
+  var kirim = null, lepasSatu = false, pantau = null;
   function status(teks, warna) { var s = $("status"); s.textContent = teks; s.style.color = warna || "#e2e8f0"; }
+  function cegahTinggal(e) { e.preventDefault(); e.returnValue = "Submit Web Tracking sedang diproses — jangan refresh / tutup halaman ini."; return e.returnValue; }
   function tutup() {
-    bar.remove(); fr.remove(); document.documentElement.style.overflow = overflowLama;
+    window.removeEventListener("beforeunload", cegahTinggal);
+    if (pantau) clearInterval(pantau);
+    bar.remove(); fr.remove(); tirai.remove(); document.documentElement.style.overflow = overflowLama;
     window.__smartwmsWT = null;
   }
   $("tutup").onclick = function () {
+    if (kirim && !nomorWT) {
+      if (!confirm("⚠ Submit sudah ditekan dan nomor SJ WT belum terbaca.\nMenutup sekarang bisa membuat nomornya tidak tercatat di SmartWMS.\n\nTetap tutup?")) return;
+      tutup(); return;
+    }
     if (!selesaiIsi || nomorWT || confirm("Tutup pengisi SmartWMS? Isian di form ini ikut tertutup.")) tutup();
+  };
+  $("buka").onclick = function () {
+    if (!kirim) return;
+    if (!confirm("Buka kunci Submit?\n\nLakukan HANYA bila kamu sudah memastikan di daftar SJ Web Tracking bahwa SJ untuk paket ini BELUM terbentuk.\nSetiap Submit yang sampai ke Web Tracking membuat SJ baru (penghapusan lewat Head Office).")) return;
+    selesaiKirim();
+    $("buka").style.display = "none";
+    status("Kunci Submit dibuka. Periksa isian, lalu klik Submit sekali.", "#fbbf24");
   };
   $("salin").onclick = function () {
     var ta = document.createElement("textarea"); ta.value = nomorWT || ""; document.body.appendChild(ta); ta.select();
@@ -73,6 +102,87 @@
     try {
       W().alert = function (m) { alertTerakhir = String(m); status("Pesan Web Tracking: " + m, "#fbbf24"); };
     } catch (e) { /* abaikan */ }
+    pasangKunciSubmit();
+  }
+
+  // ── 11f: pengaman Submit dobel ─────────────────────────────────────────────────
+  function jam(t) { var d = new Date(t); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2); }
+  function tombolSubmit(t) {
+    for (var x = t; x && x.nodeType === 1; x = x.parentNode) if (x.getAttribute && x.getAttribute("name") === N.simpan) return x;
+    return null;
+  }
+  function blok(e) { e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation(); }
+  function pasangKunciSubmit() {
+    var w; try { w = W(); } catch (e) { return; }
+    if (!w || w.__smartwmsKunci) return;
+    w.__smartwmsKunci = true;
+    w.addEventListener("click", function (e) {
+      if (!tombolSubmit(e.target)) return;
+      if (nomorWT) { blok(e); status("⛔ SJ " + nomorWT + " sudah dibuat dari paket ini — Submit diblokir supaya tidak dobel. Klik Tutup.", "#fca5a5"); return; }
+      if (sibuk) { blok(e); status("Tunggu — SmartWMS masih mengisi form. Submit setelah pengisian selesai.", "#fbbf24"); return; }
+      if (kirim) {
+        blok(e); kirim.diblok++;
+        status("⛔ Submit sudah ditekan " + jam(kirim.mulai) + " — klik ke-" + (kirim.diblok + 1) + " DIBLOKIR (mencegah SJ WT dobel)." +
+          (kirim.dijawab ? " Web Tracking menjawab tanpa nomor SJ: cek daftar SJ WT, lalu \"Buka kunci Submit\" bila memang belum terbentuk." : " Tunggu jawaban Web Tracking."), "#fca5a5");
+        return;
+      }
+      mulaiKirim(); // klik pertama diteruskan ke Web Tracking
+    }, true);
+    w.addEventListener("submit", function (e) {
+      if (lepasSatu) { lepasSatu = false; return; }   // submit milik klik pertama
+      if (kirim || nomorWT) blok(e);                   // Enter / submit lain selama diproses
+    }, true);
+  }
+  function mulaiKirim() {
+    kirim = { mulai: Date.now(), diblok: 0, dijawab: false };
+    lepasSatu = true; setTimeout(function () { lepasSatu = false; }, 1500);
+    window.addEventListener("beforeunload", cegahTinggal);
+    tirai.style.display = "flex";
+    var tick = function () {
+      var dtk = Math.round((Date.now() - kirim.mulai) / 1000);
+      tirai.innerHTML = "⏳ Web Tracking sedang membuat SJ… (" + dtk + " dtk)<br><span style=\"font-weight:400;font-size:14px\">JANGAN klik Submit lagi dan JANGAN refresh halaman" +
+        " — setiap Submit / refresh bisa membuat SJ WT baru.</span>" +
+        (dtk >= 90 ? "<br><span style=\"font-weight:400;font-size:13px;color:#fde68a\">Masih belum selesai? Buka daftar SJ Web Tracking di tab lain untuk mengecek apakah SJ sudah terbentuk.</span>" : "");
+      if (dtk >= 90) $("buka").style.display = "";
+    };
+    tick();
+    status("⏳ Submit diteruskan ke Web Tracking (" + jam(kirim.mulai) + "). Menunggu nomor SJ…", "#93c5fd");
+    jsonp(BASE + "/api/wt/submit?token=" + encodeURIComponent(TOKEN)).catch(function () { /* tidak menghalangi Submit */ });
+    var prm = null; try { prm = W().Sys.WebForms.PageRequestManager.getInstance(); } catch (e) { prm = null; }
+    if (prm) try { prm.add_endRequest(function h() { try { prm.remove_endRequest(h); } catch (x) { /* abaikan */ } setTimeout(dijawab, 800); }); } catch (e) { /* abaikan */ }
+    if (pantau) clearInterval(pantau);
+    pantau = setInterval(function () {
+      if (!kirim || nomorWT) return;
+      tick();
+      var n = bacaNomor(); if (n) dapatNomor(n);
+    }, 1000);
+  }
+  function selesaiKirim() {
+    kirim = null; lepasSatu = false;
+    if (pantau) { clearInterval(pantau); pantau = null; }
+    window.removeEventListener("beforeunload", cegahTinggal);
+    tirai.style.display = "none";
+  }
+  function dapatNomor(n) {
+    if (nomorWT) return;
+    nomorWT = n;
+    if (pantau) { clearInterval(pantau); pantau = null; }
+    window.removeEventListener("beforeunload", cegahTinggal);
+    tirai.style.display = "none"; $("buka").style.display = "none";
+    $("salin").style.display = "";
+    catatKeSmartWMS(n);
+  }
+  // Web Tracking sudah menjawab Submit (halaman dimuat ulang / UpdatePanel selesai).
+  function dijawab() {
+    if (!kirim || nomorWT) return;
+    var n = bacaNomor();
+    if (n) { dapatNomor(n); return; }
+    kirim.dijawab = true;
+    if (pantau) { clearInterval(pantau); pantau = null; }
+    window.removeEventListener("beforeunload", cegahTinggal);
+    tirai.style.display = "none"; $("buka").style.display = "";
+    status("⚠ Web Tracking menjawab TANPA nomor SJ" + (alertTerakhir ? " (pesan: " + alertTerakhir + ")" : "") +
+      ". Submit tetap dikunci. Cek daftar SJ Web Tracking — bila SJ memang belum terbentuk, klik \"Buka kunci Submit\".", "#fbbf24");
   }
 
   function tungguMuat(ms) {
@@ -234,6 +344,7 @@
   }
 
   async function jalan() {
+    document.body.appendChild(tirai);
     var token = "";
     var wn = window.name || "";
     if (wn.indexOf("smartwms-wt:") === 0) token = wn.slice(12);
@@ -246,6 +357,21 @@
     var p = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));
     if (!p || p.error) throw new Error((p && p.error) || "Paket tidak terbaca.");
     $("judul").textContent = p.judul || "";
+    // 11f: paket sudah punya nomor / Submit sudah pernah ditekan tanpa nomor tercatat → jangan asal isi ulang.
+    if (p.nomor) {
+      nomorWT = p.nomor; sibuk = false;
+      status("⛔ Paket ini sudah tercatat sebagai " + p.nomor + " — tidak perlu dibuat lagi. Klik Tutup.", "#fca5a5");
+      return;
+    }
+    if (p.submit_tertunda) {
+      var st = p.submit_tertunda;
+      var lanjut = confirm("⚠ Submit paket ini sudah pernah ditekan (" + new Date(st.submit_at).toLocaleString("id-ID") + ", " + st.oleh +
+        (st.submit_n > 1 ? ", " + st.submit_n + "×" : "") + ") tetapi nomor SJ WT belum tercatat di SmartWMS.\n\n" +
+        "SJ Web Tracking mungkin SUDAH terbentuk. Cek dulu daftar SJ di Web Tracking:\n" +
+        "• Sudah ada → klik Batal, lalu catat nomornya di SmartWMS (Antrian SJ WT → Catat nomor).\n" +
+        "• Benar-benar belum ada → klik OK untuk mengisi ulang.");
+      if (!lanjut) { tutup(); return; }
+    }
 
     status("Membuka form Surat Jalan…");
     document.body.appendChild(fr);
@@ -277,27 +403,16 @@
     el(N.nik).value = p.nik || "0";
     el(N.nama).value = p.nama || "";
 
-    selesaiIsi = true;
+    selesaiIsi = true; sibuk = false;
     sorotSubmit();
     var catatan = hilang.length ? " ⚠ " + hilang.length + " kode TIDAK ketemu di Web Tracking: " + hilang.join(", ") + " — cek / tambah manual." : "";
     status("✓ Terisi " + (p.kode.length - hilang.length) + "/" + p.kode.length + " kode. Periksa isian, lalu klik Submit (kotak oranye)." + catatan,
       hilang.length ? "#fbbf24" : "#86efac");
-
-    // Setelah user menekan Submit: tunggu halaman hasil & baca nomor SJ WT dari PDF.
-    fr.addEventListener("load", function cek() {
-      pasangPenjaga();
-      setTimeout(function () {
-        var n = bacaNomor();
-        if (n) {
-          nomorWT = n; fr.removeEventListener("load", cek);
-          $("salin").style.display = "";
-          catatKeSmartWMS(n);
-        }
-      }, 800);
-    });
+    // Setelah user menekan Submit: lihat mulaiKirim / dijawab (nomor dibaca dari reportsTemp/SJ-…pdf).
   }
 
   jalan().catch(function (e) {
+    sibuk = false; // isi manual tetap boleh, Submit tetap dijaga
     status("✗ " + (e && e.message ? e.message : e) + " — form tetap terbuka, lanjutkan manual atau klik Tutup.", "#fca5a5");
   });
 })();

@@ -599,3 +599,9 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   Nama) tanpa menekan Submit; nomor SJ WT dibaca setelah Submit & bisa disalin. Diuji dengan tiruan halaman WT.
 - 11d ✅ (kode) Nomor SJ WT tercatat otomatis setelah Submit: bookmarklet → JSONP `/api/wt/selesai` (token tiket, migrasi
   0020 `wt_tugas.nomor/selesai_at`; idempoten, nomor lain ditolak, batas 12 jam) → `catatNomorWT` (Mutasi WT tercentang).
+- 11f ✅ (kode) Pengaman SJ WT dobel + catatan SJ WT permanen (Catatan 25 Des: WT membuat SJ baru untuk tiap Submit yang
+  sampai — klik Submit berkali-kali / refresh saat loading → SJ dobel, penghapusan lewat Head Office). Bookmarklet: klik
+  Submit pertama diteruskan, berikutnya diblokir; form ditutup tirai "sedang diproses"; refresh/tutup tab → konfirmasi
+  browser; jawaban tanpa nomor → Submit tetap terkunci sampai "Buka kunci Submit". Migrasi 0021 `wt_tugas.submit_at/
+  submit_n` + JSONP `/api/wt/submit` → Antrian & bookmarklet memperingatkan "Submit sudah ditekan, cek WT dulu". Tombol
+  Batalkan nomor dihapus; item bernomor SJ WT terkunci (Rekap: Mutasi WT & kode; Edit SJ: kode/AT/buang item; hapus SJ).

@@ -115,6 +115,6 @@ export async function DELETE(req: Request) {
     await deleteSJ(id, user.username);
     return Response.json({ success: true });
   } catch (err) {
-    return serverError("sj DELETE", err);
+    return fail("sj DELETE", err);
   }
 }

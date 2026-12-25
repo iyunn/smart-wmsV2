@@ -4896,3 +4896,24 @@ fisiksj 13/13. tsc 0 error.
   dihapus; mengganti kode (ketik / Cari aset…) melepas centang item itu sehingga harus dicek ulang; info "n dicentang".
 [VERIFIKASI] meja11e.js 25/25 (+ 0 tercentang saat dimuat, tombol Terapkan nonaktif, centang manual → 1, ganti kode →
 centang lepas, kode kosong → checkbox nonaktif). tsc 0 error.
+
+### 25 Des 2026 — Tahap 11f: pengaman SJ Web Tracking dobel + catatan SJ WT permanen
+- Catatan Fillian: SJ WT dobel terjadi bila Submit diklik berkali-kali saat loading (tiap klik = SJ baru, nomor beda,
+  kode sama; hanya 1 yang bisa di-BTB) atau halaman di-refresh saat loading. Penghapusan SJ WT lewat pengajuan ke HO.
+  Dua user di paket berbeda aman; kode yang sudah di SJ WT berstatus Intransit sehingga tidak muncul lagi di Daftar List Alat.
+- Bookmarklet (`public/wt/smartwms-wt.js`): penjaga klik/submit (capture) di bingkai WT — klik Submit pertama diteruskan,
+  klik berikutnya / Enter diblokir dengan pesan; tirai "Web Tracking sedang membuat SJ… (n dtk) — jangan klik Submit lagi /
+  refresh"; `beforeunload` selama proses; nomor dipantau tiap detik (+ endRequest UpdatePanel); WT menjawab tanpa nomor →
+  tetap terkunci, tombol "Buka kunci Submit" (konfirmasi: pastikan SJ belum terbentuk); setelah nomor → Submit diblokir
+  permanen; paket yang sudah bernomor tidak dibuka lagi; Submit selagi SmartWMS masih mengisi form ditahan.
+- Migrasi `0021_wt_submit`: `wt_tugas.submit_at`, `submit_n`. `GET /api/wt/submit` (JSONP publik, token tiket) dicatat saat
+  Submit ditekan. `submitTertunda(item_ids)` → Antrian SJ WT menandai paket "⚠ Submit sudah ditekan … cek daftar SJ WT dulu"
+  + konfirmasi sebelum "Isi di Web Tracking"; bookmarklet tiket baru juga meminta konfirmasi. Tiket disimpan 7 hari.
+- Tombol "Batalkan" di tab Sudah dibuat + aksi API `batal` dihapus. Item ber-nomor SJ WT terkunci: Rekap (lepas Mutasi WT
+  → 409, ganti kode → 409, sel WT 🔒, centang Keduanya tidak bisa dilepas), Edit SJ (ganti kode / lepas AT / buang item →
+  409), Hapus SJ → 409 (DELETE kini meneruskan pesan SJError).
+[VERIFIKASI] wtdobel.js 27/27 (mock WT menahan Submit 4 dtk: 5 klik + requestSubmit → 1 Submit sampai WT, beforeunload,
+submit_n tercatat, nomor tercatat, Submit setelahnya diblokir, token sama → "sudah tercatat"; jawaban tanpa nomor →
+terkunci, peringatan Antrian + konfirmasi, bookmarklet tiket baru konfirmasi, buka kunci → Submit kedua tercatat; kunci
+Rekap/Edit/Hapus SJ, edit biasa & Mutasi Oracle tetap boleh). Regresi wtisi 28/28, antrianwt 17/17, pembawa 13/13,
+fix123 11/11, konflik-fix 19/19, regresi10n 12/12 (s.d. 0021), meja11e 25/25. Vitest 122/122, tsc 0 error.

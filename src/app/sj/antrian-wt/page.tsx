@@ -16,7 +16,9 @@ import { tglPendekWib } from "@/lib/dates";
 
 type Perlu = ItemAntrian & { saran: string | null };
 type Riwayat = { nomor: string; wt_at: string; wt_by: string; jumlah: number; tujuan: string; kode: string[] };
-interface Data { paket: PaketWT[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number; wt_url: string }
+type SubmitTertunda = { oleh: string; submit_at: string; submit_n: number };
+type Paket = PaketWT & { submit_tertunda?: SubmitTertunda | null };
+interface Data { paket: Paket[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number; wt_url: string }
 
 const CGA_KELAS: Record<string, string> = { CGA1: "text-[var(--cga1)]", CGA2: "text-[var(--cga2)]", CGA3: "text-[var(--cga3)]" };
 
@@ -96,11 +98,7 @@ export default function AntrianWTPage() {
           {notice && <p role="status" className="mb-3 rounded-xl border border-success/30 bg-success-50 px-4 py-2.5 text-[13px] text-success-700">{notice}</p>}
 
           {!data ? <p className="py-10 text-center text-[13px] text-dim">Memuat…</p> : tab === "riwayat" ? (
-            <RiwayatWT rows={data.riwayat} busy={busy} onBatal={async (n) => {
-              if (!window.confirm(`Batalkan nomor ${n}? Item-itemnya kembali ke antrian dan centang Mutasi WT dilepas.`)) return;
-              const j = await kirim({ aksi: "batal", nomor: n });
-              if (j) { setNotice(`${j.nomor} dibatalkan — ${j.jumlah} item kembali ke antrian.`); await load(); }
-            }} />
+            <RiwayatWT rows={data.riwayat} />
           ) : (
             <>
               {data.perlu_tujuan.length > 0 && (
@@ -118,6 +116,12 @@ export default function AntrianWTPage() {
                   {paket.map((p, i) => (
                     <PaketCard key={p.key} no={i + 1} p={p} busy={busy}
                       onIsiWT={async () => {
+                        const st = p.submit_tertunda;
+                        if (st && !window.confirm(
+                          `⚠ Submit paket ini sudah pernah ditekan (${tglPendekWib(st.submit_at)}, ${st.oleh}${st.submit_n > 1 ? `, ${st.submit_n}×` : ""}) tetapi nomor SJ WT belum tercatat.\n\n` +
+                          "SJ Web Tracking mungkin SUDAH terbentuk. Cek dulu daftar SJ di Web Tracking:\n" +
+                          "• Sudah ada → jangan isi ulang; catat nomornya di kolom \"Catat nomor\".\n" +
+                          "• Benar-benar belum ada → boleh lanjut isi ulang.\n\nLanjut buka & isi ulang?")) return null;
                         // Jendela dibuka langsung saat klik (tidak diblokir popup blocker), alamatnya diisi setelah tiket siap.
                         const w = window.open("about:blank", "_blank");
                         const j = await kirim({ aksi: "siapkan", paket_key: p.key });
@@ -158,7 +162,7 @@ function Baris({ label, children, id }: { label: string; children: React.ReactNo
 }
 
 function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
-  no: number; p: PaketWT; busy: boolean;
+  no: number; p: Paket; busy: boolean;
   onSalin: (teks: string, apa: string) => void; onCatat: (nomor: string) => Promise<boolean>;
   onIsiWT: () => Promise<string | null>;
 }) {
@@ -186,6 +190,13 @@ function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
           <Baris label="Identitas Pembawa" id="wt-identitas"><span className="font-mono">{p.pembawa.nik}</span> · <b>{p.pembawa.nama || "—"}</b></Baris>
         </div>
         <div className="min-w-0">
+          {p.submit_tertunda && (
+            <p role="alert" data-testid="submit-tertunda" className="mb-3 rounded-lg border border-danger/40 bg-danger-50 px-3 py-2 text-[12px] text-danger-700">
+              <b>⚠ Submit sudah ditekan</b> {tglPendekWib(p.submit_tertunda.submit_at)} oleh {p.submit_tertunda.oleh}
+              {p.submit_tertunda.submit_n > 1 && <> ({p.submit_tertunda.submit_n}×)</>} tetapi nomor SJ WT belum tercatat — SJ WT mungkin
+              sudah terbentuk. <b>Cek daftar SJ di Web Tracking dulu</b>; bila sudah ada, catat nomornya di bawah (jangan isi ulang).
+            </p>
+          )}
           {p.peringatan.length > 0 && (
             <ul className="mb-3 space-y-1">
               {p.peringatan.map((w) => <li key={w} className="rounded-lg border border-warning/30 bg-warning-50 px-3 py-1.5 text-[12px] text-warning-700">⚠ {w}</li>)}
@@ -271,14 +282,15 @@ function PerluTujuan({ rows, busy, onSimpan }: { rows: Perlu[]; busy: boolean; o
   );
 }
 
-function RiwayatWT({ rows, busy, onBatal }: { rows: Riwayat[]; busy: boolean; onBatal: (nomor: string) => void }) {
+// 11f: tanpa tombol Batalkan — SJ WT yang sudah terbentuk hanya bisa dihapus Head Office, catatannya permanen.
+function RiwayatWT({ rows }: { rows: Riwayat[] }) {
   if (rows.length === 0) return <p className="rounded-2xl border border-line bg-panel py-10 text-center text-[13px] text-dim">Belum ada nomor SJ Web Tracking yang dicatat.</p>;
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-panel" data-testid="riwayat-wt">
       <table className="w-full text-[12px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
-            <th className="px-5 py-2">Nomor SJ WT</th><th className="px-3 py-2">Tujuan</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">Dicatat</th><th className="px-5 py-2 text-right">Aksi</th>
+            <th className="px-5 py-2">Nomor SJ WT</th><th className="px-3 py-2">Tujuan</th><th className="px-3 py-2">Item</th><th className="px-5 py-2">Dicatat</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -287,10 +299,7 @@ function RiwayatWT({ rows, busy, onBatal }: { rows: Riwayat[]; busy: boolean; on
               <td className="px-5 py-2 font-mono font-semibold text-heading">{r.nomor}</td>
               <td className="px-3 py-2 text-body">{r.tujuan}</td>
               <td className="px-3 py-2 text-muted"><b className="text-body">{r.jumlah}</b> · <span className="font-mono text-[11px]">{r.kode.slice(0, 6).join(", ")}{r.kode.length > 6 ? "…" : ""}</span></td>
-              <td className="px-3 py-2 text-muted">{tglPendekWib(r.wt_at)} · {r.wt_by}</td>
-              <td className="px-5 py-2 text-right">
-                <button disabled={busy} onClick={() => onBatal(r.nomor)} className="rounded-md border border-danger/40 px-2.5 py-1 text-[12px] font-semibold text-danger-700 hover:bg-danger-50">Batalkan</button>
-              </td>
+              <td className="px-5 py-2 text-muted">{tglPendekWib(r.wt_at)} · {r.wt_by}</td>
             </tr>
           ))}
         </tbody>
@@ -329,7 +338,8 @@ function PasangBookmarklet({ wtUrl }: { wtUrl: string }) {
             <li>Tampilkan bookmark bar (Ctrl+Shift+B), lalu <b>seret</b> tombol biru &quot;SmartWMS → WT&quot; ke bookmark bar.</li>
             <li>Di kartu paket, klik <b>Isi di Web Tracking ↗</b> — Web Tracking ({wtUrl}) terbuka di tab baru (login dulu bila diminta).</li>
             <li>Di tab Web Tracking, klik bookmark <b>SmartWMS → WT</b>. Form Surat Jalan terisi otomatis: tipe, Dikirim Dari, kode aset, Dikirim ke/Toko, Dibawa Oleh, NIK, Nama.</li>
-            <li>Periksa isian, lalu klik <b>Submit</b> sendiri (tombol diberi kotak oranye). Nomor SJ WT langsung <b>tercatat otomatis</b> di SmartWMS (Mutasi WT tercentang) — kembali ke tab ini, paketnya sudah pindah ke &quot;Sudah dibuat&quot;. Bila gagal, bar memberi tombol <b>Salin nomor</b> untuk dicatat manual.</li>
+            <li>Periksa isian, lalu klik <b>Submit</b> sendiri (tombol diberi kotak oranye) — <b>sekali saja</b>. Selama Web Tracking memproses,
+              form dikunci (klik Submit berikutnya diblokir) dan browser meminta konfirmasi bila halaman mau di-refresh / ditutup. Nomor SJ WT langsung <b>tercatat otomatis</b> di SmartWMS (Mutasi WT tercentang) — kembali ke tab ini, paketnya sudah pindah ke &quot;Sudah dibuat&quot;. Bila gagal, bar memberi tombol <b>Salin nomor</b> untuk dicatat manual.</li>
             <li className="text-dim">Bisa juga seret tidak berhasil: buat bookmark baru, isi URL dengan kode di bawah.</li>
           </ol>
           <textarea readOnly value={kode} aria-label="Kode bookmarklet" className="md:col-span-2 h-14 w-full rounded-lg border border-line bg-field p-2 font-mono text-[11px] text-muted" />

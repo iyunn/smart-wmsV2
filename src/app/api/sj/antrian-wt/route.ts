@@ -1,27 +1,30 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
-import { AntrianWTError, antrianWT, batalNomorWT, catatNomorWT, setTujuanWT } from "@/server/modules/sj/antrian-wt";
-import { siapkanTugasWT, wtUrl } from "@/server/modules/sj/wt-tugas";
+import { AntrianWTError, antrianWT, catatNomorWT, setTujuanWT } from "@/server/modules/sj/antrian-wt";
+import { siapkanTugasWT, submitTertunda, wtUrl } from "@/server/modules/sj/wt-tugas";
 
 // /api/sj/antrian-wt — Antrian SJ Web Tracking (11b).
 //   GET                                          → { paket, perlu_tujuan, riwayat, total_item }
 //   POST { aksi: "catat", item_ids, nomor }      → { nomor, jumlah }   (Mutasi WT tercentang)
 //   POST { aksi: "tujuan", item_ids, kode }      → { diubah }          (SJ TOKO TERLAMPIR)
-//   POST { aksi: "batal", nomor }                → { nomor, jumlah }   (item kembali ke antrian)
 //   POST { aksi: "siapkan", paket_key }          → { token, wt_url, payload }  (tiket bookmarklet WT, 11c)
 const IDS = z.array(z.uuid("Item tidak valid.")).min(1, "Pilih item.").max(500);
 const Aksi = z.discriminatedUnion("aksi", [
   z.object({ aksi: z.literal("catat"), item_ids: IDS, nomor: z.string().max(80) }).strict(),
   z.object({ aksi: z.literal("tujuan"), item_ids: IDS, kode: z.string().max(20) }).strict(),
-  z.object({ aksi: z.literal("batal"), nomor: z.string().min(1).max(80) }).strict(),
   z.object({ aksi: z.literal("siapkan"), paket_key: z.string().min(1).max(400) }).strict(),
 ]);
 
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  try { return Response.json({ ...(await antrianWT()), wt_url: wtUrl() }, { headers: { "Cache-Control": "no-store" } }); }
+  try {
+    const a = await antrianWT();
+    // 11f: tandai paket yang Submit-nya sudah ditekan tapi nomornya belum tercatat
+    const paket = await Promise.all(a.paket.map(async (p) => ({ ...p, submit_tertunda: await submitTertunda(p.items.map((i) => i.item_id)) })));
+    return Response.json({ ...a, paket, wt_url: wtUrl() }, { headers: { "Cache-Control": "no-store" } });
+  }
   catch (err) { return serverError("sj/antrian-wt GET", err); }
 }
 
@@ -35,7 +38,6 @@ export async function POST(req: Request) {
     switch (b.aksi) {
       case "catat": return Response.json(await catatNomorWT(b.item_ids, b.nomor, user.username));
       case "tujuan": return Response.json(await setTujuanWT(b.item_ids, b.kode));
-      case "batal": return Response.json(await batalNomorWT(b.nomor));
       case "siapkan": return Response.json(await siapkanTugasWT(b.paket_key, user.username));
     }
   } catch (err) {

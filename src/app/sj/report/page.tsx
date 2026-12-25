@@ -464,9 +464,10 @@ const AllocationCell = memo(({
 AllocationCell.displayName = "AllocationCell";
 
 // ─── Mutasi WT Cell ────────────────────────────────────────────────────────
-const MutasiWTCell = memo(({ itemId, isAktiva, initialMutasiWT, onSaved }: {
+const MutasiWTCell = memo(({ itemId, isAktiva, initialMutasiWT, wtNomor, onSaved }: {
   itemId: string;
   isAktiva: boolean;
+  wtNomor?: string | null;
   initialMutasiWT: boolean;
   onSaved: (itemId: string, mutasiWT: boolean) => void;
 }) => {
@@ -511,6 +512,18 @@ const MutasiWTCell = memo(({ itemId, isAktiva, initialMutasiWT, onSaved }: {
           suppressHydrationWarning
           className="h-3.5 w-3.5 rounded border-white/10 bg-white/[0.02] opacity-30 cursor-not-allowed"
         />
+      </div>
+    );
+  }
+
+  // 11f: tercatat di SJ Web Tracking → terkunci permanen (penghapusan SJ WT lewat Head Office)
+  if (mutasiWT && wtNomor) {
+    return (
+      <div className="flex items-center justify-center gap-1.5" data-wt-terkunci>
+        <span title={`SJ Web Tracking ${wtNomor} — tidak bisa dilepas (penghapusan SJ WT lewat Head Office)`}
+          className="inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded-md border bg-violet-500/10 text-violet-400 border-violet-500/20 whitespace-nowrap">
+          🔒 WT
+        </span>
       </div>
     );
   }
@@ -565,9 +578,10 @@ MutasiWTCell.displayName = "MutasiWTCell";
 // Catatan: kode_asset ikut dikirim apa adanya karena API menulis ulang kolom
 // itu setiap kali menerima mutasi_oracle_status — kalau tidak disertakan,
 // kode aset yang sudah terisi akan terhapus jadi null.
-const MutasiBothCell = memo(({ itemId, isAktiva, kodeAsset, mutasiOracle, mutasiWT, onSaved }: {
+const MutasiBothCell = memo(({ itemId, isAktiva, kodeAsset, mutasiOracle, mutasiWT, wtTerkunci, onSaved }: {
   itemId: string;
   isAktiva: boolean;
+  wtTerkunci?: boolean;
   kodeAsset: string;
   mutasiOracle: boolean;
   mutasiWT: boolean;
@@ -614,10 +628,10 @@ const MutasiBothCell = memo(({ itemId, isAktiva, kodeAsset, mutasiOracle, mutasi
       <input
         type="checkbox"
         checked={bothOn}
-        disabled={saving}
+        disabled={saving || (bothOn && wtTerkunci)}
         onChange={() => persist(!bothOn)}
         suppressHydrationWarning
-        title={bothOn ? "Batalkan kedua mutasi" : "Tandai mutasi Oracle + WT sekaligus"}
+        title={bothOn && wtTerkunci ? "Tercatat di SJ Web Tracking — tidak bisa dilepas (lepas Mutasi Oracle saja di kolomnya)" : bothOn ? "Batalkan kedua mutasi" : "Tandai mutasi Oracle + WT sekaligus"}
         className="h-3.5 w-3.5 rounded border-white/20 bg-white/[0.04] accent-emerald-500 cursor-pointer disabled:opacity-40"
       />
       {saving && <span className="text-[9px] text-white/30">...</span>}
@@ -1298,6 +1312,7 @@ export default function SJReportPage() {
                               itemId={it.item_id}
                               isAktiva={it.is_aktiva}
                               initialMutasiWT={mutasiWtVal}
+                              wtNomor={it.wt_nomor}
                               onSaved={(itemId, mutasiWT) => handleWtSaved(itemId, mutasiWT, {
                                 kode_asset: kodeVal,
                                 mutasi_oracle: mutasiVal,
@@ -1311,6 +1326,7 @@ export default function SJReportPage() {
                             kodeAsset={kodeVal}
                             mutasiOracle={mutasiVal}
                             mutasiWT={mutasiWtVal}
+                            wtTerkunci={!!it.wt_nomor}
                             onSaved={handleBothSaved}
                           />
                         </div>

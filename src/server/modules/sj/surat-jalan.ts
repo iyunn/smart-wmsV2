@@ -241,7 +241,7 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
 
     const existing = await trx
       .selectFrom("surat_jalan_items")
-      .select(["id", "jenis", "kode_asset", "kondisi", "is_aktiva"])
+      .select(["id", "jenis", "kode_asset", "kondisi", "is_aktiva", "wt_nomor"])
       .where("sj_id", "=", id)
       .orderBy("urutan")
       .orderBy("id")
@@ -268,6 +268,13 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
         continue;
       }
       used.add(match.id);
+      // 11f: item yang sudah tercatat di SJ Web Tracking — kode aset & status AT-nya terkunci (SJ WT resmi hanya bisa dihapus HO).
+      if (match.wt_nomor) {
+        const kodeBaru = it.kode_asset === undefined ? (match.kode_asset ?? "").trim() : (it.kode_asset ?? "").trim();
+        if (kodeBaru !== (match.kode_asset ?? "").trim() || (it.is_aktiva !== undefined && !it.is_aktiva)) {
+          throw new SJError(`Kode aset ${match.kode_asset ?? ""} sudah tercatat di SJ Web Tracking ${match.wt_nomor} — kode & status AT-nya tidak bisa diubah.`, 409);
+        }
+      }
       const set: Record<string, unknown> = itemFormFields(it, idx);
       if (it.kode_asset !== undefined) {
         const kodeBaru = (it.kode_asset ?? "").trim() || null;
@@ -291,6 +298,10 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
     }
 
     const dibuang = existing.filter((e) => !used.has(e.id));
+    const dibuangWT = dibuang.find((e) => e.wt_nomor);
+    if (dibuangWT) {
+      throw new SJError(`Item ${dibuangWT.kode_asset ?? ""} sudah tercatat di SJ Web Tracking ${dibuangWT.wt_nomor} — tidak bisa dihapus dari SJ.`, 409);
+    }
     if (dibuang.length > 0) {
       await trx.deleteFrom("surat_jalan_items").where("id", "in", dibuang.map((e) => e.id)).execute();
       for (const e of dibuang) if (e.kode_asset?.trim()) { kodeLepas.push(e.kode_asset.trim()); kodeSentuh.push(e.kode_asset); }
@@ -349,7 +360,10 @@ export async function updateSJFull(id: string, h: SJHeaderInput & { jenis?: stri
 /** Hapus SJ (item ikut CASCADE) + item staging terkait + tag Allocated kode yang tidak dipakai lagi. */
 export async function deleteSJ(id: string, by = "") {
   await db.transaction().execute(async (trx) => {
-    const kodes = await trx.selectFrom("surat_jalan_items").select("kode_asset").where("sj_id", "=", id).execute();
+    const kodes = await trx.selectFrom("surat_jalan_items").select(["kode_asset", "wt_nomor"]).where("sj_id", "=", id).execute();
+    // 11f: SJ yang item-nya sudah tercatat di SJ Web Tracking tidak bisa dihapus (catatan SJ WT permanen).
+    const adaWT = kodes.find((k) => k.wt_nomor);
+    if (adaWT) throw new SJError(`SJ ini memuat item yang sudah tercatat di SJ Web Tracking ${adaWT.wt_nomor} — tidak bisa dihapus.`, 409);
     await trx.deleteFrom("staging_area").where("sj_id", "=", id).execute();
     await trx.deleteFrom("surat_jalan").where("id", "=", id).execute();
     await clearUnusedAllocatedTags(trx, kodes.map((k) => (k.kode_asset ?? "").trim()));

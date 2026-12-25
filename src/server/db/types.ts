@@ -270,6 +270,8 @@ export interface WtTugas {
   nomor: string | null;
   payload: unknown;
   selesai_at: Timestamp | null;
+  submit_at: Timestamp | null;
+  submit_n: Generated<number>;
   token: string;
 }
 

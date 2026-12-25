@@ -129,13 +129,23 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
     const old = await trx
       .selectFrom("surat_jalan_items as i")
       .innerJoin("surat_jalan as s", "s.id", "i.sj_id")
-      .select(["i.kode_asset", "i.is_aktiva", "s.jenis"])
+      .select(["i.kode_asset", "i.is_aktiva", "s.jenis", "i.wt_nomor"])
       .where("i.id", "=", p.item_id)
       .forUpdate("i")
       .executeTakeFirst();
     if (!old) throw new ReportError("Item tidak ditemukan.", 404);
 
     const oldKode = (old.kode_asset ?? "").trim();
+    // 11f: item yang sudah tercatat di SJ Web Tracking terkunci untuk Mutasi WT & kode aset — SJ WT resmi hanya bisa
+    // dihapus Head Office, jadi catatannya di SmartWMS tidak boleh dilepas / diganti dari sini.
+    if (old.wt_nomor) {
+      if (p.mutasi_wt_status === false) {
+        throw new ReportError(`Item ini tercatat di SJ Web Tracking ${old.wt_nomor} — Mutasi WT tidak bisa dilepas.`, 409, { wt_nomor: old.wt_nomor });
+      }
+      if (p.kode_asset !== undefined && newKode !== oldKode) {
+        throw new ReportError(`Kode aset tidak bisa diganti: item ini tercatat di SJ Web Tracking ${old.wt_nomor}.`, 409, { wt_nomor: old.wt_nomor });
+      }
+    }
     const isJenisMasuk = old.jenis === "masuk";
     // Barang non-AT tidak memakai kode aset; mengosongkan kode lama tetap boleh (membersihkan data lama).
     if (!old.is_aktiva && newKode) throw new ReportError("Barang non-AT tidak memakai kode aset.", 400);
@@ -203,8 +213,7 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
     if (p.mutasi_wt_status !== undefined) {
       set.mutasi_wt_status = !!p.mutasi_wt_status;
       set.mutasi_wt_at = p.mutasi_wt_status ? new Date() : null;
-      // Centang Mutasi WT dilepas → nomor SJ WT (Antrian SJ WT) ikut dilepas, item kembali ke antrian.
-      if (!p.mutasi_wt_status) { set.wt_nomor = null; set.wt_at = null; set.wt_by = null; }
+      // (11f: item ber-nomor SJ WT sudah ditolak di atas, jadi melepas centang di sini hanya untuk item tanpa nomor.)
     }
     if (Object.keys(set).length > 0) {
       await trx.updateTable("surat_jalan_items").set(set).where("id", "=", p.item_id).execute();

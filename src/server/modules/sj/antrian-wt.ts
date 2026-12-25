@@ -81,12 +81,5 @@ export async function catatNomorWT(itemIds: string[], nomorMasuk: string, by: st
   });
 }
 
-/** Batalkan nomor SJ WT (salah catat / SJ WT dibatalkan) → item kembali ke antrian. */
-export async function batalNomorWT(nomorMasuk: string) {
-  const nomor = normalisasiNomorWT(nomorMasuk) ?? nomorMasuk.trim();
-  const r = await db.updateTable("surat_jalan_items")
-    .set({ wt_nomor: null, wt_at: null, wt_by: null, mutasi_wt_status: false, mutasi_wt_at: null })
-    .where("wt_nomor", "=", nomor).executeTakeFirst();
-  if (!Number(r.numUpdatedRows)) throw new AntrianWTError("Nomor tidak ditemukan.", 404);
-  return { nomor, jumlah: Number(r.numUpdatedRows) };
-}
+// 11f: "Batalkan nomor" dihapus — SJ WT yang sudah terbentuk hanya bisa dihapus Head Office (pengajuan + approval),
+// jadi catatan nomor SJ WT di SmartWMS bersifat permanen (juga tidak bisa dilepas dari Rekap Alokasi).

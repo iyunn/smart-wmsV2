@@ -9,14 +9,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
-import { copyText } from "@/lib/clipboard";
 import type { BarisDiagnosa, Diagnosa, Saran, SaranAlasan, SaranTanda, StatusDiagnosa } from "@/lib/mutasiSaran";
 import { FISIK_LABEL, type FisikStatus } from "@/lib/fisik";
+import OracleEkspor, { type UsulanOracle } from "@/components/mutasi/OracleEkspor";
 
 interface Item {
   item_id: string; urutan: number; jenis: string; merk: string; serial_number: string; qty: number;
   is_baru: boolean; keterangan: string; kode_asset: string; no_sj: string; tanggal: string;
   tujuan_kode: string; tujuan_nama: string; sj_id: string;
+  oracle?: UsulanOracle;
 }
 interface PerluItem extends Item { saran: Saran }
 interface Aset { kode_asset: string; deskripsi: string; jenis: string; merk: string; gudang: string; bebas?: boolean; fisik?: FisikStatus | null }
@@ -37,6 +38,7 @@ interface Data {
   siap_oracle: Item[];
   aset: Record<string, Aset>;
   stok: Record<string, { CGA1: number; CGA2: number }>;
+  sub_coce?: string[];
 }
 
 const ALASAN: Record<SaranAlasan, { label: string; cls: string }> = {
@@ -162,7 +164,7 @@ export default function MejaMutasiPage() {
     }
   };
 
-  const tandaiOracle = async (it: Item) => {
+  const tandaiOracle = async (it: { item_id: string; kode_asset: string }) => {
     setError("");
     const res = await fetch("/api/sj/report", {
       method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -318,36 +320,8 @@ export default function MejaMutasiPage() {
               ))}
             </section>
           ) : (
-            <section className="space-y-3" aria-label="Siap mutasi Oracle">
-              <p className="text-[12px] text-dim">
-                Salin kode aset → tempel di Oracle (Find Assets, Book IDM_REG_SMG_COM, Assignments) → setelah Done, klik <b className="text-body">Oracle ✓</b>.
-                Lembar Oracle lengkap (Units, Expense Account, Location) menyusul di tahap berikutnya.
-              </p>
-              {siap.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-line px-6 py-10 text-center text-[13px] text-muted">Semua sudah dimutasi Oracle.</p>
-              ) : groupBySJ(siap).map((g) => (
-                <div key={g.sj_id} className="rounded-2xl border border-line bg-surface">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5">
-                    <span className="font-mono text-[13px] font-bold text-brand-700">{g.no_sj}</span>
-                    <span className="text-[12px] text-muted">{tgl(g.tanggal)}</span>
-                    <span className="text-[13px] text-body">Tujuan <CopyChip text={g.tujuan_kode} /> {g.tujuan_nama}</span>
-                    <span className="ml-auto text-[12px] text-dim">{g.items.length} item</span>
-                  </div>
-                  <ul className="divide-y divide-line">
-                    {g.items.map((it) => (
-                      <li key={it.item_id} className="flex flex-wrap items-center gap-3 px-4 py-2.5" data-oracle={it.kode_asset}>
-                        <CopyChip text={it.kode_asset} big />
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-body" title={asetOf(it.kode_asset)?.deskripsi}>
-                          {it.jenis}{it.merk ? ` · ${it.merk}` : ""} <span className="text-dim">— {asetOf(it.kode_asset)?.deskripsi ?? ""}</span>
-                        </span>
-                        <button onClick={() => tandaiOracle(it)}
-                          className="rounded-lg bg-success-50 px-3 py-1.5 text-[12px] font-semibold text-success-700 hover:brightness-95">Oracle ✓</button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </section>
+            <OracleEkspor items={siap} subCoce={data.sub_coce ?? []} deskripsiOf={(k) => asetOf(k)?.deskripsi ?? ""}
+              onTandai={tandaiOracle} onBerubah={load} setNotice={setNotice} setError={setError} />
           )}
         </main>
       </div>
@@ -371,16 +345,6 @@ export default function MejaMutasiPage() {
           }} />
       )}
     </div>
-  );
-}
-
-function CopyChip({ text, big = false }: { text: string; big?: boolean }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <button type="button" title="Klik untuk salin" onClick={async () => { if (await copyText(text)) { setOk(true); setTimeout(() => setOk(false), 1200); } }}
-      className={`inline-flex items-center gap-1 rounded-md border border-line-strong bg-field font-mono font-semibold text-heading hover:border-accent ${big ? "px-2.5 py-1 text-[13px]" : "px-1.5 py-0.5 text-[12px]"}`}>
-      {text}<span className={`text-[10px] ${ok ? "text-success-700" : "text-dim"}`}>{ok ? "✓ disalin" : "⧉"}</span>
-    </button>
   );
 }
 

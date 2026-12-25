@@ -5,6 +5,7 @@ import { type PoolAsset, type Saran, buildSaran, diagnosa } from "@/lib/mutasiSa
 import { type FisikStatus, fisikTersedia } from "@/lib/fisik";
 import { latestTujuanByKode } from "@/server/modules/assets/queries";
 import { ReportError, listReportItems, patchAllocation } from "@/server/modules/sj/report";
+import { daftarSubCoce, petaOracle } from "@/server/modules/mutasi/oracle-ekspor";
 
 // ══════════════════════════════════════════════════════════════════════════
 // Meja Mutasi (ROADMAP 9t) — antrean item SJ KELUAR yang perlu dimutasi di Oracle.
@@ -103,9 +104,13 @@ export async function getMejaMutasi() {
     stok[j][p.gudang as "CGA1" | "CGA2"]++;
   }
 
+  // 12a: usulan isian CSV TEMPLATE_ASSIGNMENT Oracle untuk item siap mutasi
+  const [oracle, sub_coce] = await Promise.all([petaOracle(siap), daftarSubCoce()]);
+
   return {
     perlu_kode: urut.map((it) => ({ ...it, saran: saran.get(it.item_id)! })),
-    siap_oracle: siap,
+    siap_oracle: siap.map((it) => ({ ...it, oracle: oracle[it.item_id] })),
+    sub_coce,
     aset,
     stok,
   };

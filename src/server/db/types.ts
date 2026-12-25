@@ -262,6 +262,27 @@ export interface Pembawa {
   updated_at: Generated<Timestamp>;
 }
 
+export interface OracleEkspor {
+  batal_at: Timestamp | null;
+  batal_oleh: string | null;
+  dibuat_at: Generated<Timestamp>;
+  dibuat_oleh: Generated<string>;
+  id: Generated<string>;
+  isi: string;
+  jumlah: number;
+  nama_file: string;
+  status: Generated<string>;
+}
+
+export interface OracleEksporItem {
+  ekspor_id: string;
+  item_id: string;
+  kode_asset: string;
+  new_dept: string;
+  new_sub_dept: string;
+  new_toko: string;
+}
+
 export interface WtTugas {
   dibuat_at: Generated<Timestamp>;
   dibuat_oleh: string;
@@ -468,6 +489,8 @@ export interface DB {
   pembawa: Pembawa;
   so_at_lebih: SoAtLebih;
   wt_tugas: WtTugas;
+  oracle_ekspor: OracleEkspor;
+  oracle_ekspor_item: OracleEksporItem;
   so_item: SoItem;
   so_sesi: SoSesi;
   staging_area: StagingArea;

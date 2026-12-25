@@ -4948,3 +4948,27 @@ konflik-fix 19/19. tsc 0 error.
   "n keterangan" dan memperingatkan yang dipotong. Antrian SJ WT: baris "Keterangan / baris" di Isian WT + "Ket:" per item.
 [VERIFIKASI] wtisi.js 31/31 (+ keterangan masuk WT apa adanya/dirapikan, kosong tetap kosong, 120 karakter → 100 +
 peringatan, bar "1 keterangan"), wtdobel 27/27, antrianwt 17/17. Vitest 129/129, tsc 0 error.
+
+### 25 Des 2026 — Tahap 12a: CSV TEMPLATE_ASSIGNMENT Oracle dari Meja Mutasi
+- Konteks: Oracle R12 Forms (Avant Browser + Java) → bookmarklet tidak mungkin; robot / AutoHotkey kemungkinan tidak
+  diizinkan. Fillian menunjukkan jalur resmi: upload CSV TEMPLATE_ASSIGNMENT (banyak kode, tujuan berbeda, sekaligus);
+  siapa pun admin GA boleh, ada log; nama file `TEMP_ASSIGNMENT_SMG_YYYYMMDD.csv` tetap sama dalam sehari dan setiap
+  upload diproses sebagai pengajuan baru.
+- Format (contoh + "buat_claude.xlsx"): `SERIAL_NUMBER,NEW_TOKO,NEW_DEPT,NEW_SUB_DEPT`, koma tanpa kutip, tanpa BOM, CRLF,
+  baris terakhir tanpa enter. Default 0000 / 000000 / 00000000; toko ATAU dept (yang lain default); NEW_SUB_DEPT = sub-coce.
+- `src/lib/oracleAssignment.ts` (+test): petakanTujuan (4 karakter → toko; CGA1-3/GA/HRD/G### → dept pasti; EDP/AS/HO/
+  ACL/AREA/G###XX/lainnya ≤ 6 → dept "cek"; TOKO/kosong → perlu isi), subDeptDariDAT, cekBaris, buatCSV, namaFileAssignment
+  (tanggal WIB, cabang dari env ORACLE_CABANG, bawaan SMG). Daftar sub-coce diambil dari DAT (tidak di-hardcode).
+- Migrasi `0022_oracle_ekspor`: oracle_ekspor (nama_file, isi CSV, jumlah, status aktif/batal, dibuat/batal oleh) +
+  oracle_ekspor_item (item, kode, isian). `src/server/modules/mutasi/oracle-ekspor.ts`: petaOracle, daftarSubCoce,
+  buatEkspor (validasi + FOR UPDATE: barang AT SJ keluar, kode sama, belum diekspor/dicentang, masih di DAT; lalu Mutasi
+  Oracle tercentang), riwayatEkspor (status item: dimutasi = kode hilang dari DAT; masih_di_cga = ada DAT selesai setelah
+  file dibuat; menunggu_dat; dilepas), isiEkspor, batalEkspor (lepas centang item yang masih di DAT).
+- `GET/POST /api/mutasi/oracle` (+ `?unduh=`); `/api/mutasi` membawa usulan `oracle` per item siap + `sub_coce`.
+- UI `src/components/mutasi/OracleEkspor.tsx` menggantikan isi tab "Siap mutasi Oracle": pilih manual, isian NEW_TOKO /
+  NEW_DEPT / NEW_SUB_DEPT bisa diubah (mengubah melepas pilihan), peringatan "cek" & galat per item, tombol Oracle ✓
+  manual tetap ada, riwayat file (unduh lagi dengan peringatan, batal "belum diupload", rincian status per kode).
+[VERIFIKASI] Vitest 134/134 (oracleAssignment 5). E2E oracle12a.js 25/25 (pemetaan toko/TOKO TERLAMPIR/CGA3/EDP, sub-coce,
+validasi, unduh CSV byte-per-byte, centang Oracle, ekspor ulang ditolak, unduh ulang, status setelah DAT, batal,
+ekspor lagi setelah batal). Regresi meja11e 25/25, meja11g 11/11, fix123 11/11, konflik-fix 19/19, regresi10n 12/12
+(s.d. 0022), antrianwt 17/17. tsc 0 error.

@@ -451,6 +451,12 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   berikutnya; item ber-merk didahulukan dalam satu tingkat); jenis/merk dibandingkan tanpa beda spasi/tanda baca;
   tombol "Kenapa kode ini?" (rincian semua aset sejenis + status + aset jenis DAT beda).
   Usulan berikutnya: "paling lama di cost center" memakai tanggal masuk CGA (butuh riwayat DAT/penerimaan).
+- **9t-2a ✅ (12a, 25 Des) CSV TEMPLATE_ASSIGNMENT Oracle**: Oracle menerima file `TEMP_ASSIGNMENT_SMG_<YYYYMMDD>.csv`
+  (SERIAL_NUMBER,NEW_TOKO,NEW_DEPT,NEW_SUB_DEPT; toko ATAU dept, yang lain default 0000 / 000000; sub default 00000000)
+  untuk mutasi banyak aset sekaligus — robot/AutoHotkey kemungkinan tidak diizinkan, jadi ini jalurnya. Tab "Siap mutasi
+  Oracle": usulan isian dari tujuan SJ (TOKO TERLAMPIR → tujuan WT per item; sub-coce dari DAT), dipilih manual, divalidasi,
+  "Buat CSV Oracle" → file + catatan (0022) → Mutasi Oracle tercentang; riwayat file (unduh lagi, batal bila belum
+  diupload) + status per item terhadap DAT terbaru (✓ Dimutasi / menunggu DAT / masih di CGA).
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
   string Expense Account & Location yang sudah benar

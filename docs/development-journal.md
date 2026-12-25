@@ -4792,3 +4792,25 @@ lalu tetap menyala.
   semua filter kolom, kotak & ikon tetap menyala. Petunjuk cara isi dipindah ke tooltip ikon.
 [VERIFIKASI] monkolom.js 12/12, rekapkat.js 21/21 (default tampil & menyala, tanpa petunjuk, klik = reset tetap menyala).
 Vitest 111/111, tsc 0 error.
+
+### 25 Des 2026 — Tahap 11a: Master Pembawa (otomatisasi SJ Web Tracking, tahap 1)
+Fillian mengirim langkah membuat SJ di Web Tracking (WT) + HAR (tersanitasi, tanpa cookie) + simpanan halaman WT.
+Keputusan: semi-otomatis (lihat ROADMAP 11). Jawaban Fillian: tujuan non-toko dipilih langsung dari daftar "Dikirim
+ke" (termasuk CGA2/CGA3); "TOKO TERLAMPIR" tidak bisa dipakai otomatis (toko hanya di keterangan); departemen di luar
+daftar WT → GA; NIK tidak diketahui → 0; pembawa dari dropdown master tetapi tetap boleh bebas.
+Temuan HAR: WT = ASP.NET WebForms + UpdatePanel. Field: ddltipe (MTSI = Mutasi Aktiva), ddldikirimdari (05 GA, 10 CGA1,
+11 CGA2, 12 CGA3, 21 GA_TAMPUNG), txtsn + btncari → modal datagrid (checkbox) + btnpilih, listalat$ctlNN$sjketer
+(keterangan per item), ddldikirimke (03 TOKO, ±237 opsi), combobox toko ctoko2 (±845, TextBox + HiddenField),
+ddldibawaoleh (saat TOKO: 01 EDP, 02 AS, 03 TOKO, 05 GA, 07 ACL), txtnik, txtnama, btnsimpan. Setelah Submit halaman
+memuat iframe reportsTemp/SJ-000576-GA-G801-XII-2026.pdf → nomor SJ WT bisa ditangkap. Daftar opsi/toko WT tidak
+disimpan di repo (repo publik) — dibaca dari halaman WT saat bookmarklet jalan.
+- Migrasi `0017_pembawa` (nama, departemen, NIK angka default 0, aktif; unik dept+nama tanpa beda huruf) + seed dari
+  pembawa SJ keluar lama ("GA - KHAKIM" → GA / KHAKIM, tanpa " - " → GA).
+- `src/lib/webTracking.ts` (+tes): kode WT, `wtDibawaOleh` (di luar EDP/AS/TOKO/GA/ACL → GA), `wtDikirimDari` (satu CGA →
+  CGA itu, campuran → GA), parse/format pembawa, NIK & nama untuk WT. Maks 20 item per SJ WT.
+- `/api/sj/pembawa` + halaman Master Pembawa (tambah/ubah/hapus, kolom "WT: Dibawa Oleh", jumlah dipakai SJ, peringatan
+  nama berangka). Menu Surat Jalan Manual → Master Pembawa. Form Buat SJ: saran pembawa (datalist) + tautan kelola master;
+  teks pembawa di SJ tetap "DEPT - NAMA".
+[VERIFIKASI] pembawa.js 13/13 (seed, WT DEV→GA, NIK huruf ditolak, duplikat ditolak, UI tambah/ubah/hapus, peringatan
+angka, saran di Buat SJ, ketik bebas, menu aktif). webTracking.test.ts 4. Regresi fix123 11/11, konflik-fix 19/19,
+regresi10n 12/12 (migrasi ulang 0013–0017), rekapkat 21/21, sidebar2 OK. Vitest 115/115, tsc 0 error.

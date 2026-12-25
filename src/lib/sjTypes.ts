@@ -130,3 +130,9 @@ export function fromTemplateItem(ti: SJTemplateItem, urutan: number): SJItem {
     keterangan:    ti.keterangan,
   };
 }
+
+/** Master Pembawa (0017). teks = format di SJ ("GA - KHAKIM"); wt_dibawa_oleh = pilihan "Dibawa Oleh" di Web Tracking. */
+export interface PembawaRow {
+  id: string; nama: string; departemen: string; nik: string; aktif: boolean;
+  dipakai: number; terakhir: string | null; teks: string; wt_dibawa_oleh: string;
+}

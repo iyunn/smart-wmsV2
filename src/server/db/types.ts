@@ -251,6 +251,17 @@ export interface SjItemTemplates {
   nama: string;
 }
 
+export interface Pembawa {
+  aktif: Generated<boolean>;
+  created_at: Generated<Timestamp>;
+  created_by: Generated<string>;
+  departemen: Generated<string>;
+  id: Generated<string>;
+  nama: string;
+  nik: Generated<string>;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface SjTujuan {
   created_at: Generated<Timestamp | null>;
   id: Generated<string>;
@@ -437,6 +448,7 @@ export interface DB {
   sj_item_templates: SjItemTemplates;
   sj_tujuan: SjTujuan;
   fisik_at_lebih: FisikAtLebih;
+  pembawa: Pembawa;
   so_at_lebih: SoAtLebih;
   so_item: SoItem;
   so_sesi: SoSesi;

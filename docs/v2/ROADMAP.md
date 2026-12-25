@@ -580,3 +580,12 @@ ke orang lain. Semua user perlu bisa melihat & memperbarui.
 
 ### Lainnya ⏸
 Menunggu pilihan Fillian dari PRD §5.D.
+
+## 11 — Otomatisasi SJ Web Tracking (25 Des 2026)
+Semi-otomatis: SmartWMS menyiapkan SJ WT, bookmarklet mengisi form WT di browser user (sudah login), user klik Submit,
+nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomor SJ dokumen resmi).
+- 11a ✅ (kode) Master Pembawa (0017, `/sj/pembawa`) + saran pembawa di Buat SJ + aturan WT (`src/lib/webTracking.ts`).
+- 11b Antrian SJ WT: kelompok per tujuan + pembawa (≤ 20 item), Dikirim Dari (CGA / GA campuran), simpan nomor SJ WT,
+  centang Mutasi WT.
+- 11c Bookmarklet pengisi form WT (ASP.NET WebForms + UpdatePanel; field dari HAR 25 Des).
+- 11d Nomor SJ WT tertangkap otomatis (iframe `reportsTemp/SJ-xxxxxx-GA-G801-XII-2026.pdf` setelah Submit).

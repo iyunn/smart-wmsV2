@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect, useRef, Suspense } from "react";
+import type { PembawaRow } from "@/lib/sjTypes";
 import { useRouter, useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
@@ -97,6 +98,10 @@ function BuatSJPageContent() {
   const [tanggal, setTanggal]   = useState(today);
   const [tujuanId, setTujuanId] = useState("");
   const [pembawa, setPembawa]   = useState("");
+  const [pembawaList, setPembawaList] = useState<PembawaRow[]>([]);
+  useEffect(() => {
+    fetch("/api/sj/pembawa").then((r) => r.ok ? r.json() : { pembawa: [] }).then((j) => setPembawaList(j.pembawa ?? [])).catch(() => {});
+  }, []);
   const [items, setItems]       = useState<SJItem[]>([createEmptyItem(1)]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -345,12 +350,20 @@ function BuatSJPageContent() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-[11px] font-medium text-white/50 mb-1.5">Pembawa</label>
+                <label className="block text-[11px] font-medium text-white/50 mb-1.5">
+                  Pembawa <a href="/sj/pembawa" className="ml-1 text-[10px] text-cyan-400/80 hover:text-cyan-300">Kelola master →</a>
+                </label>
+                {/* Saran dari Master Pembawa ("GA - KHAKIM"); tetap boleh ketik bebas. */}
+                <datalist id="daftar-pembawa">
+                  {pembawaList.filter((p) => p.aktif).map((p) => <option key={p.id} value={p.teks}>{p.nik !== "0" ? `NIK ${p.nik}` : ""}</option>)}
+                </datalist>
                 <input
                   type="text"
+                  list="daftar-pembawa"
+                  aria-label="Pembawa"
                   value={pembawa}
                   onChange={(e) => setPembawa(e.target.value)}
-                  placeholder="Nama pembawa..."
+                  placeholder="Pilih / ketik: DEPT - NAMA (mis. GA - KHAKIM)"
                   suppressHydrationWarning
                   className="w-full bg-white/[0.04] border border-white/[0.08] text-white/80 text-[12px] placeholder:text-slate-600 rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500/50"
                 />

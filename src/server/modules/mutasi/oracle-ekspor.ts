@@ -45,12 +45,16 @@ export async function petaOracle(items: { item_id: string; kode_asset: string; t
   return out;
 }
 
-/** Daftar sub-coce yang ada di DAT terbaru (untuk pilihan NEW_SUB_DEPT). */
-export async function daftarSubCoce(): Promise<string[]> {
-  const r = await sql<{ s: string }>`
-    select distinct upper(btrim(sub_coce)) as s from assets_raw
-    where coalesce(btrim(sub_coce), '') <> '' and btrim(sub_coce) !~ '^0+$' order by 1`.execute(db);
-  return r.rows.map((x) => x.s);
+/** Pilihan Sub Coce: kode yang ada di DAT terbaru + kode yang pernah dipakai di file CSV Oracle. */
+export async function daftarSubCoce(): Promise<{ kode: string; sumber: string }[]> {
+  const r = await sql<{ s: string; dat: boolean }>`
+    select s, bool_or(dat) as dat from (
+      select upper(btrim(sub_coce)) as s, true as dat from assets_raw
+      where coalesce(btrim(sub_coce), '') <> '' and btrim(sub_coce) !~ '^0+$'
+      union all
+      select upper(new_sub_dept), false from oracle_ekspor_item where new_sub_dept !~ '^0+$'
+    ) x group by s order by s`.execute(db);
+  return r.rows.map((x) => ({ kode: x.s, sumber: x.dat ? "DAT" : "pernah dipakai" }));
 }
 
 export async function buatEkspor(rowsMasuk: (BarisAssignment & { item_id: string })[], by: string) {
@@ -73,16 +77,23 @@ export async function buatEkspor(rowsMasuk: (BarisAssignment & { item_id: string
     const byId = new Map(items.map((x) => [x.id, x]));
     const diDAT = new Set((await trx.selectFrom("assets_raw").select("kode_asset")
       .where("kode_asset", "in", rows.map((r) => r.serial_number)).execute()).map((x) => x.kode_asset));
+    // 12b: Oracle tidak menolak kode yang sama di upload berikutnya (pengajuan terakhir yang berlaku) → kode yang masih
+    // ada di file aktif (belum dikembalikan ke antrean) tidak boleh diekspor lagi, dari item mana pun.
     const sudah = new Map((await trx.selectFrom("oracle_ekspor_item as ei").innerJoin("oracle_ekspor as e", "e.id", "ei.ekspor_id")
-      .select(["ei.item_id", "e.nama_file", "e.dibuat_at"]).where("ei.item_id", "in", ids).where("e.status", "=", "aktif").execute())
-      .map((x) => [x.item_id, x]));
+      .select(["ei.kode_asset", "e.nama_file", "e.dibuat_at"]).where("ei.kode_asset", "in", rows.map((r) => r.serial_number))
+      .where("e.status", "=", "aktif").where("ei.diulang_at", "is", null).execute())
+      .map((x) => [x.kode_asset, x]));
     for (const r of rows) {
       const it = byId.get(r.item_id);
       const gagal = (error: string) => salah.push({ item_id: r.item_id, error });
       if (!it) { gagal("Item SJ tidak ditemukan."); continue; }
       if ((it.jenis ?? "keluar") !== "keluar" || it.status === "draft" || !it.is_aktiva) { gagal("Hanya barang AT di SJ keluar (bukan draft)."); continue; }
       if ((it.kode_asset ?? "").trim().toUpperCase() !== r.serial_number) { gagal(`Kode aset item berubah (sekarang ${it.kode_asset ?? "kosong"}) — muat ulang.`); continue; }
-      if (sudah.has(r.item_id)) { gagal(`Sudah diekspor di ${sudah.get(r.item_id)!.nama_file}.`); continue; }
+      if (sudah.has(r.serial_number)) {
+        const x = sudah.get(r.serial_number)!;
+        gagal(`Sudah diekspor di ${x.nama_file} (${new Date(x.dibuat_at as unknown as string).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}) — upload ulang membuat lokasi terakhir yang berlaku.`);
+        continue;
+      }
       if (it.mutasi_oracle_status) { gagal("Mutasi Oracle sudah dicentang."); continue; }
       if (!diDAT.has(r.serial_number)) { gagal(`${r.serial_number} tidak ada di DAT (sudah termutasi / kode salah).`); continue; }
     }
@@ -102,7 +113,7 @@ export async function buatEkspor(rowsMasuk: (BarisAssignment & { item_id: string
   });
 }
 
-export type StatusItemEkspor = "dimutasi" | "menunggu_dat" | "masih_di_cga" | "dilepas";
+export type StatusItemEkspor = "dimutasi" | "menunggu_dat" | "masih_di_cga" | "dilepas" | "diulang";
 
 export async function riwayatEkspor(limit = 30) {
   const [batches, datTerakhir] = await Promise.all([
@@ -112,8 +123,8 @@ export async function riwayatEkspor(limit = 30) {
   ]);
   if (!batches.length) return { ekspor: [], dat_terakhir: datTerakhir?.finished_at ? new Date(datTerakhir.finished_at as unknown as string).toISOString() : null };
   const items = await sql<{ ekspor_id: string; item_id: string; kode_asset: string; new_toko: string; new_dept: string; new_sub_dept: string;
-    no_sj: string | null; mutasi_oracle_status: boolean | null; di_dat: boolean }>`
-    select ei.ekspor_id, ei.item_id, ei.kode_asset, ei.new_toko, ei.new_dept, ei.new_sub_dept, s.no_sj, i.mutasi_oracle_status,
+    no_sj: string | null; mutasi_oracle_status: boolean | null; di_dat: boolean; diulang_at: string | null }>`
+    select ei.ekspor_id, ei.item_id, ei.kode_asset, ei.new_toko, ei.new_dept, ei.new_sub_dept, s.no_sj, i.mutasi_oracle_status, ei.diulang_at,
            exists (select 1 from assets_raw r where r.kode_asset = ei.kode_asset) as di_dat
     from oracle_ekspor_item ei
     left join surat_jalan_items i on i.id = ei.item_id
@@ -128,6 +139,7 @@ export async function riwayatEkspor(limit = 30) {
       const dibuat = new Date(b.dibuat_at as unknown as string);
       const daftar = items.rows.filter((x) => x.ekspor_id === b.id).map((x) => {
         const status: StatusItemEkspor = adaDAT && !x.di_dat ? "dimutasi"
+          : x.diulang_at ? "diulang"
           : b.status === "batal" || !x.mutasi_oracle_status ? "dilepas"
           : datAt && datAt > dibuat ? "masih_di_cga" : "menunggu_dat";
         return { item_id: x.item_id, kode_asset: x.kode_asset, new_toko: x.new_toko, new_dept: x.new_dept, new_sub_dept: x.new_sub_dept, no_sj: x.no_sj ?? "", status };
@@ -151,13 +163,36 @@ export async function isiEkspor(id: string) {
   return db.selectFrom("oracle_ekspor").select(["nama_file", "isi"]).where("id", "=", id).executeTakeFirst() ?? null;
 }
 
+/**
+ * 12b — item file ini yang menurut DAT terbaru (selesai SETELAH file dibuat) masih di CGA → dikembalikan ke antrean:
+ * centang Mutasi Oracle dilepas, item ditandai "diulang" (jejak tetap di file ini) sehingga bisa diekspor ulang.
+ */
+export async function ulangEkspor(id: string, by: string) {
+  return db.transaction().execute(async (trx) => {
+    const e = await trx.selectFrom("oracle_ekspor").select(["id", "status", "dibuat_at"]).where("id", "=", id).forUpdate().executeTakeFirst();
+    if (!e) throw new EksporError("File ekspor tidak ditemukan.", 404);
+    if (e.status !== "aktif") throw new EksporError("File ini sudah dibatalkan.", 409);
+    const dat = await trx.selectFrom("dat_uploads").select("finished_at").where("status", "=", "selesai").orderBy("finished_at", "desc").limit(1).executeTakeFirst();
+    if (!dat?.finished_at || new Date(dat.finished_at as unknown as string) <= new Date(e.dibuat_at as unknown as string)) {
+      throw new EksporError("Belum ada upload DAT setelah file ini dibuat — tunggu DAT berikutnya.", 409);
+    }
+    const its = await trx.selectFrom("oracle_ekspor_item").select(["item_id", "kode_asset"]).where("ekspor_id", "=", id).where("diulang_at", "is", null).execute();
+    const diDAT = new Set(its.length ? (await trx.selectFrom("assets_raw").select("kode_asset").where("kode_asset", "in", its.map((x) => x.kode_asset)).execute()).map((x) => x.kode_asset) : []);
+    const ulang = its.filter((x) => diDAT.has(x.kode_asset)).map((x) => x.item_id);
+    if (!ulang.length) throw new EksporError("Tidak ada item yang masih di CGA.", 409);
+    await trx.updateTable("oracle_ekspor_item").set({ diulang_at: new Date(), diulang_oleh: by }).where("ekspor_id", "=", id).where("item_id", "in", ulang).execute();
+    await trx.updateTable("surat_jalan_items").set({ mutasi_oracle_status: false, mutasi_oracle_at: null }).where("id", "in", ulang).execute();
+    return { jumlah: ulang.length };
+  });
+}
+
 /** Batalkan file yang BELUM diupload ke Oracle: centang Mutasi Oracle item yang masih di DAT dilepas lagi. */
 export async function batalEkspor(id: string, by: string) {
   return db.transaction().execute(async (trx) => {
     const e = await trx.selectFrom("oracle_ekspor").select(["id", "status", "nama_file"]).where("id", "=", id).forUpdate().executeTakeFirst();
     if (!e) throw new EksporError("File ekspor tidak ditemukan.", 404);
     if (e.status === "batal") throw new EksporError("File ini sudah dibatalkan.", 409);
-    const its = await trx.selectFrom("oracle_ekspor_item").select(["item_id", "kode_asset"]).where("ekspor_id", "=", id).execute();
+    const its = await trx.selectFrom("oracle_ekspor_item").select(["item_id", "kode_asset"]).where("ekspor_id", "=", id).where("diulang_at", "is", null).execute();
     const diDAT = new Set(its.length ? (await trx.selectFrom("assets_raw").select("kode_asset").where("kode_asset", "in", its.map((x) => x.kode_asset)).execute()).map((x) => x.kode_asset) : []);
     const lepas = its.filter((x) => diDAT.has(x.kode_asset)).map((x) => x.item_id);
     if (lepas.length) await trx.updateTable("surat_jalan_items").set({ mutasi_oracle_status: false, mutasi_oracle_at: null }).where("id", "in", lepas).execute();

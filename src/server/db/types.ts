@@ -275,6 +275,8 @@ export interface OracleEkspor {
 }
 
 export interface OracleEksporItem {
+  diulang_at: Timestamp | null;
+  diulang_oleh: string | null;
   ekspor_id: string;
   item_id: string;
   kode_asset: string;

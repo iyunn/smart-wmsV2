@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ORACLE_DEFAULT, cekBaris } from "@/lib/oracleAssignment";
+import SubCoceInput from "@/components/mutasi/SubCoceInput";
 import { tglPendekWib } from "@/lib/dates";
 
 export interface UsulanOracle {
@@ -16,7 +17,7 @@ export interface ItemOracle {
   tujuan_kode: string; tujuan_nama: string; oracle?: UsulanOracle;
 }
 type Isian = { toko: string; dept: string; sub: string };
-type StatusItem = "dimutasi" | "menunggu_dat" | "masih_di_cga" | "dilepas";
+type StatusItem = "dimutasi" | "menunggu_dat" | "masih_di_cga" | "dilepas" | "diulang";
 interface Ekspor {
   id: string; nama_file: string; jumlah: number; status: "aktif" | "batal"; dibuat_oleh: string; dibuat_at: string;
   batal_oleh: string | null; batal_at: string | null;
@@ -29,7 +30,19 @@ const STATUS_ITEM: Record<StatusItem, { label: string; cls: string }> = {
   menunggu_dat: { label: "Menunggu DAT", cls: "text-muted" },
   masih_di_cga: { label: "⚠ Masih di CGA", cls: "text-danger-700" },
   dilepas: { label: "Dilepas", cls: "text-dim" },
+  diulang: { label: "Kembali ke antrean", cls: "text-dim" },
 };
+
+/** 12b: kolom mana yang salah (untuk diwarnai merah). */
+function kolomSalah(v: Isian): { toko: boolean; dept: boolean; sub: boolean } {
+  const tokoIsi = v.toko !== ORACLE_DEFAULT.toko, deptIsi = v.dept !== ORACLE_DEFAULT.dept;
+  const dua = tokoIsi && deptIsi;
+  return {
+    toko: dua || !/^[A-Z0-9]{4}$/.test(v.toko),
+    dept: dua || !/^[A-Z0-9]{1,6}$/.test(v.dept),
+    sub: !/^[A-Z0-9]{1,10}$/.test(v.sub),
+  };
+}
 
 function unduh(nama: string, isi: string) {
   const url = URL.createObjectURL(new Blob([isi], { type: "text/csv" }));
@@ -39,7 +52,7 @@ function unduh(nama: string, isi: string) {
 
 export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, onBerubah, setNotice, setError }: {
   items: ItemOracle[];
-  subCoce: string[];
+  subCoce: { kode: string; sumber: string }[];
   deskripsiOf: (kode: string) => string;
   onTandai: (it: ItemOracle) => void;
   onBerubah: () => Promise<void>;
@@ -113,6 +126,16 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
     if (r.ok) unduh(e.nama_file, await r.text()); else setError("Gagal mengunduh file.");
   };
 
+  const kembalikan = async (e: Ekspor) => {
+    const n = e.items.filter((x) => x.status === "masih_di_cga").length;
+    if (!window.confirm(`Kembalikan ${n} item yang masih di CGA ke antrean?\n\nMenurut DAT terbaru kode-kode ini belum pindah (pengajuan di Oracle mungkin gagal). Centang Mutasi Oracle-nya dilepas supaya bisa diekspor ulang — cek dulu log / Assignment di Oracle.`)) return;
+    const res = await fetch("/api/mutasi/oracle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aksi: "ulang", id: e.id }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { setError(j.error ?? "Gagal mengembalikan item."); return; }
+    setNotice(`${j.jumlah} item dari ${e.nama_file} kembali ke antrean "Siap mutasi Oracle".`);
+    await Promise.all([onBerubah(), muatRiwayat()]);
+  };
+
   const batal = async (e: Ekspor) => {
     if (!window.confirm(`Batalkan ${e.nama_file} (${new Date(e.dibuat_at).toLocaleString("id-ID")})?\n\nLakukan HANYA bila file ini BELUM diupload ke Oracle.\nCentang Mutasi Oracle item yang masih di DAT akan dilepas dan item kembali ke antrean.`)) return;
     const res = await fetch("/api/mutasi/oracle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aksi: "batal", id: e.id }) });
@@ -135,14 +158,10 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
   return (
     <section className="space-y-3" aria-label="Siap mutasi Oracle">
       <p className="text-[12px] text-dim">
-        Centang item → periksa isian <b className="text-body">NEW_TOKO / NEW_DEPT / NEW_SUB_DEPT</b> → <b className="text-body">Buat CSV Oracle</b> → upload file
+        Centang item → periksa <b className="text-body">Toko Tujuan / Dept Tujuan / Sub Coce</b> → <b className="text-body">Buat CSV Oracle</b> → upload file
         TEMPLATE_ASSIGNMENT itu di Oracle (sekali saja). Item yang diekspor langsung tercentang Mutasi Oracle; &quot;✓ Dimutasi&quot; menunggu DAT berikutnya
-        (kode sudah tidak di CGA). Toko <i>atau</i> dept diisi salah satu — yang lain default (toko 0000, dept 000000, sub 00000000).
+        (kode sudah tidak di CGA). Toko tujuan <i>atau</i> dept tujuan diisi salah satu — yang lain default (toko 0000, dept 000000; sub coce default 00000000).
       </p>
-      <datalist id="daftar-subcoce">
-        <option value={ORACLE_DEFAULT.sub}>default</option>
-        {subCoce.map((s) => <option key={s} value={s} />)}
-      </datalist>
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3">
         <button onClick={() => setPilih(new Set())} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading">Kosongkan pilihan</button>
         <span className="text-[12px] text-dim">{items.length} item · <b className="text-body">{dipilih.length} dipilih</b>{adaSalah && <span className="text-danger-700"> · ada isian yang salah</span>}</span>
@@ -166,9 +185,10 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
             {g.items.map((it) => {
               const v = isian[it.item_id] ?? { toko: "", dept: "", sub: "" };
               const salah = salahOf(it);
+              const merah = kolomSalah(v);
               const o = it.oracle;
               return (
-                <li key={it.item_id} data-oracle={it.kode_asset} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-3 px-4 py-2.5">
+                <li key={it.item_id} data-oracle={it.kode_asset} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-3 px-4 py-2.5 transition-colors hover:bg-panel focus-within:bg-panel focus-within:shadow-[inset_3px_0_0_var(--accent)]">
                   <input type="checkbox" className="mt-1.5" aria-label={`Pilih ${it.kode_asset}`} checked={pilih.has(it.item_id)} disabled={!!salah}
                     title={salah ?? "Centang setelah isian dicek"}
                     onChange={(e) => setPilih((p) => { const n = new Set(p); if (e.target.checked) n.add(it.item_id); else n.delete(it.item_id); return n; })} />
@@ -183,15 +203,17 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                     {galat[it.item_id] && <p className="text-[11px] font-semibold text-danger-700">{galat[it.item_id]}</p>}
                   </div>
                   <div className="flex flex-wrap items-end gap-2">
-                    <label className="flex flex-col text-[10px] font-semibold uppercase tracking-wide text-dim">NEW_TOKO
-                      <input value={v.toko} onChange={(e) => ubah(it.item_id, "toko", e.target.value)} maxLength={4} aria-label={`NEW_TOKO ${it.kode_asset}`}
-                        className={`${inp} w-[72px] ${v.toko !== ORACLE_DEFAULT.toko ? "border-accent" : "border-line"}`} /></label>
-                    <label className="flex flex-col text-[10px] font-semibold uppercase tracking-wide text-dim">NEW_DEPT
-                      <input value={v.dept} onChange={(e) => ubah(it.item_id, "dept", e.target.value)} maxLength={6} aria-label={`NEW_DEPT ${it.kode_asset}`}
-                        className={`${inp} w-[84px] ${v.dept !== ORACLE_DEFAULT.dept ? "border-accent" : "border-line"}`} /></label>
-                    <label className="flex flex-col text-[10px] font-semibold uppercase tracking-wide text-dim">NEW_SUB_DEPT
-                      <input value={v.sub} onChange={(e) => ubah(it.item_id, "sub", e.target.value)} maxLength={10} list="daftar-subcoce" aria-label={`NEW_SUB_DEPT ${it.kode_asset}`}
-                        className={`${inp} w-[112px] ${v.sub !== ORACLE_DEFAULT.sub ? "border-accent" : "border-line"}`} /></label>
+                    <label className="flex flex-col text-[10px] font-semibold text-dim">Toko Tujuan
+                      <input value={v.toko} onChange={(e) => ubah(it.item_id, "toko", e.target.value)} maxLength={4} aria-label={`Toko Tujuan ${it.kode_asset}`}
+                        aria-invalid={merah.toko || undefined}
+                        className={`${inp} w-[72px] ${merah.toko ? "border-danger bg-danger-50 text-danger-700" : v.toko !== ORACLE_DEFAULT.toko ? "border-accent" : "border-line"}`} /></label>
+                    <label className="flex flex-col text-[10px] font-semibold text-dim">Dept Tujuan
+                      <input value={v.dept} onChange={(e) => ubah(it.item_id, "dept", e.target.value)} maxLength={6} aria-label={`Dept Tujuan ${it.kode_asset}`}
+                        aria-invalid={merah.dept || undefined}
+                        className={`${inp} w-[84px] ${merah.dept ? "border-danger bg-danger-50 text-danger-700" : v.dept !== ORACLE_DEFAULT.dept ? "border-accent" : "border-line"}`} /></label>
+                    <div className="flex flex-col text-[10px] font-semibold text-dim">Sub Coce
+                      <SubCoceInput value={v.sub} onChange={(x) => ubah(it.item_id, "sub", x)} pilihan={subCoce} label={`Sub Coce ${it.kode_asset}`}
+                        salah={merah.sub} className={`${inp} w-[120px] ${merah.sub ? "border-danger bg-danger-50 text-danger-700" : v.sub !== ORACLE_DEFAULT.sub ? "border-accent" : "border-line"}`} /></div>
                     <button onClick={() => onTandai(it)} title="Sudah dimutasi manual di Oracle (tanpa CSV)"
                       className="rounded-lg bg-success-50 px-2.5 py-1.5 text-[12px] font-semibold text-success-700 hover:brightness-95">Oracle ✓</button>
                   </div>
@@ -224,6 +246,10 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                     </span>
                   )}
                   <span className="ml-auto flex gap-2">
+                    {e.status === "aktif" && e.hitung.masih_di_cga > 0 && (
+                      <button onClick={() => kembalikan(e)} className="rounded-md border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning-700 hover:bg-warning-50"
+                        title="Kode yang menurut DAT terbaru masih di CGA dikembalikan ke antrean supaya bisa diekspor ulang">Kembalikan yang masih di CGA</button>
+                    )}
                     <button onClick={() => unduhUlang(e)} className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-body hover:bg-panel">Unduh lagi</button>
                     {e.status === "aktif" && e.hitung.dimutasi < e.jumlah && (
                       <button onClick={() => batal(e)} className="rounded-md border border-danger/40 px-2 py-0.5 text-[11px] font-semibold text-danger-700 hover:bg-danger-50"
@@ -233,7 +259,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                 </div>
                 {buka === e.id && (
                   <table className="mt-2 w-full text-[11px]">
-                    <thead><tr className="text-left text-dim"><th className="py-1 pr-3">SERIAL_NUMBER</th><th className="pr-3">NEW_TOKO</th><th className="pr-3">NEW_DEPT</th><th className="pr-3">NEW_SUB_DEPT</th><th className="pr-3">SJ</th><th>Status</th></tr></thead>
+                    <thead><tr className="text-left text-dim"><th className="py-1 pr-3">SERIAL_NUMBER</th><th className="pr-3">Toko</th><th className="pr-3">Dept</th><th className="pr-3">Sub Coce</th><th className="pr-3">SJ</th><th>Status</th></tr></thead>
                     <tbody className="font-mono">
                       {e.items.map((x) => (
                         <tr key={x.item_id} data-status={x.status}>

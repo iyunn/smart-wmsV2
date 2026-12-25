@@ -4972,3 +4972,18 @@ peringatan, bar "1 keterangan"), wtdobel 27/27, antrianwt 17/17. Vitest 129/129,
 validasi, unduh CSV byte-per-byte, centang Oracle, ekspor ulang ditolak, unduh ulang, status setelah DAT, batal,
 ekspor lagi setelah batal). Regresi meja11e 25/25, meja11g 11/11, fix123 11/11, konflik-fix 19/19, regresi10n 12/12
 (s.d. 0022), antrianwt 17/17. tsc 0 error.
+
+### 25 Des 2026 — Tahap 12b: revisi uji coba CSV Oracle
+- Uji coba Fillian: (1) Sub Coce harus langsung menampilkan pilihan saat diklik (datalist bawaan menyembunyikan semua
+  karena isi default "00000000"); (2) label diganti Toko Tujuan / Dept Tujuan / Sub Coce; (3) kolom yang terisi dua-duanya
+  jadi merah; (4) baris disorot saat hover supaya tidak salah mengedit baris lain.
+- Catatan Oracle: kode yang sama di pengajuan berikutnya tidak ditolak — lokasi terakhir yang diproses yang berlaku.
+- `SubCoceInput.tsx` (combobox: buka = semua pilihan, ketik = saring, panah/Enter/Esc, kode bebas tetap boleh);
+  `daftarSubCoce()` → { kode, sumber: DAT | pernah dipakai }. `kolomSalah()` mewarnai kolom (aria-invalid).
+  Baris Meja Mutasi (kedua tab): hover:bg-panel + focus-within (latar + garis kiri aksen).
+- `buatEkspor`: kode yang masih ada di file aktif (belum dikembalikan) ditolak dari item mana pun. Migrasi
+  `0023_oracle_ekspor_ulang` (diulang_at/oleh) + `ulangEkspor()` / aksi API `ulang` / tombol "Kembalikan yang masih di
+  CGA" (hanya setelah ada DAT selesai sesudah file dibuat): centang Mutasi Oracle dilepas, status item "Kembali ke antrean".
+[VERIFIKASI] oracle12a.js 36/36 (+ kolom merah, hover, combobox semua pilihan/pilih/saring, kembalikan ditolak sebelum
+DAT, kembalikan setelah DAT, jejak diulang, ekspor ulang). Regresi meja11e 25/25, meja11g 11/11, fix123 11/11,
+konflik-fix 19/19, regresi10n 12/12 (s.d. 0023). Vitest 134/134, tsc 0 error.

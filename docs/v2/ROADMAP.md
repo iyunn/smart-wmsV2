@@ -457,6 +457,11 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   Oracle": usulan isian dari tujuan SJ (TOKO TERLAMPIR → tujuan WT per item; sub-coce dari DAT), dipilih manual, divalidasi,
   "Buat CSV Oracle" → file + catatan (0022) → Mutasi Oracle tercentang; riwayat file (unduh lagi, batal bila belum
   diupload) + status per item terhadap DAT terbaru (✓ Dimutasi / menunggu DAT / masih di CGA).
+- **9t-2b ✅ (12b, 25 Des) revisi uji coba**: label Toko Tujuan / Dept Tujuan / Sub Coce; kotak Sub Coce langsung
+  menampilkan semua pilihan saat diklik (DAT + pernah dipakai, ketik untuk menyaring, kode lain boleh); kolom toko & dept
+  merah bila terisi dua-duanya; baris disorot saat hover / sedang diedit (juga di tab Perlu kode). Oracle tidak menolak
+  kode yang sama di upload berikutnya (pengajuan terakhir yang berlaku) → kode di file aktif tidak bisa diekspor lagi
+  dari item mana pun; "Kembalikan yang masih di CGA" (migrasi 0023) untuk mengekspor ulang setelah DAT menunjukkan gagal.
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
   string Expense Account & Location yang sudah benar

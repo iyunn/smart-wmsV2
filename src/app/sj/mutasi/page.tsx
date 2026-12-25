@@ -38,7 +38,7 @@ interface Data {
   siap_oracle: Item[];
   aset: Record<string, Aset>;
   stok: Record<string, { CGA1: number; CGA2: number }>;
-  sub_coce?: string[];
+  sub_coce?: { kode: string; sumber: string }[];
 }
 
 const ALASAN: Record<SaranAlasan, { label: string; cls: string }> = {
@@ -273,7 +273,7 @@ export default function MejaMutasiPage() {
                       const al = ALASAN[it.saran.alasan];
                       const diubah = kode.trim() !== (it.saran.kode_asset ?? "");
                       return (
-                        <li key={it.item_id} data-item={it.item_id} className="grid grid-cols-[28px_minmax(0,1.1fr)_minmax(0,1.6fr)] items-start gap-3 px-4 py-2.5">
+                        <li key={it.item_id} data-item={it.item_id} className="grid grid-cols-[28px_minmax(0,1.1fr)_minmax(0,1.6fr)] items-start gap-3 px-4 py-2.5 transition-colors hover:bg-panel focus-within:bg-panel focus-within:shadow-[inset_3px_0_0_var(--accent)]">
                           <input type="checkbox" className="mt-1" aria-label={`Konfirmasi kode ${it.jenis}`} title="Centang setelah kode aset dicek" checked={centang.has(it.item_id)} disabled={!kode.trim()}
                             onChange={(e) => setCentang((s) => { const n = new Set(s); if (e.target.checked) n.add(it.item_id); else n.delete(it.item_id); return n; })} />
                           <div className="min-w-0">

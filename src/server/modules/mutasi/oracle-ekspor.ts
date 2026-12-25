@@ -28,6 +28,7 @@ export interface UsulanOracle extends PetaTujuan {
   sub_opsi: string[];   // sub-coce yang pernah dipakai untuk jenis ini (pilihan cepat)
   sub_wajib: boolean;
   sub_dat: string;      // sub-coce aset di DAT apa adanya ("" bila tidak ada) — info saja (bisa sudah berubah)
+  dilepas: string | null; // 12d: keterangan bila centang Mutasi Oracle dilepas otomatis oleh DAT
 }
 
 /** 12c — bahan tebakan Sub Coce: statistik jenis (DAT + riwayat CSV, riwayat dihitung 2×) & riwayat toko tujuan. */
@@ -57,11 +58,12 @@ export async function petaOracle(items: { item_id: string; kode_asset: string; t
   if (!items.length) return {};
   const ids = items.map((i) => i.item_id);
   const [wt, sub, ctx] = await Promise.all([
-    db.selectFrom("surat_jalan_items").select(["id", "wt_tujuan"]).where("id", "in", ids).execute(),
+    db.selectFrom("surat_jalan_items").select(["id", "wt_tujuan", "oracle_dilepas_ket"]).where("id", "in", ids).execute(),
     db.selectFrom("assets_raw").select(["kode_asset", "sub_coce"]).where("kode_asset", "in", items.map((i) => i.kode_asset.trim())).execute(),
     konteksSubCoce(),
   ]);
   const wtOf = new Map(wt.map((r) => [r.id, (r.wt_tujuan ?? "").trim()]));
+  const lepasOf = new Map(wt.map((r) => [r.id, r.oracle_dilepas_ket ?? null]));
   const subOf = new Map(sub.map((r) => [r.kode_asset, (r.sub_coce ?? "").toString().trim()]));
   const peta = new Map(items.map((it) => {
     const tujuanSJ = it.tujuan_kode.trim().toUpperCase();
@@ -78,6 +80,7 @@ export async function petaOracle(items: { item_id: string; kode_asset: string; t
     out[it.item_id] = {
       ...peta.get(it.item_id)!, sub: t.sub, sub_sumber: t.sumber, sub_info: t.info, sub_opsi: t.opsi, sub_wajib: t.wajib_pilih,
       sub_dat: subDat === "00000000" ? "" : subDat,
+      dilepas: lepasOf.get(it.item_id) ?? null,
     };
   }
   return out;
@@ -146,7 +149,7 @@ export async function buatEkspor(rowsMasuk: (BarisAssignment & { item_id: string
       ekspor_id: e.id, item_id: r.item_id, kode_asset: r.serial_number, new_toko: r.new_toko, new_dept: r.new_dept, new_sub_dept: r.new_sub_dept,
     }))).execute();
     // Mutasi Oracle tercentang (permintaan Fillian 25 Des); "✓ Dimutasi" menunggu DAT berikutnya.
-    await trx.updateTable("surat_jalan_items").set({ mutasi_oracle_status: true, mutasi_oracle_at: now }).where("id", "in", ids).execute();
+    await trx.updateTable("surat_jalan_items").set({ mutasi_oracle_status: true, mutasi_oracle_at: now, oracle_dilepas_at: null, oracle_dilepas_ket: null }).where("id", "in", ids).execute();
     return { id: e.id, nama_file, isi, jumlah: rows.length };
   });
 }
@@ -157,12 +160,14 @@ export async function riwayatEkspor(limit = 30) {
   const [batches, datTerakhir] = await Promise.all([
     db.selectFrom("oracle_ekspor").select(["id", "nama_file", "jumlah", "status", "dibuat_oleh", "dibuat_at", "batal_oleh", "batal_at"])
       .orderBy("dibuat_at", "desc").limit(limit).execute(),
-    db.selectFrom("dat_uploads").select("finished_at").where("status", "=", "selesai").orderBy("finished_at", "desc").limit(1).executeTakeFirst(),
+    db.selectFrom("dat_uploads").select(["finished_at", "ringkasan"]).where("status", "=", "selesai").orderBy("finished_at", "desc").limit(1).executeTakeFirst(),
   ]);
-  if (!batches.length) return { ekspor: [], dat_terakhir: datTerakhir?.finished_at ? new Date(datTerakhir.finished_at as unknown as string).toISOString() : null };
+  const rk = datTerakhir?.ringkasan ? (typeof datTerakhir.ringkasan === "string" ? JSON.parse(datTerakhir.ringkasan) : datTerakhir.ringkasan) as { oracle?: unknown } : null;
+  const dat_oracle = rk?.oracle ?? null;
+  if (!batches.length) return { ekspor: [], dat_oracle, dat_terakhir: datTerakhir?.finished_at ? new Date(datTerakhir.finished_at as unknown as string).toISOString() : null };
   const items = await sql<{ ekspor_id: string; item_id: string; kode_asset: string; new_toko: string; new_dept: string; new_sub_dept: string;
-    no_sj: string | null; mutasi_oracle_status: boolean | null; di_dat: boolean; diulang_at: string | null }>`
-    select ei.ekspor_id, ei.item_id, ei.kode_asset, ei.new_toko, ei.new_dept, ei.new_sub_dept, s.no_sj, i.mutasi_oracle_status, ei.diulang_at,
+    no_sj: string | null; mutasi_oracle_status: boolean | null; di_dat: boolean; diulang_at: string | null; diulang_oleh: string | null }>`
+    select ei.ekspor_id, ei.item_id, ei.kode_asset, ei.new_toko, ei.new_dept, ei.new_sub_dept, s.no_sj, i.mutasi_oracle_status, ei.diulang_at, ei.diulang_oleh,
            exists (select 1 from assets_raw r where r.kode_asset = ei.kode_asset) as di_dat
     from oracle_ekspor_item ei
     left join surat_jalan_items i on i.id = ei.item_id
@@ -172,6 +177,7 @@ export async function riwayatEkspor(limit = 30) {
   const adaDAT = !!(await db.selectFrom("assets_raw").select("id").limit(1).executeTakeFirst());
   const datAt = datTerakhir?.finished_at ? new Date(datTerakhir.finished_at as unknown as string) : null;
   return {
+    dat_oracle,
     dat_terakhir: datAt?.toISOString() ?? null,
     ekspor: batches.map((b) => {
       const dibuat = new Date(b.dibuat_at as unknown as string);
@@ -180,7 +186,8 @@ export async function riwayatEkspor(limit = 30) {
           : x.diulang_at ? "diulang"
           : b.status === "batal" || !x.mutasi_oracle_status ? "dilepas"
           : datAt && datAt > dibuat ? "masih_di_cga" : "menunggu_dat";
-        return { item_id: x.item_id, kode_asset: x.kode_asset, new_toko: x.new_toko, new_dept: x.new_dept, new_sub_dept: x.new_sub_dept, no_sj: x.no_sj ?? "", status };
+        return { item_id: x.item_id, kode_asset: x.kode_asset, new_toko: x.new_toko, new_dept: x.new_dept, new_sub_dept: x.new_sub_dept, no_sj: x.no_sj ?? "", status,
+          otomatis: status === "diulang" && (x.diulang_oleh ?? "").startsWith("otomatis") };
       });
       return {
         id: b.id, nama_file: b.nama_file, jumlah: b.jumlah, status: b.status, dibuat_oleh: b.dibuat_oleh, dibuat_at: dibuat.toISOString(),

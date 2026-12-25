@@ -2,6 +2,7 @@ import "server-only";
 import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
+import { validasiOracleSetelahDAT } from "@/server/modules/mutasi/validasi-oracle";
 import { classifyAsset } from "@/lib/classifier";
 import { type DATPreview, type DATStats, datWarnings } from "@/lib/datUpload";
 import { invalidateClassificationCaches, loadRulesForClassifier } from "@/server/modules/classification/rules";
@@ -235,9 +236,19 @@ export async function commitDATUpload(uploadId: string, by: string, confirm: boo
     // Catatan aset yang kode-nya tidak ada lagi di DAT baru → siklus selesai, hapus.
     await sql`delete from asset_notes n where not exists (select 1 from assets_raw r where r.kode_asset = n.kode_asset)`.execute(trx);
 
-    const ringkasan = { ...stats, peringatan, dikonfirmasi: peringatan.length > 0 };
+    // 12d: validasi Mutasi Oracle oleh DAT baru (masih di CGA → centang dilepas otomatis)
+    const selesai = new Date();
+    const sebelumnya = await trx.selectFrom("dat_uploads").select("finished_at").where("status", "=", "selesai")
+      .orderBy("finished_at", "desc").limit(1).executeTakeFirst();
+    const oracle = await validasiOracleSetelahDAT(trx, {
+      mulaiUpload: new Date(up.created_at as unknown as string), selesai, oleh: by,
+      datSebelumnya: sebelumnya?.finished_at ? new Date(sebelumnya.finished_at as unknown as string) : null,
+    });
+
+    const ringkasan = { ...stats, peringatan, dikonfirmasi: peringatan.length > 0,
+      oracle: { ...oracle, dilepas: oracle.dilepas.slice(0, 200), dilepas_total: oracle.dilepas.length } };
     await trx.updateTable("dat_uploads")
-      .set({ status: "selesai", finished_at: new Date(), finished_by: by, updated_at: new Date(), ringkasan: JSON.stringify(ringkasan) })
+      .set({ status: "selesai", finished_at: selesai, finished_by: by, updated_at: selesai, ringkasan: JSON.stringify(ringkasan) })
       .where("id", "=", uploadId).execute();
     await trx.deleteFrom("dat_upload_rows").where("upload_id", "=", uploadId).execute();
     return ringkasan;

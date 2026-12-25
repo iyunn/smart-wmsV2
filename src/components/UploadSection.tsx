@@ -330,6 +330,13 @@ function CommitSummary({ c }: { c: NonNullable<PipelineState["commit"]> }) {
     <p className="text-[11px] text-slate-400 leading-relaxed">
       DAT {nf(c.lama)} → <b className="text-white">{nf(c.baru)}</b> baris · {nf(c.keluar)} aset keluar · {nf(c.masuk)} aset baru ·{" "}
       {nf(c.catatan_terhapus)} catatan Monitoring dihapus{c.dikonfirmasi ? " · peringatan dikonfirmasi" : ""}.
+      {c.oracle && c.oracle.dicek > 0 && (
+        <span className="block" data-testid="validasi-oracle">
+          Validasi Mutasi Oracle: <b className="text-emerald-400">{nf(c.oracle.dimutasi)} ✓ Dimutasi</b>
+          {c.oracle.dilepas_total > 0 && <> · <b className="text-amber-300">{nf(c.oracle.dilepas_total)} masih di CGA → centang dilepas</b> ({c.oracle.dilepas.slice(0, 10).map((x) => x.kode_asset).join(", ")}{c.oracle.dilepas_total > 10 ? ", …" : ""}) — kembali ke Meja Mutasi</>}
+          {c.oracle.ditunda > 0 && <> · {nf(c.oracle.ditunda)} baru dicentang (&lt; 1 jam) — dicek di DAT berikutnya</>}
+        </span>
+      )}
     </p>
   );
 }

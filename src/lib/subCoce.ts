@@ -75,7 +75,7 @@ export function tebakSubCoce(items: ItemSub[], ctx: KonteksSub): Map<string, Teb
   const out = new Map<string, TebakanSub>();
   const opsiOf = (jenis: string) => {
     const st = ctx.statJenis.get(kunci(jenis));
-    return st ? [...st.entries()].sort((a, b) => b[1] - a[1]) : [];
+    return st ? [...st.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) : [];
   };
   // putaran 1 — keterangan & jenis yang pasti
   for (const it of items) {

@@ -5004,3 +5004,23 @@ konflik-fix 19/19, regresi10n 12/12 (s.d. 0023). Vitest 134/134, tsc 0 error.
 [VERIFIKASI] Vitest 141/141. E2E subcoce12c.js 11/11 (Mesin Kopi PC → PCAFE, penyegel ikut SJ, wajib pilih ke TU46, chip
 YCGOLD → CSV, keterangan Yummy Coffee Gold → YCGOLD, riwayat toko TU46 → YCGOLD), oracle12a 37/37, meja11e 25/25,
 meja11g 11/11, fix123 11/11, konflik-fix 19/19. tsc 0 error.
+
+### 25 Des 2026 — Tahap 12d: validasi Mutasi Oracle oleh upload DAT
+- Temuan Fillian: log TEMPLATE_ASSIGNMENT Oracle (hanya bisa disalin) tidak akurat — 6 kode diajukan, log menulis 3 sukses
+  & "4 data berhasil diupdate", cek manual 4 berhasil. Usulan Fillian: validasi lewat centang Rekap Alokasi + DAT — sudah
+  tidak di CGA → ✓ Dimutasi, masih di CGA → centang dilepas. DAT selalu diupload segera setelah ditarik (awal hari,
+  istirahat, akhir hari), jadi risiko DAT basi kecil; tetap diberi jeda 1 jam.
+- `validasi-oracle.ts` → `validasiOracleSetelahDAT()` dipanggil di transaksi `commitDATUpload` setelah assets_raw diganti
+  (ikut batal bila commit gagal — datatomic tetap utuh). Kriteria lepas: SJ keluar bukan draft, AT, centang Oracle,
+  mutasi_oracle_at ≤ mulai upload − 1 jam, item = transaksi SJ terakhir kode itu, kode masih di DAT. Hasil: dicek,
+  dimutasi (dicentang sejak DAT sebelumnya & hilang dari DAT), dilepas[], ditunda → `dat_uploads.ringkasan.oracle`.
+- Migrasi `0024_oracle_dilepas` (surat_jalan_items.oracle_dilepas_at/ket); dibersihkan saat dicentang lagi (CSV / Rekap).
+  oracle_ekspor_item aktif ditandai diulang "otomatis (DAT, user)".
+- UI: ringkasan "Validasi Mutasi Oracle" di hasil upload DAT; banner DAT terakhir + baris "↩ Masih di CGA menurut DAT …"
+  di tab Siap mutasi Oracle; riwayat file: "Kembali ke antrean (otomatis, DAT)", jumlah kembali ke antrean, tombol
+  Batalkan hanya bila masih ada item menunggu DAT / masih di CGA. Urutan pilihan Sub Coce yang seri kini alfabetis.
+[VERIFIKASI] E2E oracle12d.mjs 14/14 (dilepas / dimutasi / ditunda < 1 jam / SJ masuk sesudahnya tidak disentuh / tanpa
+waktu centang tidak disentuh / file CSV diulang otomatis / Meja & riwayat & banner / centang lagi membersihkan). Regresi
+oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11, fix123 11/11, konflik-fix 19/19, antrianwt 17/17,
+regresi10n 12/12 (s.d. 0024), datatomic (DAT tetap utuh saat commit gagal). datapi 17/27 sama dengan sebelum perubahan
+(fixture uji lama, bukan regresi). Vitest 141/141, tsc 0 error.

@@ -209,6 +209,7 @@ export async function patchAllocation(p: AllocationPatch, by = ""): Promise<{ su
       set.kode_asset = newKode || null;
       set.mutasi_oracle_status = !!p.mutasi_oracle_status;
       set.mutasi_oracle_at = p.mutasi_oracle_status ? new Date() : null;
+      if (p.mutasi_oracle_status) { set.oracle_dilepas_at = null; set.oracle_dilepas_ket = null; }   // 12d
     }
     if (p.mutasi_wt_status !== undefined) {
       set.mutasi_wt_status = !!p.mutasi_wt_status;

@@ -91,7 +91,16 @@ export interface PipelineState {
   /** 9r: ringkasan perubahan dari /api/process/preview (fase reviewing/committing). */
   preview?:      import("./datUpload").DATPreview | null;
   /** 9r: hasil /api/process/commit (fase success). */
-  commit?:       (Omit<import("./datUpload").DATPreview, "upload_id" | "file_name"> & { dikonfirmasi: boolean }) | null;
+  commit?:       (Omit<import("./datUpload").DATPreview, "upload_id" | "file_name"> & { dikonfirmasi: boolean; oracle?: ValidasiOracleRingkas }) | null;
   /** 9r: upload lain sedang berjalan → tombol "Ambil alih" di layar error. */
   canForce?:     boolean;
+}
+
+/** 12d — ringkasan validasi Mutasi Oracle oleh DAT baru (dat_uploads.ringkasan.oracle). */
+export interface ValidasiOracleRingkas {
+  dicek: number;
+  dimutasi: number;
+  dilepas: { kode_asset: string; no_sj: string }[];
+  dilepas_total: number;
+  ditunda: number;
 }

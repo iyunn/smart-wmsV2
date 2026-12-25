@@ -467,6 +467,12 @@ Book IDM_REG_SMG_COM) → Assignments: Unit Change −Units / +Units, Expense Ac
   sub-coce ≥ 3 data) → jenis yang umumnya default tetap default → produk khusus "bisa beberapa" ikut barang pasti di SJ
   yang sama → riwayat toko tujuan (toko satu merek kopi) → selain itu wajib dipilih (tombol pilihan cepat). Sub-coce DAT
   per kode hanya info. Aturan manual per jenis (master) menyusul bila data tersedia.
+- **9t-2d ✅ (12d, 25 Des) validasi Mutasi Oracle oleh DAT**: log TEMPLATE_ASSIGNMENT tidak akurat (tertulis 3 sukses,
+  nyatanya 4) → patokan DAT. Setiap upload DAT: item SJ keluar ber-centang Mutasi Oracle yang kodenya sudah tidak di DAT
+  → ✓ Dimutasi; masih di CGA → centang dilepas otomatis (migrasi 0024 oracle_dilepas_at/ket), kembali ke Meja Mutasi
+  dengan keterangan, file CSV asal mencatat "kembali ke antrean (otomatis)". Pengaman: hanya yang dicentang ≥ 1 jam
+  sebelum upload DAT, hanya transaksi SJ terakhir kode itu, item lama tanpa waktu centang tidak disentuh. Ringkasan di
+  hasil upload DAT & banner Meja Mutasi. Berlaku juga untuk centang manual di Rekap Alokasi.
 - **9t-2 lembar Oracle**: Units/Unit Change, segmen Expense Account & Location per aset (toko / departemen /
   SJ masuk ke CGA), prodsus → Karyawan = sub-coce DAT. Butuh: kode departemen (Cost Center), kode CGA, contoh
   string Expense Account & Location yang sudah benar

@@ -438,6 +438,8 @@ export interface SuratJalanItems {
   wt_by: string | null;
   wt_nomor: string | null;
   wt_tujuan: string | null;
+  oracle_dilepas_at: Timestamp | null;
+  oracle_dilepas_ket: string | null;
 }
 
 export interface UserNotes {

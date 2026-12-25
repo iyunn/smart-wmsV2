@@ -14,6 +14,7 @@ export interface UsulanOracle {
   sub: string; sub_dat: string;
   sub_sumber: "keterangan" | "statistik" | "sj" | "toko" | "default_umum" | "default" | "pilih";
   sub_info: string; sub_opsi: string[]; sub_wajib: boolean;
+  dilepas?: string | null;
 }
 const LABEL_SUMBER: Record<UsulanOracle["sub_sumber"], string> = {
   keterangan: "dari keterangan SJ", statistik: "dari data jenis barang", sj: "dari SJ yang sama", toko: "dari riwayat toko",
@@ -29,8 +30,9 @@ interface Ekspor {
   id: string; nama_file: string; jumlah: number; status: "aktif" | "batal"; dibuat_oleh: string; dibuat_at: string;
   batal_oleh: string | null; batal_at: string | null;
   hitung: { dimutasi: number; menunggu_dat: number; masih_di_cga: number };
-  items: { item_id: string; kode_asset: string; new_toko: string; new_dept: string; new_sub_dept: string; no_sj: string; status: StatusItem }[];
+  items: { item_id: string; kode_asset: string; new_toko: string; new_dept: string; new_sub_dept: string; no_sj: string; status: StatusItem; otomatis?: boolean }[];
 }
+interface DatOracle { dicek: number; dimutasi: number; dilepas_total: number; ditunda: number; dilepas: { kode_asset: string; no_sj: string }[] }
 
 const STATUS_ITEM: Record<StatusItem, { label: string; cls: string }> = {
   dimutasi: { label: "✓ Dimutasi", cls: "text-success-700" },
@@ -70,7 +72,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
   const [pilih, setPilih] = useState<Set<string>>(new Set());
   const [galat, setGalat] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [riwayat, setRiwayat] = useState<{ ekspor: Ekspor[]; dat_terakhir: string | null } | null>(null);
+  const [riwayat, setRiwayat] = useState<{ ekspor: Ekspor[]; dat_terakhir: string | null; dat_oracle?: DatOracle | null } | null>(null);
   const [buka, setBuka] = useState<string | null>(null);
 
   // isian awal dari usulan server (item baru saja); pilihan TIDAK diisi otomatis
@@ -172,6 +174,13 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
         Sub Coce ditebak otomatis: kata di keterangan SJ → jenis barang yang selalu satu sub-coce → barang lain di SJ yang sama →
         riwayat toko tujuan; yang belum bisa ditebak <b className="text-body">wajib dipilih</b> (tombol pilihan cepat di bawah kode).
       </p>
+      {riwayat?.dat_oracle && riwayat.dat_oracle.dicek > 0 && (
+        <p className="rounded-xl border border-line bg-surface px-4 py-2 text-[12px] text-body" data-testid="banner-validasi">
+          DAT terakhir ({riwayat.dat_terakhir ? tglPendekWib(riwayat.dat_terakhir) : "—"}): <b className="text-success-700">{riwayat.dat_oracle.dimutasi} ✓ Dimutasi</b>
+          {riwayat.dat_oracle.dilepas_total > 0 && <> · <b className="text-warning-700">{riwayat.dat_oracle.dilepas_total} masih di CGA — centang Mutasi Oracle dilepas otomatis, kembali ke daftar ini</b></>}
+          {riwayat.dat_oracle.ditunda > 0 && <> · {riwayat.dat_oracle.ditunda} dicek di DAT berikutnya</>}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3">
         <button onClick={() => setPilih(new Set())} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:text-heading">Kosongkan pilihan</button>
         <span className="text-[12px] text-dim">{items.length} item · <b className="text-body">{dipilih.length} dipilih</b>{adaSalah && <span className="text-danger-700"> · ada isian yang salah</span>}</span>
@@ -206,6 +215,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                     <p className="font-mono text-[13px] font-semibold text-heading">{it.kode_asset}
                       <span className="ml-2 font-sans text-[12px] font-normal text-body">{it.jenis}{it.merk ? ` · ${it.merk}` : ""}</span></p>
                     <p className="truncate text-[11px] text-dim" title={deskripsiOf(it.kode_asset)}>{deskripsiOf(it.kode_asset)}</p>
+                    {o?.dilepas && <p className="text-[11px] font-semibold text-warning-700" data-testid="dilepas-otomatis">↩ {o.dilepas} — cek di Oracle (Assignment) sebelum ekspor ulang</p>}
                     {o && (o.tujuan !== it.tujuan_kode.toUpperCase()) && <p className="text-[11px] text-muted">Tujuan per item (WT): <b className="font-mono">{o.tujuan}</b></p>}
                     {o && !o.yakin && <p className="text-[11px] font-semibold text-warning-700" data-testid="oracle-cek">⚠ {o.catatan}</p>}
                     {o && (
@@ -271,6 +281,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                       <b className="text-success-700">{e.hitung.dimutasi} ✓ Dimutasi</b>
                       {e.hitung.menunggu_dat > 0 && <> · <span className="text-muted">{e.hitung.menunggu_dat} menunggu DAT</span></>}
                       {e.hitung.masih_di_cga > 0 && <> · <b className="text-danger-700">{e.hitung.masih_di_cga} masih di CGA setelah DAT terbaru — cek di Oracle</b></>}
+                      {e.items.some((x) => x.status === "diulang") && <> · <span className="text-muted">{e.items.filter((x) => x.status === "diulang").length} kembali ke antrean</span></>}
                     </span>
                   )}
                   <span className="ml-auto flex gap-2">
@@ -279,7 +290,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                         title="Kode yang menurut DAT terbaru masih di CGA dikembalikan ke antrean supaya bisa diekspor ulang">Kembalikan yang masih di CGA</button>
                     )}
                     <button onClick={() => unduhUlang(e)} className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-body hover:bg-panel">Unduh lagi</button>
-                    {e.status === "aktif" && e.hitung.dimutasi < e.jumlah && (
+                    {e.status === "aktif" && e.hitung.menunggu_dat + e.hitung.masih_di_cga > 0 && (
                       <button onClick={() => batal(e)} className="rounded-md border border-danger/40 px-2 py-0.5 text-[11px] font-semibold text-danger-700 hover:bg-danger-50"
                         title="Hanya untuk file yang BELUM diupload ke Oracle">Batalkan (belum diupload)</button>
                     )}
@@ -292,7 +303,7 @@ export default function OracleEkspor({ items, subCoce, deskripsiOf, onTandai, on
                       {e.items.map((x) => (
                         <tr key={x.item_id} data-status={x.status}>
                           <td className="py-0.5 pr-3 text-heading">{x.kode_asset}</td><td className="pr-3">{x.new_toko}</td><td className="pr-3">{x.new_dept}</td><td className="pr-3">{x.new_sub_dept}</td>
-                          <td className="pr-3 text-muted">{x.no_sj}</td><td className={`font-sans font-semibold ${STATUS_ITEM[x.status].cls}`}>{STATUS_ITEM[x.status].label}</td>
+                          <td className="pr-3 text-muted">{x.no_sj}</td><td className={`font-sans font-semibold ${STATUS_ITEM[x.status].cls}`}>{STATUS_ITEM[x.status].label}{x.otomatis ? " (otomatis, DAT)" : ""}</td>
                         </tr>
                       ))}
                     </tbody>

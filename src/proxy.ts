@@ -11,7 +11,7 @@ import { SESSION_COOKIE, SESSION_TOKEN_PATTERN } from "@/server/auth/constants";
 const PUBLIC_PAGES = ["/login", "/register"];
 const PUBLIC_API = ["/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/me", "/api/health",
   // Bookmarklet Web Tracking (11c): dipanggil dari halaman WT (beda origin, tanpa cookie). /api/wt/paket dijaga token.
-  "/api/wt/paket"];
+  "/api/wt/paket", "/api/wt/selesai"];
 // Skrip bookmarklet statis (public/wt/) — tidak berisi data.
 const PUBLIC_PREFIX = ["/wt/"];
 

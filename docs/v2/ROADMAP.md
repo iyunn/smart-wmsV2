@@ -591,4 +591,5 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
 - 11c ✅ (kode) Bookmarklet "SmartWMS → WT" (`public/wt/smartwms-wt.js`): tiket per paket (0019 `wt_tugas`, token 2 jam,
   JSONP `/api/wt/paket`), form SJ WT diisi di bingkai (Tipe, Dikirim Dari, kode aset, Dikirim ke/Toko, Dibawa Oleh, NIK,
   Nama) tanpa menekan Submit; nomor SJ WT dibaca setelah Submit & bisa disalin. Diuji dengan tiruan halaman WT.
-- 11d Nomor SJ WT tertangkap otomatis (iframe `reportsTemp/SJ-xxxxxx-GA-G801-XII-2026.pdf` setelah Submit).
+- 11d ✅ (kode) Nomor SJ WT tercatat otomatis setelah Submit: bookmarklet → JSONP `/api/wt/selesai` (token tiket, migrasi
+  0020 `wt_tugas.nomor/selesai_at`; idempoten, nomor lain ditolak, batas 12 jam) → `catatNomorWT` (Mutasi WT tercentang).

@@ -2,7 +2,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { WT_DIKIRIM_DARI, WT_TIPE_MUTASI, WT_URL_BAWAAN, type WTPayload } from "@/lib/webTracking";
-import { antrianWT, AntrianWTError } from "@/server/modules/sj/antrian-wt";
+import { antrianWT, AntrianWTError, catatNomorWT } from "@/server/modules/sj/antrian-wt";
+import { normalisasiNomorWT } from "@/lib/antrianWT";
 
 // Tiket pengisian form Web Tracking (0019). Dibuat dari paket Antrian SJ WT; dibaca bookmarklet lewat JSONP
 // /api/wt/paket?token=… (halaman WT tidak membawa cookie SmartWMS, jadi token = otorisasinya). Berumur 2 jam.
@@ -39,4 +40,28 @@ export async function bacaTugasWT(token: string): Promise<WTPayload | null> {
   if (!r || new Date(r.kedaluwarsa_at as unknown as string) < new Date()) return null;
   await db.updateTable("wt_tugas").set({ dipakai_at: new Date() }).where("token", "=", token).execute();
   return (typeof r.payload === "string" ? JSON.parse(r.payload) : r.payload) as WTPayload;
+}
+
+/** Batas pencatatan otomatis setelah tiket dibuat (Submit bisa saja dilakukan agak lama setelah form terisi). */
+const BATAS_CATAT_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Tahap 11d — dipanggil bookmarklet setelah Submit berhasil (nomor dibaca dari reportsTemp/SJ-…pdf):
+ * nomor SJ WT dicatat ke item paket (sama dengan "Catat nomor" manual → Mutasi WT tercentang).
+ * Idempoten untuk nomor yang sama; tiket yang sudah mencatat nomor lain ditolak.
+ */
+export async function selesaiTugasWT(token: string, nomorMasuk: string) {
+  if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw new AntrianWTError("Kode paket tidak dikenal.", 404);
+  const nomor = normalisasiNomorWT(nomorMasuk);
+  if (!nomor) throw new AntrianWTError("Format nomor SJ Web Tracking tidak dikenal.");
+  const t = await db.selectFrom("wt_tugas").selectAll().where("token", "=", token).executeTakeFirst();
+  if (!t) throw new AntrianWTError("Kode paket tidak dikenal.", 404);
+  if (Date.now() - new Date(t.dibuat_at as unknown as string).getTime() > BATAS_CATAT_MS) {
+    throw new AntrianWTError("Kode paket sudah terlalu lama — catat nomornya manual di Antrian SJ WT.", 410);
+  }
+  if (t.nomor && t.nomor !== nomor) throw new AntrianWTError(`Paket ini sudah tercatat dengan nomor ${t.nomor}.`, 409);
+  const p = (typeof t.payload === "string" ? JSON.parse(t.payload) : t.payload) as WTPayload;
+  const r = await catatNomorWT(p.item_ids, nomor, `${t.dibuat_oleh} (otomatis WT)`);
+  await db.updateTable("wt_tugas").set({ nomor, selesai_at: new Date() }).where("token", "=", token).execute();
+  return r;
 }

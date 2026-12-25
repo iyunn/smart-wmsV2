@@ -35,6 +35,12 @@ export default function AntrianWTPage() {
     setData(j);
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Kembali dari tab Web Tracking → muat ulang (nomor SJ WT mungkin sudah tercatat otomatis, tahap 11d).
+  useEffect(() => {
+    const f = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, [load]);
 
   const kirim = async (body: Record<string, unknown>) => {
     setBusy(true); setError(""); setNotice("");
@@ -323,7 +329,7 @@ function PasangBookmarklet({ wtUrl }: { wtUrl: string }) {
             <li>Tampilkan bookmark bar (Ctrl+Shift+B), lalu <b>seret</b> tombol biru &quot;SmartWMS → WT&quot; ke bookmark bar.</li>
             <li>Di kartu paket, klik <b>Isi di Web Tracking ↗</b> — Web Tracking ({wtUrl}) terbuka di tab baru (login dulu bila diminta).</li>
             <li>Di tab Web Tracking, klik bookmark <b>SmartWMS → WT</b>. Form Surat Jalan terisi otomatis: tipe, Dikirim Dari, kode aset, Dikirim ke/Toko, Dibawa Oleh, NIK, Nama.</li>
-            <li>Periksa isian, lalu klik <b>Submit</b> sendiri (tombol diberi kotak oranye). Nomor SJ WT tampil di bar atas → <b>Salin nomor</b> → catat di kartu paket.</li>
+            <li>Periksa isian, lalu klik <b>Submit</b> sendiri (tombol diberi kotak oranye). Nomor SJ WT langsung <b>tercatat otomatis</b> di SmartWMS (Mutasi WT tercentang) — kembali ke tab ini, paketnya sudah pindah ke &quot;Sudah dibuat&quot;. Bila gagal, bar memberi tombol <b>Salin nomor</b> untuk dicatat manual.</li>
             <li className="text-dim">Bisa juga seret tidak berhasil: buat bookmark baru, isi URL dengan kode di bawah.</li>
           </ol>
           <textarea readOnly value={kode} aria-label="Kode bookmarklet" className="md:col-span-2 h-14 w-full rounded-lg border border-line bg-field p-2 font-mono text-[11px] text-muted" />

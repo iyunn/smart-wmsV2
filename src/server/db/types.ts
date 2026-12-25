@@ -267,7 +267,9 @@ export interface WtTugas {
   dibuat_oleh: string;
   dipakai_at: Timestamp | null;
   kedaluwarsa_at: Timestamp;
+  nomor: string | null;
   payload: unknown;
+  selesai_at: Timestamp | null;
   token: string;
 }
 

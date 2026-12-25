@@ -4,7 +4,8 @@
  * Dimuat oleh bookmarklet "SmartWMS → WT" di halaman Web Tracking (ASP.NET WebForms). Skrip ini TIDAK menekan Submit:
  * ia membuka form Surat Jalan di bingkai (iframe, origin sama dengan halaman WT), mengisi Tipe, Dikirim Dari, kode aset,
  * Dikirim ke (+ Toko), Dibawa Oleh, NIK & Nama sesuai paket Antrian SJ WT, lalu berhenti — user memeriksa dan menekan
- * Submit sendiri. Setelah Submit, nomor SJ WT dibaca dari PDF yang dibuka WT (reportsTemp/SJ-…pdf) dan ditampilkan.
+ * Submit sendiri. Setelah Submit, nomor SJ WT dibaca dari PDF yang dibuka WT (reportsTemp/SJ-…pdf) dan langsung
+ * dicatat ke SmartWMS (/api/wt/selesai — tahap 11d: Mutasi WT tercentang); bila gagal, nomor bisa disalin manual.
  *
  * Paket diambil dengan JSONP dari SmartWMS (/api/wt/paket?token=…). Token dibawa lewat window.name ("smartwms-wt:<token>")
  * yang dipasang tombol "Isi di Web Tracking" di SmartWMS; bila tidak ada, user diminta menempel kode paket.
@@ -217,6 +218,21 @@
   }
 
   // ── Alur utama ──────────────────────────────────────────────────────────────
+  var TOKEN = "";
+  async function catatKeSmartWMS(n) {
+    status("SJ Web Tracking dibuat: " + n + " — mencatat ke SmartWMS…", "#93c5fd");
+    try {
+      var r = await jsonp(BASE + "/api/wt/selesai?token=" + encodeURIComponent(TOKEN) + "&nomor=" + encodeURIComponent(n));
+      if (r && !r.error) {
+        status("✓ " + n + " dibuat & tercatat di SmartWMS (" + r.jumlah + " item, Mutasi WT tercentang). Klik Tutup.", "#86efac");
+        return;
+      }
+      status("✓ " + n + " dibuat, tapi gagal dicatat otomatis: " + ((r && r.error) || "?") + " — Salin nomor & catat manual di SmartWMS.", "#fbbf24");
+    } catch (e) {
+      status("✓ " + n + " dibuat, tapi SmartWMS tidak terhubung — Salin nomor & catat manual.", "#fbbf24");
+    }
+  }
+
   async function jalan() {
     var token = "";
     var wn = window.name || "";
@@ -225,6 +241,7 @@
       token = (prompt("Tempel kode paket dari SmartWMS (Antrian SJ Web Tracking → Isi di Web Tracking → Salin kode):") || "").trim();
       if (!token) { tutup(); return; }
     }
+    TOKEN = token;
     status("Mengambil paket dari SmartWMS…");
     var p = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));
     if (!p || p.error) throw new Error((p && p.error) || "Paket tidak terbaca.");
@@ -274,7 +291,7 @@
         if (n) {
           nomorWT = n; fr.removeEventListener("load", cek);
           $("salin").style.display = "";
-          status("✓ SJ Web Tracking dibuat: " + n + " — salin & catat di SmartWMS (Antrian SJ WT).", "#86efac");
+          catatKeSmartWMS(n);
         }
       }, 800);
     });

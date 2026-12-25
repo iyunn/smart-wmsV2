@@ -4861,3 +4861,15 @@ buka manual + tempel kode, kode tidak ketemu dilaporkan, G028DL langsung + CGA1,
 R7AP langsung, token salah, Tutup, klik 2x, kedaluwarsa, cb tidak valid. Regresi antrianwt 16/16, pembawa 13/13 (fixture
 disesuaikan: tidak ada isi awal lagi), fix123 11/11, konflik-fix 19/19, regresi10n 12/12. Vitest 118/118, tsc 0 error.
 Belum diuji di Web Tracking asli (tidak terjangkau dari sandbox).
+
+### 25 Des 2026 — Tahap 11d: nomor SJ Web Tracking tercatat otomatis
+- Migrasi `0020_wt_tugas_selesai`: `wt_tugas.nomor`, `selesai_at`.
+- `selesaiTugasWT(token, nomor)` (wt-tugas.ts): token sah & ≤ 12 jam sejak tiket dibuat, nomor dinormalisasi, tiket yang
+  sudah mencatat nomor lain ditolak (409), nomor sama idempoten → `catatNomorWT(item_ids, nomor, "<user> (otomatis WT)")`.
+- `GET /api/wt/selesai?token&nomor&cb` — JSONP publik (proxy), membalas { nomor, jumlah } / { error }.
+- Bookmarklet: setelah nomor terbaca dari reportsTemp/SJ-…pdf → catat ke SmartWMS; berhasil → "dibuat & tercatat (n item,
+  Mutasi WT tercentang)"; gagal → alasan + tombol Salin nomor untuk catat manual.
+- Antrian SJ WT memuat ulang saat tab kembali aktif (visibilitychange); langkah 4 panel bookmarklet diperbarui.
+[VERIFIKASI] wtisi.js 28/28 (+ tercatat otomatis, DB 3 item bernomor + Mutasi WT + wt_by "(otomatis WT)", idempoten,
+nomor lain ditolak, format salah ditolak, paket pindah ke Sudah dibuat). Regresi antrianwt 16/16, pembawa 13/13, fix123
+11/11, konflik-fix 19/19, regresi10n 12/12 (s.d. 0020). Vitest 118/118, tsc 0 error, API lain tetap 401 tanpa login.

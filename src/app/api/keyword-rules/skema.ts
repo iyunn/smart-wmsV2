@@ -8,4 +8,5 @@ export const AksiAturan = z.discriminatedUnion("aksi", [
   z.object({ aksi: z.literal("hapus"), id: z.uuid() }),
   z.object({ aksi: z.literal("pindah"), id: z.uuid(), arah: z.enum(["naik", "turun"]) }),
   z.object({ aksi: z.literal("suku_cadang"), ids: z.array(z.uuid()).min(1).max(500), nilai: z.boolean() }),
+  z.object({ aksi: z.literal("pulihkan"), log_id: z.uuid() }),
 ]);

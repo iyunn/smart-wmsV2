@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth/guard";
 import { readJson, serverError } from "@/server/http";
-import { createRule, deleteRule, listRules, reklasifikasiSemua, updateRule } from "@/server/modules/classification/rules";
+import { ambilAturan, catatLog, createRule, deleteRule, listRules, reklasifikasiSemua, snap, updateRule } from "@/server/modules/classification/rules";
 
 // /api/keyword-rules — CRUD aturan klasifikasi (V1: browser langsung ke Supabase).
 //   GET                                  → { rules }
@@ -34,7 +34,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: issue(parsed.error) }, { status: 400 });
   try {
     const rule = await createRule(parsed.data);
-    return Response.json({ rule, reklasifikasi: await reklasifikasiSemua() }, { status: 201 });
+    const reklasifikasi = await reklasifikasiSemua();
+    await catatLog({ aksi: "buat", rule_id: rule.id, sesudah: snap(rule), dampak: reklasifikasi, oleh: user.username });   // 13c
+    return Response.json({ rule, reklasifikasi }, { status: 201 });
   } catch (err) {
     return serverError("keyword-rules", err);
   }
@@ -48,9 +50,13 @@ export async function PATCH(req: Request) {
   if (!body.id || !z.uuid().safeParse(body.id).success) return Response.json({ error: "id tidak valid" }, { status: 400 });
   if (!parsed.success) return Response.json({ error: issue(parsed.error) }, { status: 400 });
   try {
+    const lama = await ambilAturan(body.id);
     const n = await updateRule(body.id, parsed.data);
-    if (n === 0) return Response.json({ error: "Rule tidak ditemukan." }, { status: 404 });
-    return Response.json({ success: true, reklasifikasi: await reklasifikasiSemua() });
+    if (n === 0 || !lama) return Response.json({ error: "Rule tidak ditemukan." }, { status: 404 });
+    const reklasifikasi = await reklasifikasiSemua();
+    const baru = await ambilAturan(body.id);
+    await catatLog({ aksi: "ubah", rule_id: body.id, sebelum: snap(lama), sesudah: baru ? snap(baru) : null, dampak: reklasifikasi, oleh: user.username });   // 13c
+    return Response.json({ success: true, reklasifikasi });
   } catch (err) {
     return serverError("keyword-rules", err);
   }
@@ -64,7 +70,9 @@ export async function DELETE(req: Request) {
   try {
     const rule = await deleteRule(id);
     if (!rule) return Response.json({ error: "Rule tidak ditemukan." }, { status: 404 });
-    return Response.json({ rule, reklasifikasi: await reklasifikasiSemua() });
+    const reklasifikasi = await reklasifikasiSemua();
+    await catatLog({ aksi: "hapus", rule_id: rule.id, sebelum: snap(rule), dampak: reklasifikasi, oleh: user.username });   // 13c
+    return Response.json({ rule, reklasifikasi });
   } catch (err) {
     return serverError("keyword-rules", err);
   }

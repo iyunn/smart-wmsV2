@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { HasilAudit, Perubahan } from "@/lib/auditKlasifikasi";
 import PratinjauDampak from "@/components/review/PratinjauDampak";
 
-type Data = HasilAudit & { dibuat_at: string };
+type Data = HasilAudit & { dibuat_at: string; alarm_dat: { finished_at: string; jumlah: number; perubahan: Perubahan[] } | null };
 
 function Bagian({ judul, jumlah, keterangan, children, testid }: { judul: string; jumlah: number; keterangan: string; children: React.ReactNode; testid: string }) {
   const [buka, setBuka] = useState(false);
@@ -126,6 +126,12 @@ export default function AuditKlasifikasiTab() {
       {!d && !err && <p className="py-10 text-center text-[13px] text-dim">Menghitung…</p>}
       {d && (
         <>
+          {d.alarm_dat && (
+            <Bagian testid="audit-alarm" judul={`Upload DAT terakhir (${new Date(d.alarm_dat.finished_at).toLocaleString("id-ID")}): aset berubah karena aturan`} jumlah={d.alarm_dat.jumlah}
+              keterangan="Deskripsi aset sama dengan DAT sebelumnya tetapi jenis/merk-nya berubah — penyebabnya aturan klasifikasi. Normalnya 0 (perubahan aturan langsung mengklasifikasi ulang); bila tidak 0, cek Riwayat di Keyword Rules.">
+              <TabelPerubahan rows={d.alarm_dat.perubahan} />
+            </Bagian>
+          )}
           <UsulanSukuCadang d={d} onBerubah={load} />
           <Bagian testid="audit-mati" judul="Aturan yang tidak pernah berlaku" jumlah={d.aturan_mati.length}
             keterangan="Keyword-nya ada di deskripsi aset, tetapi aturan ini selalu kalah oleh aturan lain bernilai beda — jadi tidak pernah dipakai. Naikkan prioritasnya / tandai suku cadang bila seharusnya menang, atau hapus bila tidak perlu.">

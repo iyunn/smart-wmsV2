@@ -1,6 +1,6 @@
 import { requireUser } from "@/server/auth/guard";
 import { readJson, serverError } from "@/server/http";
-import { pratinjauAksi } from "@/server/modules/classification/rules";
+import { AturanError, pratinjauAksi } from "@/server/modules/classification/rules";
 import { AksiAturan } from "../skema";
 
 // POST /api/keyword-rules/pratinjau — 13b: dampak aksi aturan TANPA menyimpan.
@@ -13,6 +13,7 @@ export async function POST(req: Request) {
   try {
     return Response.json(await pratinjauAksi(p.data));
   } catch (err) {
+    if (err instanceof AturanError) return Response.json({ error: err.message }, { status: err.status });
     return serverError("keyword-rules/pratinjau", err);
   }
 }

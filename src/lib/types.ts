@@ -91,7 +91,7 @@ export interface PipelineState {
   /** 9r: ringkasan perubahan dari /api/process/preview (fase reviewing/committing). */
   preview?:      import("./datUpload").DATPreview | null;
   /** 9r: hasil /api/process/commit (fase success). */
-  commit?:       (Omit<import("./datUpload").DATPreview, "upload_id" | "file_name"> & { dikonfirmasi: boolean; oracle?: ValidasiOracleRingkas }) | null;
+  commit?:       (Omit<import("./datUpload").DATPreview, "upload_id" | "file_name"> & { dikonfirmasi: boolean; oracle?: ValidasiOracleRingkas; klasifikasi?: PerubahanKlasifikasiDAT }) | null;
   /** 9r: upload lain sedang berjalan → tombol "Ambil alih" di layar error. */
   canForce?:     boolean;
 }
@@ -103,4 +103,10 @@ export interface ValidasiOracleRingkas {
   dilepas: { kode_asset: string; no_sj: string }[];
   dilepas_total: number;
   ditunda: number;
+}
+
+/** 13c — aset berdeskripsi sama dengan DAT sebelumnya tetapi jenis/merk berubah (penyebab: aturan klasifikasi). */
+export interface PerubahanKlasifikasiDAT {
+  jumlah: number;
+  perubahan: { kolom: "jenis" | "merk"; dari: string; ke: string; jumlah: number; contoh: { kode_asset: string; deskripsi: string }[] }[];
 }

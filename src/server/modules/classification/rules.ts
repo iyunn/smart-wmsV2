@@ -72,15 +72,70 @@ export async function reklasifikasiSemua(): Promise<number> {
   return ubah.length;
 }
 
+// ── 13c: riwayat perubahan aturan ───────────────────────────────────────────
+export interface SnapAturan { keyword: string; rule_type: string; value: string; prioritas: number | null; suku_cadang: boolean }
+export const snap = (r: { keyword: string; rule_type: string; value: string; prioritas?: number | null; suku_cadang?: boolean | null }): SnapAturan =>
+  ({ keyword: r.keyword, rule_type: r.rule_type, value: r.value, prioritas: r.prioritas ?? null, suku_cadang: !!r.suku_cadang });
+
+export async function catatLog(e: { aksi: "buat" | "ubah" | "hapus" | "pindah" | "suku_cadang" | "pulihkan"; rule_id: string | null; sebelum?: SnapAturan | null; sesudah?: SnapAturan | null; dampak: number; oleh: string }) {
+  const ref = e.sesudah ?? e.sebelum;
+  await db.insertInto("keyword_rules_log").values({
+    aksi: e.aksi, rule_id: e.rule_id, keyword: ref?.keyword ?? "", rule_type: ref?.rule_type ?? "",
+    sebelum: e.sebelum ? JSON.stringify(e.sebelum) : null, sesudah: e.sesudah ? JSON.stringify(e.sesudah) : null,
+    dampak: e.dampak, oleh: e.oleh,
+  }).execute();
+}
+
+export async function ambilAturan(id: string) {
+  return db.selectFrom("keyword_rules").select(["id", "keyword", "rule_type", "value", "prioritas", "suku_cadang"]).where("id", "=", id).executeTakeFirst();
+}
+
+export async function riwayatAturan(limit = 200) {
+  const rows = await db.selectFrom("keyword_rules_log").selectAll().orderBy("dibuat_at", "desc").limit(limit).execute();
+  const parse = (j: unknown) => (j == null ? null : (typeof j === "string" ? JSON.parse(j) : j) as SnapAturan);
+  return rows.map((r) => ({ ...r, sebelum: parse(r.sebelum), sesudah: parse(r.sesudah),
+    dibuat_at: new Date(r.dibuat_at as unknown as string).toISOString(),
+    dipulihkan_at: r.dipulihkan_at ? new Date(r.dipulihkan_at as unknown as string).toISOString() : null }));
+}
+
+export class AturanError extends Error { constructor(message: string, readonly status = 400) { super(message); } }
+
+/** Aturan yang akan dibuat bila entri "hapus" dipulihkan — di posisi prioritasnya semula (geser 1 bila terpakai). */
+export async function aturanPulihan(logId: string, rules?: Aturan[]): Promise<Aturan> {
+  const log = await db.selectFrom("keyword_rules_log").selectAll().where("id", "=", logId).executeTakeFirst();
+  if (!log || log.aksi !== "hapus" || !log.sebelum) throw new AturanError("Entri riwayat ini bukan penghapusan aturan.", 404);
+  if (log.dipulihkan_at) throw new AturanError("Aturan ini sudah dipulihkan.", 409);
+  const sb = (typeof log.sebelum === "string" ? JSON.parse(log.sebelum) : log.sebelum) as SnapAturan;
+  const semua = rules ?? (await semuaAturan());
+  if (semua.some((r) => r.rule_type === sb.rule_type && r.keyword.toUpperCase() === sb.keyword.toUpperCase())) {
+    throw new AturanError(`Sudah ada aturan ${sb.rule_type} dengan keyword ${sb.keyword} — tidak perlu dipulihkan.`, 409);
+  }
+  const dipakai = new Set(semua.map((r) => r.prioritas));
+  let p = sb.prioritas ?? Math.max(0, ...semua.map((r) => r.prioritas ?? 0)) + 10;
+  while (dipakai.has(p)) p -= 1;
+  return { id: "__pulih__", keyword: sb.keyword, rule_type: sb.rule_type as RuleType, value: sb.value, prioritas: p, suku_cadang: !!sb.suku_cadang && sb.rule_type === "jenis", created_at: new Date().toISOString() };
+}
+
+export async function pulihkanAturan(logId: string, by: string) {
+  const t = await aturanPulihan(logId);
+  const row = await db.insertInto("keyword_rules").values({ keyword: t.keyword, rule_type: t.rule_type, value: t.value, prioritas: t.prioritas, suku_cadang: t.suku_cadang })
+    .returning(["id"]).executeTakeFirstOrThrow();
+  await db.updateTable("keyword_rules_log").set({ dipulihkan_at: new Date() }).where("id", "=", logId).execute();
+  const dampak = await reklasifikasiSemua();
+  await catatLog({ aksi: "pulihkan", rule_id: row.id, sesudah: snap(t), dampak, oleh: by });
+  return { id: row.id, prioritas: t.prioritas, reklasifikasi: dampak };
+}
+
 export type AksiPratinjau =
   | { aksi: "buat"; keyword: string; rule_type: RuleType; value: string }
   | { aksi: "ubah"; id: string; keyword: string; rule_type: RuleType; value: string }
   | { aksi: "hapus"; id: string }
   | { aksi: "pindah"; id: string; arah: "naik" | "turun" }
-  | { aksi: "suku_cadang"; ids: string[]; nilai: boolean };
+  | { aksi: "suku_cadang"; ids: string[]; nilai: boolean }
+  | { aksi: "pulihkan"; log_id: string };
 
 /** Daftar aturan sesudah aksi (tanpa menyimpan). */
-export function terapkanAksi(rules: Aturan[], a: AksiPratinjau): { baru: Aturan[]; target: Aturan | null } {
+export function terapkanAksi(rules: Aturan[], a: Exclude<AksiPratinjau, { aksi: "pulihkan" }>): { baru: Aturan[]; target: Aturan | null } {
   const maxP = Math.max(0, ...rules.map((r) => r.prioritas ?? 0));
   switch (a.aksi) {
     case "buat": {
@@ -113,6 +168,11 @@ export function terapkanAksi(rules: Aturan[], a: AksiPratinjau): { baru: Aturan[
 
 export async function pratinjauAksi(a: AksiPratinjau) {
   const [rules, aset] = await Promise.all([semuaAturan(), asetUntukKlasifikasi()]);
+  if (a.aksi === "pulihkan") {
+    const t = await aturanPulihan(a.log_id, rules);
+    const baru = [...rules, t];
+    return { ...pratinjauPerubahan(rules, baru, aset), kalah: kalahAturan(t, baru, aset) };
+  }
   const { baru, target } = terapkanAksi(rules, a);
   const p = pratinjauPerubahan(rules, baru, aset);
   const kalah = target && (a.aksi === "buat" || a.aksi === "ubah") ? kalahAturan(target, baru, aset) : null;
@@ -125,11 +185,13 @@ export async function simpanUrutan(a: Extract<AksiPratinjau, { aksi: "pindah" | 
   const { baru } = terapkanAksi(rules, a);
   const lamaById = new Map(rules.map((r) => [r.id, r]));
   const berubah = baru.filter((r) => { const l = lamaById.get(r.id)!; return l.prioritas !== r.prioritas || l.suku_cadang !== r.suku_cadang; });
-  if (!berubah.length) return 0;
+  if (!berubah.length) return { diubah: 0, log: [] as { rule_id: string; sebelum: SnapAturan; sesudah: SnapAturan }[] };
   await db.transaction().execute(async (trx) => {
     for (const r of berubah) await trx.updateTable("keyword_rules").set({ prioritas: r.prioritas, suku_cadang: r.suku_cadang }).where("id", "=", r.id).execute();
   });
-  return berubah.length;
+  // untuk riwayat: aturan yang dipindah (bukan pasangannya) / aturan yang ditandai
+  const utama = a.aksi === "pindah" ? berubah.filter((r) => r.id === a.id) : berubah;
+  return { diubah: berubah.length, log: utama.map((r) => ({ rule_id: r.id, sebelum: snap(lamaById.get(r.id)!), sesudah: snap(r) })) };
 }
 
 /** Semua cache yang bergantung pada keyword rules / hasil klasifikasi. */
@@ -165,7 +227,7 @@ export async function deleteRule(id: string) {
   const row = await db
     .deleteFrom("keyword_rules")
     .where("id", "=", id)
-    .returning(["id", "keyword", "rule_type", "value"])
+    .returning(["id", "keyword", "rule_type", "value", "prioritas", "suku_cadang"])
     .executeTakeFirst();
   invalidateClassificationCaches();
   return row ?? null;

@@ -3,6 +3,7 @@ import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
 import { validasiOracleSetelahDAT } from "@/server/modules/mutasi/validasi-oracle";
+import { kelompokkan } from "@/lib/aturanKlasifikasi";
 import { classifyAsset } from "@/lib/classifier";
 import { type DATPreview, type DATStats, datWarnings } from "@/lib/datUpload";
 import { invalidateClassificationCaches, loadRulesForClassifier } from "@/server/modules/classification/rules";
@@ -204,6 +205,22 @@ export async function commitDATUpload(uploadId: string, by: string, confirm: boo
       throw new DATUploadError("Ada peringatan yang belum dikonfirmasi.", 409, { peringatan });
     }
 
+    // 13c: alarm — aset yang deskripsinya SAMA dengan DAT sebelumnya tetapi jenis/merk-nya berubah → penyebabnya aturan
+    // klasifikasi (bukan isi DAT). Dicatat di ringkasan supaya perubahan aturan yang tidak disengaja ketahuan.
+    const geser = await sql<{ kode_asset: string; deskripsi: string; j_lama: string; j_baru: string; m_lama: string; m_baru: string }>`
+      select r.kode_asset, coalesce(s.deskripsi, '') as deskripsi,
+             coalesce(c.jenis, 'Unknown') as j_lama, coalesce(s.jenis, 'Unknown') as j_baru,
+             coalesce(c.merk, 'Unknown') as m_lama, coalesce(s.merk, 'Unknown') as m_baru
+      from assets_raw r join assets_clean c on c.raw_id = r.id
+      join dat_upload_rows s on s.upload_id = ${uploadId} and s.kode_asset = r.kode_asset
+      where coalesce(s.deskripsi, '') = coalesce(r.deskripsi, '')
+        and (coalesce(s.jenis, 'Unknown') <> coalesce(c.jenis, 'Unknown') or coalesce(s.merk, 'Unknown') <> coalesce(c.merk, 'Unknown'))`.execute(trx);
+    const barisGeser = geser.rows.flatMap((g) => [
+      ...(g.j_lama !== g.j_baru ? [{ kode_asset: g.kode_asset, deskripsi: g.deskripsi, kolom: "jenis" as const, dari: g.j_lama, ke: g.j_baru }] : []),
+      ...(g.m_lama !== g.m_baru ? [{ kode_asset: g.kode_asset, deskripsi: g.deskripsi, kolom: "merk" as const, dari: g.m_lama, ke: g.m_baru }] : []),
+    ]);
+    const klasifikasi = { jumlah: geser.rows.length, perubahan: kelompokkan(barisGeser, 3).slice(0, 30) };
+
     await trx.deleteFrom("assets_raw").execute(); // assets_clean ikut (CASCADE)
     await sql`
       insert into assets_raw (kode_asset, deskripsi, toko, kategori_oracle, status, kuantitas, biaya_perolehan,
@@ -245,7 +262,7 @@ export async function commitDATUpload(uploadId: string, by: string, confirm: boo
       datSebelumnya: sebelumnya?.finished_at ? new Date(sebelumnya.finished_at as unknown as string) : null,
     });
 
-    const ringkasan = { ...stats, peringatan, dikonfirmasi: peringatan.length > 0,
+    const ringkasan = { ...stats, peringatan, dikonfirmasi: peringatan.length > 0, klasifikasi,
       oracle: { ...oracle, dilepas: oracle.dilepas.slice(0, 200), dilepas_total: oracle.dilepas.length } };
     await trx.updateTable("dat_uploads")
       .set({ status: "selesai", finished_at: selesai, finished_by: by, updated_at: selesai, ringkasan: JSON.stringify(ringkasan) })

@@ -8,6 +8,7 @@ import type { KeywordRule } from "@/lib/reviewTypes";
 import { useKeywordRuleValues } from "@/hooks/useKeywordRuleValues";
 import AutocompleteInput from "@/components/review/AutocompleteInput";
 import PratinjauDampak, { type AksiAturan, type HasilPratinjau, ambilPratinjau } from "@/components/review/PratinjauDampak";
+import RiwayatAturan from "@/components/review/RiwayatAturan";
 
 // ─── Edit Modal ───────────────────────────────────────────────────────────────
 
@@ -211,6 +212,8 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
   const [aksi, setAksi] = useState<{ aksi: AksiAturan; judul: string; catatan?: React.ReactNode; label: string; awal?: HasilPratinjau } | null>(null);
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [lihatRiwayat, setLihatRiwayat] = useState(false);
+  const [riwayatKey, setRiwayatKey] = useState(0);
 
   const fetchRules = useCallback(async () => {
     setLoading(true);
@@ -225,6 +228,7 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
   const handleSaved = useCallback(() => {
     fetchRules();
     onRulesChanged?.();
+    setRiwayatKey((k) => k + 1);
   }, [fetchRules, onRulesChanged]);
 
   // urutan tampilan = urutan pengecekan per tipe (server sudah mengurutkan suku cadang → prioritas)
@@ -284,7 +288,11 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
           ))}
         </div>
         <p className="text-[11px] text-white/35">Dicek dari atas: <b className="text-amber-300/80">suku cadang</b> dulu, lalu nomor urut. Aturan pertama yang cocok menang.</p>
-        <div className="relative ml-auto">
+        <button onClick={() => setLihatRiwayat((v) => !v)} data-testid="toggle-riwayat"
+          className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${lihatRiwayat ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300" : "border-white/10 text-white/40 hover:text-white/70"}`}>
+          Riwayat
+        </button>
+        <div className="relative">
           <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
@@ -294,6 +302,7 @@ export default function KeywordRulesTab({ onRulesChanged }: KeywordRulesTabProps
         </div>
       </div>
       {notice && <p className="border-b border-white/[0.06] px-5 py-2 text-[12px] text-cyan-300" data-testid="rules-notice">{notice}</p>}
+      {lihatRiwayat && <RiwayatAturan key={riwayatKey} onBerubah={() => { fetchRules(); onRulesChanged?.(); }} />}
 
       <div className="grid grid-cols-[44px_1fr_80px_1fr_110px_150px] gap-4 border-b border-white/[0.06] px-5 py-3">
         {["#", "Keyword", "Tipe", "Value", "Suku cadang", ""].map((h, i) => (

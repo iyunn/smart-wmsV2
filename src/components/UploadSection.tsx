@@ -330,6 +330,13 @@ function CommitSummary({ c }: { c: NonNullable<PipelineState["commit"]> }) {
     <p className="text-[11px] text-slate-400 leading-relaxed">
       DAT {nf(c.lama)} → <b className="text-white">{nf(c.baru)}</b> baris · {nf(c.keluar)} aset keluar · {nf(c.masuk)} aset baru ·{" "}
       {nf(c.catatan_terhapus)} catatan Monitoring dihapus{c.dikonfirmasi ? " · peringatan dikonfirmasi" : ""}.
+      {c.klasifikasi && c.klasifikasi.jumlah > 0 && (
+        <span className="block text-amber-300" data-testid="alarm-klasifikasi">
+          ⚠ {nf(c.klasifikasi.jumlah)} aset berubah jenis/merk padahal deskripsinya sama — penyebabnya aturan klasifikasi:{" "}
+          {c.klasifikasi.perubahan.slice(0, 5).map((p) => `${p.dari} → ${p.ke} (${p.jumlah})`).join(" · ")}
+          {c.klasifikasi.perubahan.length > 5 ? " · …" : ""}. Cek Classification → Audit Aturan / Riwayat aturan.
+        </span>
+      )}
       {c.oracle && c.oracle.dicek > 0 && (
         <span className="block" data-testid="validasi-oracle">
           Validasi Mutasi Oracle: <b className="text-emerald-400">{nf(c.oracle.dimutasi)} ✓ Dimutasi</b>

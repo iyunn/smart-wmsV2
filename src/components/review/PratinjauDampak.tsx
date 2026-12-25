@@ -10,7 +10,8 @@ export type AksiAturan =
   | { aksi: "ubah"; id: string; keyword: string; rule_type: string; value: string }
   | { aksi: "hapus"; id: string }
   | { aksi: "pindah"; id: string; arah: "naik" | "turun" }
-  | { aksi: "suku_cadang"; ids: string[]; nilai: boolean };
+  | { aksi: "suku_cadang"; ids: string[]; nilai: boolean }
+  | { aksi: "pulihkan"; log_id: string };
 
 export interface HasilPratinjau {
   jumlah_aset: number;

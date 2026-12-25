@@ -215,6 +215,20 @@ export interface KeywordRules {
   value: string;
 }
 
+export interface KeywordRulesLog {
+  aksi: string;
+  dampak: Generated<number>;
+  dibuat_at: Generated<Timestamp>;
+  dipulihkan_at: Timestamp | null;
+  id: Generated<string>;
+  keyword: Generated<string>;
+  oleh: Generated<string>;
+  rule_id: string | null;
+  rule_type: Generated<string>;
+  sebelum: Json | null;
+  sesudah: Json | null;
+}
+
 export interface MenuTag {
   menu_id: string;
   tag: string;
@@ -486,6 +500,7 @@ export interface DB {
   dat_upload_rows: DatUploadRows;
   dat_uploads: DatUploads;
   keyword_rules: KeywordRules;
+  keyword_rules_log: KeywordRulesLog;
   lpp_raw: LppRaw;
   menu_tag: MenuTag;
   pendingan_items: PendinganItems;

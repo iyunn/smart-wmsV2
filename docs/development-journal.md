@@ -5064,3 +5064,20 @@ tertutup, ejaan ganda, waktu kembar, basi, UI, data & aturan tidak berubah). tsc
 ulang KOMPRESSOR → kalah (masalah lama) → tandai suku cadang → Kompresor lagi, ▲▼, validasi/401, UI pratinjau & batal,
 Audit tandai suku cadang). klas13a 10/10, oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11,
 fix123 11/11, konflik-fix 19/19, antrianwt 17/17, oracle12d 14/14, regresi10n 12/12 (s.d. 0025). tsc 0 error.
+
+### 25 Des 2026 — Tahap 13c: riwayat aturan, pulihkan, alarm upload DAT
+- Migrasi `0026_keyword_rules_log` (aksi buat/ubah/hapus/pindah/suku_cadang/pulihkan, rule_id, keyword, rule_type,
+  sebelum/sesudah jsonb, dampak = jumlah aset yang diklasifikasi ulang, oleh, dibuat_at, dipulihkan_at).
+- `rules.ts`: snap, catatLog, ambilAturan, riwayatAturan, AturanError, aturanPulihan (prioritas semula, turun 1 bila
+  terpakai; ditolak bila sudah dipulihkan / keyword sama sudah ada), pulihkanAturan; pratinjau aksi "pulihkan";
+  simpanUrutan mengembalikan entri riwayat (aturan yang dipindah / ditandai). Route POST/PATCH/DELETE keyword-rules &
+  /urutan mencatat riwayat dengan user. `/api/keyword-rules/riwayat` GET + POST pulihkan.
+- `dat.ts` commit: sebelum assets_raw diganti, aset yang deskripsinya sama dengan DAT sebelumnya tetapi jenis/merk staging
+  berbeda → `ringkasan.klasifikasi` (jumlah + perubahan dikelompokkan). Sejak 13b perubahan aturan lewat aplikasi
+  langsung mengklasifikasi ulang, jadi alarm ini jaring pengaman untuk perubahan di luar alur (normalnya 0).
+- UI: tombol "Riwayat" di Keyword Rules (`RiwayatAturan.tsx`, tombol Pulihkan → pratinjau); alarm di ringkasan upload
+  DAT (UploadSection) & bagian "Upload DAT terakhir: aset berubah karena aturan" di Audit Aturan.
+[VERIFIKASI] E2E klas13c.mjs 14/14 (hapus tercatat + prioritas semula, pratinjau & pulihkan, pulihkan dua kali 409,
+semua aksi tercatat, alarm DAT dari perubahan aturan langsung di database, UI riwayat/pulihkan/alarm). klas13b 25/25,
+klas13a 10/10, oracle12d 14/14, datatomic utuh, oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11,
+fix123 11/11, konflik-fix 19/19, antrianwt 17/17, regresi10n 12/12 (s.d. 0026). Vitest 148/148, tsc 0 error.

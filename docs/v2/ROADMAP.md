@@ -647,5 +647,6 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   (selalu menang) + ▲▼ + pratinjau dampak (tambah/ubah/hapus/pindah/suku cadang; "kalah oleh" untuk aturan baru) +
   hapus menyarankan Edit + reklasifikasi SEMUA aset setiap aturan berubah (juga tombol Reclassify) + Audit Aturan:
   usulan suku cadang (tandai langsung) & aturan yang tidak pernah berlaku.
-- 13c ⏳ Alarm di upload DAT bila jenis/merk aset berubah karena aturan (deskripsi sama) + riwayat perubahan aturan &
-  pulihkan aturan terhapus ke posisinya.
+- 13c ✅ Riwayat perubahan aturan (migrasi 0026 keyword_rules_log: aksi, sebelum → sesudah, dampak, oleh) + Pulihkan
+  aturan terhapus ke prioritas semula (dengan pratinjau) + alarm upload DAT: aset berdeskripsi sama yang jenis/merk-nya
+  berubah (penyebab aturan) → ringkasan upload & tab Audit Aturan.

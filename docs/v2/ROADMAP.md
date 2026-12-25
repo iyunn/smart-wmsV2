@@ -634,3 +634,13 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   Batalkan nomor dihapus; item bernomor SJ WT terkunci (Rekap: Mutasi WT & kode; Edit SJ: kode/AT/buang item; hapus SJ).
 - 11h ✅ (kode) Keterangan item SJ → kolom keterangan tiap baris "Daftar List Alat" WT (apa adanya, kosong dibiarkan,
   dirapikan & tanpa karakter yang ditolak ASP.NET, maks. 100 karakter + peringatan karena batas WT tidak diketahui).
+
+## 13 — Classification: audit & mesin v2 (25 Des)
+- 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang
+  (PC mengalahkan MESIN KOPI PC, MEJA mengalahkan MEJA DISPLAY D1), urutan acak bila created_at kembar, hanya - / . ,
+  sebagai pemisah (PRINTER(EPSON) → Unknown), merk menempel nomor model tak terbaca (HONEYWELL1450G), ejaan nilai
+  ganda (PRINTER/Printer), reclassify hanya Unknown. Simulasi calon mesin v2 (src/lib/classifierV2.ts) per aset.
+- 13b ⏳ Ganti mesin ke v2 setelah hasil simulasi di data asli disetujui; kanonik nilai + penggabung ejaan; reclassify
+  aset terdampak setiap aturan berubah.
+- 13c ⏳ Riwayat perubahan aturan, pratinjau dampak saat menyimpan, peringatan bentrok, opsi ganti nama jenis di SJ
+  yang belum mutasi.

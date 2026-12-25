@@ -7,13 +7,14 @@ import ReviewSummaryCards from "@/components/review/ReviewSummaryCards";
 import ReviewTableToolbar from "@/components/review/ReviewTableToolbar";
 import ReviewTableRow from "@/components/review/ReviewTableRow";
 import KeywordRulesTab from "@/components/review/KeywordRulesTab";
+import AuditKlasifikasiTab from "@/components/review/AuditKlasifikasiTab";
 import { AddRuleModal } from "@/components/review/AddRuleModal";
 import { useReviewAssets } from "@/hooks/useReviewAssets";
 import { useReclassify } from "@/hooks/useReclassify";
 import type { FilterType } from "@/lib/reviewTypes";
 
 const PAGE_SIZE = 20;
-type TabType = "review" | "rules";
+type TabType = "review" | "rules" | "audit";
 
 // ─── Empty State ──────────────────────────────────────────────────────────────
 const EmptyState = memo(() => (
@@ -227,6 +228,7 @@ export default function ClassificationPage() {
             {([
               { id: "review", label: "Review Aset", count: summary.total },
               { id: "rules",  label: "Keyword Rules", count: null },
+              { id: "audit",  label: "Audit & Simulasi", count: null },
             ] as { id: TabType; label: string; count: number | null }[]).map((tab) => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 className={["flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-all",
@@ -282,8 +284,10 @@ export default function ClassificationPage() {
                 </>
               )}
             </div>
-          ) : (
+          ) : activeTab === "rules" ? (
             <KeywordRulesTab onRulesChanged={refresh} />
+          ) : (
+            <AuditKlasifikasiTab />
           )}
 
         </main>

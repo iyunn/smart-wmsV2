@@ -5024,3 +5024,20 @@ waktu centang tidak disentuh / file CSV diulang otomatis / Meja & riwayat & bann
 oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11, fix123 11/11, konflik-fix 19/19, antrianwt 17/17,
 regresi10n 12/12 (s.d. 0024), datatomic (DAT tetap utuh saat commit gagal). datapi 17/27 sama dengan sebelum perubahan
 (fixture uji lama, bukan regresi). Vitest 141/141, tsc 0 error.
+
+### 25 Des 2026 — Tahap 13a: Audit & Simulasi Classification
+- Pertanyaan Fillian: apakah classification sudah optimal / ada celah teknis, workflow, atau yang bisa mengacaukan data.
+- Uji langsung mesin v1 (src/lib/classifier.ts): "MESIN KOPI PC WMF" → PC (aturan PC lebih tua menang);
+  "MEJA DISPLAY D1 120CM" → MEJA; "PRINTER(EPSON) L3110" & "PRINTER_EPSON" → Unknown; "GUN SCANNER HONEYWELL1450G"
+  → merk Unknown. Dari kode: urutan created_at lalu id (uuid acak bila created_at kembar); nilai disimpan apa adanya
+  (ejaan ganda); reclassify hanya baris Unknown; aturan bisa diubah semua admin tanpa riwayat.
+- `src/lib/classifierV2.ts` (calon, BELUM dipakai upload DAT): siapkanRules (urut kata terbanyak → keyword terpanjang
+  → terlama → A–Z; nilai dikanonikkan ke ejaan aturan terlama; merk ≥ 4 huruf cocok di awal kata diikuti angka),
+  normalizeTextV2 (semua non-alfanumerik = spasi), classifyAssetV2.
+- `src/lib/auditKlasifikasi.ts`: waktu kembar, keyword sama nilai beda, ejaan ganda (+ jumlah aset), aturan spesifik
+  tertutup aturan umum lebih tua (+ aset terdampak), basi (v1 dengan aturan sekarang vs tersimpan), simulasi v1 vs v2
+  (perubahan dikelompokkan dari → ke + 5 contoh, Unknown v1 vs v2). 6.000 aset × 600 aturan ≈ 1 dtk.
+- `GET /api/classification/audit` (requireUser, hanya membaca) + tab "Audit & Simulasi" di /review
+  (`AuditKlasifikasiTab.tsx`).
+[VERIFIKASI] Vitest 146/146 (classifierV2 5). E2E klas13a.mjs 13/13 (simulasi mesin kopi/PRINTER(EPSON)/HONEYWELL1450G,
+tertutup, ejaan ganda, waktu kembar, basi, UI, data & aturan tidak berubah). tsc 0 error.

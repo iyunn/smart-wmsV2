@@ -10,7 +10,7 @@ import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import type { ItemAntrian, PaketWT } from "@/lib/antrianWT";
 import { normalisasiNomorWT } from "@/lib/antrianWT";
-import { WT_TIPE_MUTASI } from "@/lib/webTracking";
+import { WT_KETERANGAN_MAKS, WT_TIPE_MUTASI, keteranganWT } from "@/lib/webTracking";
 import { copyText } from "@/lib/clipboard";
 import { tglPendekWib } from "@/lib/dates";
 
@@ -187,6 +187,11 @@ function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
           <Baris label="Serial Number">{p.items.length} kode aset ↓</Baris>
           <Baris label="Dikirim ke" id="wt-dikirim-ke"><b>{p.dikirim_ke}</b>{p.toko && <> → Toko <b>{p.toko}</b></>}</Baris>
           <Baris label="Dibawa Oleh" id="wt-dibawa-oleh"><b>{p.pembawa.dibawa_oleh}</b>{p.pembawa.dibawa_oleh !== p.pembawa.departemen && p.pembawa.departemen && <span className="ml-1.5 text-[11px] text-muted">({p.pembawa.departemen} → bawaan GA)</span>}</Baris>
+          <Baris label="Keterangan / baris" id="wt-keterangan">{(() => {
+            const n = p.items.filter((x) => keteranganWT(x.keterangan).teks).length;
+            const potong = p.items.filter((x) => keteranganWT(x.keterangan).terpotong).length;
+            return n ? <>{n} dari {p.items.length} item (keterangan SJ){potong > 0 && <span className="ml-1.5 text-[11px] text-warning-700">· {potong} dipotong &gt; {WT_KETERANGAN_MAKS} karakter</span>}</> : <span className="text-muted">kosong</span>;
+          })()}</Baris>
           <Baris label="Identitas Pembawa" id="wt-identitas"><span className="font-mono">{p.pembawa.nik}</span> · <b>{p.pembawa.nama || "—"}</b></Baris>
         </div>
         <div className="min-w-0">
@@ -213,7 +218,8 @@ function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
                 {p.items.map((it) => (
                   <tr key={it.item_id}>
                     <td className="px-3 py-1.5 font-mono font-semibold text-heading">{it.kode_asset}</td>
-                    <td className="px-3 py-1.5 text-body">{it.jenis} {it.merk}{it.serial_number && <span className="text-muted"> · SN {it.serial_number}</span>}</td>
+                    <td className="px-3 py-1.5 text-body">{it.jenis} {it.merk}{it.serial_number && <span className="text-muted"> · SN {it.serial_number}</span>}
+                      {keteranganWT(it.keterangan).teks && <span className="block text-[11px] text-muted" data-testid="ket-wt" title="Diisi ke kolom keterangan baris ini di Web Tracking">Ket: {keteranganWT(it.keterangan).teks}</span>}</td>
                     <td className={`px-3 py-1.5 font-semibold ${CGA_KELAS[it.cga_lpp || it.cga_dat] ?? "text-muted"}`}>
                       {it.cga_lpp || <span className="font-normal text-warning-700" title={`Tidak ada di LPP Web Tracking${it.cga_dat ? ` (DAT: ${it.cga_dat})` : ""}`}>— {it.cga_dat && `(DAT ${it.cga_dat})`}</span>}
                     </td>

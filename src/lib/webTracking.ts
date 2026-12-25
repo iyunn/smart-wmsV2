@@ -66,6 +66,26 @@ export interface WTPayload {
   nik: string;
   nama: string;
   item_ids: string[];
+  /** 11h: keterangan item SJ per kode (urutan sama dengan `kode`; "" = dibiarkan kosong) */
+  keterangan?: string[];
+  /** 11h: kode yang keterangannya dipotong (melebihi WT_KETERANGAN_MAKS) */
+  keterangan_terpotong?: string[];
+}
+
+/**
+ * 11h — batas panjang keterangan per baris "Daftar List Alat" WT. Kolomnya tidak punya maxlength di HTML (rekaman
+ * jaringan 25 Des) dan batas di database WT tidak diketahui → dipotong aman di 100 karakter, user diberi tahu.
+ */
+export const WT_KETERANGAN_MAKS = 100;
+
+/**
+ * Keterangan item SJ → teks aman untuk kolom keterangan WT: satu baris, spasi dirapikan, tanpa "<" / ">" dan "&#"
+ * (ASP.NET request validation menolak input semacam itu → Submit gagal), dipotong di WT_KETERANGAN_MAKS.
+ */
+export function keteranganWT(s: string | null | undefined): { teks: string; terpotong: boolean } {
+  const rapi = (s ?? "").replace(/[<>]/g, " ").replace(/&#/g, "& #").replace(/\s+/g, " ").trim();
+  if (rapi.length <= WT_KETERANGAN_MAKS) return { teks: rapi, terpotong: false };
+  return { teks: rapi.slice(0, WT_KETERANGAN_MAKS).trimEnd(), terpotong: true };
 }
 
 /** Alamat form Surat Jalan Web Tracking (bisa diganti lewat env WT_URL). */

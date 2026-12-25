@@ -610,3 +610,5 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   browser; jawaban tanpa nomor → Submit tetap terkunci sampai "Buka kunci Submit". Migrasi 0021 `wt_tugas.submit_at/
   submit_n` + JSONP `/api/wt/submit` → Antrian & bookmarklet memperingatkan "Submit sudah ditekan, cek WT dulu". Tombol
   Batalkan nomor dihapus; item bernomor SJ WT terkunci (Rekap: Mutasi WT & kode; Edit SJ: kode/AT/buang item; hapus SJ).
+- 11h ✅ (kode) Keterangan item SJ → kolom keterangan tiap baris "Daftar List Alat" WT (apa adanya, kosong dibiarkan,
+  dirapikan & tanpa karakter yang ditolak ASP.NET, maks. 100 karakter + peringatan karena batas WT tidak diketahui).

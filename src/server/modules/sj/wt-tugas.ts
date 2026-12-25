@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { sql } from "kysely";
 import { db } from "@/server/db";
-import { WT_DIKIRIM_DARI, WT_TIPE_MUTASI, WT_URL_BAWAAN, type WTPayload } from "@/lib/webTracking";
+import { WT_DIKIRIM_DARI, WT_TIPE_MUTASI, WT_URL_BAWAAN, keteranganWT, type WTPayload } from "@/lib/webTracking";
 import { antrianWT, AntrianWTError, catatNomorWT } from "@/server/modules/sj/antrian-wt";
 import { normalisasiNomorWT } from "@/lib/antrianWT";
 
@@ -43,6 +43,8 @@ export async function siapkanTugasWT(paketKey: string, by: string) {
   const p = paket.find((x) => x.key === paketKey);
   if (!p) throw new AntrianWTError("Paket sudah berubah (mungkin sudah dicatat / ada item baru). Muat ulang halaman.", 409);
   const dari = p.dikirim_dari as keyof typeof WT_DIKIRIM_DARI;
+  // 11h: keterangan item SJ apa adanya (kosong dibiarkan kosong) → kolom keterangan per baris di WT
+  const ket = p.items.map((i) => keteranganWT(i.keterangan));
   const payload: WTPayload = {
     versi: 1,
     judul: `${p.tujuan_nama || p.tujuan_kode} · ${p.pembawa.teks || "—"} · ${p.items.length} item`,
@@ -52,6 +54,8 @@ export async function siapkanTugasWT(paketKey: string, by: string) {
     dikirim_ke: p.dikirim_ke, toko: p.toko,
     dibawa_oleh: p.pembawa.dibawa_oleh, nik: p.pembawa.nik, nama: p.pembawa.nama.replace(/\d/g, "").trim(),
     item_ids: p.items.map((i) => i.item_id),
+    keterangan: ket.map((k) => k.teks),
+    keterangan_terpotong: p.items.filter((_, n) => ket[n].terpotong).map((i) => i.kode_asset),
   };
   const token = randomBytes(24).toString("base64url");
   // 11f: tiket lama disimpan 7 hari (bukan dihapus saat kedaluwarsa) supaya jejak "Submit sudah ditekan" tetap ada.

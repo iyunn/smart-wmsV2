@@ -4936,3 +4936,15 @@ fix123 11/11, konflik-fix 19/19, regresi10n 12/12 (s.d. 0021), meja11e 25/25. Vi
 [VERIFIKASI] Vitest 126/126 (mutasiSaran 14: + merk tidak dicuri item tanpa merk, CGA1 tidak dicuri item bekas, ejaan
 spasi/tanda baca, diagnosa). E2E meja11g.js 11/11 (skenario Gun Scanner + modal), meja11e 25/25, fix123 11/11,
 konflik-fix 19/19. tsc 0 error.
+
+### 25 Des 2026 — Tahap 11h: keterangan SJ ke Web Tracking
+- Permintaan Fillian: keterangan item SJ SmartWMS ikut diisi ke kolom keterangan WT — (a) apa adanya, kosong dibiarkan
+  kosong, batas WT tidak diketahui.
+- Rekaman jaringan: tiap baris `bodyx_listalat` punya `<input name="ctl00$bodyx$listalat$ctlNN$sjketer">` tanpa maxlength &
+  tanpa postback (sel terakhir; sel ke-2 = kode).
+- `keteranganWT()` (webTracking.ts): satu baris, spasi dirapikan, "<" ">" dibuang dan "&#" dipisah (request validation
+  ASP.NET), dipotong di `WT_KETERANGAN_MAKS` = 100. Payload tiket: `keterangan[]` (sejajar `kode`) + `keterangan_terpotong`.
+- Bookmarklet: `isiKeterangan()` setelah Dibawa Oleh/NIK/Nama (paling akhir, tidak tertimpa postback); bar menyebut
+  "n keterangan" dan memperingatkan yang dipotong. Antrian SJ WT: baris "Keterangan / baris" di Isian WT + "Ket:" per item.
+[VERIFIKASI] wtisi.js 31/31 (+ keterangan masuk WT apa adanya/dirapikan, kosong tetap kosong, 120 karakter → 100 +
+peringatan, bar "1 keterangan"), wtdobel 27/27, antrianwt 17/17. Vitest 129/129, tsc 0 error.

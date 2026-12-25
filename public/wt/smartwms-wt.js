@@ -14,6 +14,9 @@
  * ctl00$bottomx$ddldikirimke, combobox bottomx_ctoko2 (TextBox + HiddenField = indeks <li>), ctl00$bottomx$ddldibawaoleh,
  * ctl00$bottomx$txtnik, ctl00$bottomx$txtnama, ctl00$bottomx$btnsimpan.
  *
+ * Tahap 11h — keterangan item SJ SmartWMS diisi ke kolom keterangan tiap baris "Daftar List Alat" (apa adanya; kosong
+ * dibiarkan kosong; maks. 100 karakter — batas WT tidak diketahui).
+ *
  * Tahap 11f — pengaman SJ WT dobel (WT membuat SJ baru untuk SETIAP Submit yang sampai ke server, dan SJ WT hanya bisa
  * dihapus Head Office): klik Submit pertama diteruskan, klik berikutnya diblokir sampai WT menjawab; form ditutup lapisan
  * "sedang diproses"; refresh / tutup tab dimintai konfirmasi browser (beforeunload); SmartWMS diberi tahu Submit ditekan
@@ -298,6 +301,20 @@
     return tb.value;
   }
 
+  // 11h: keterangan item SJ → kolom keterangan per baris "Daftar List Alat" (input listalat$ctlNN$sjketer, tanpa postback).
+  function isiKeterangan(kodes, ket) {
+    var t = D().getElementById("bodyx_listalat"); if (!t || !ket) return 0;
+    var map = {}; kodes.forEach(function (k, i) { map[k] = ket[i] || ""; });
+    var n = 0;
+    Array.prototype.forEach.call(t.querySelectorAll("tr.rows"), function (tr) {
+      var k = ((tr.cells[1] && tr.cells[1].textContent) || "").trim().toUpperCase();
+      var inp = tr.querySelector('input[name$="$sjketer"]');
+      if (!inp || !map[k]) return;   // keterangan kosong → kolom dibiarkan apa adanya
+      inp.value = map[k]; n++;
+    });
+    return n;
+  }
+
   function sorotSubmit() {
     var b = el(N.simpan); if (!b) return;
     b.style.outline = "4px solid #f59e0b"; b.style.outlineOffset = "3px";
@@ -402,12 +419,17 @@
     }
     el(N.nik).value = p.nik || "0";
     el(N.nama).value = p.nama || "";
+    // diisi paling akhir supaya tidak tertimpa postback dropdown
+    var kodeBesar = p.kode.map(function (k) { return String(k).trim().toUpperCase(); });
+    var nKet = isiKeterangan(kodeBesar, p.keterangan);
 
     selesaiIsi = true; sibuk = false;
     sorotSubmit();
     var catatan = hilang.length ? " ⚠ " + hilang.length + " kode TIDAK ketemu di Web Tracking: " + hilang.join(", ") + " — cek / tambah manual." : "";
-    status("✓ Terisi " + (p.kode.length - hilang.length) + "/" + p.kode.length + " kode. Periksa isian, lalu klik Submit (kotak oranye)." + catatan,
-      hilang.length ? "#fbbf24" : "#86efac");
+    var potong = (p.keterangan_terpotong || []);
+    if (potong.length) catatan += " ⚠ Keterangan " + potong.join(", ") + " dipotong (maks. 100 karakter) — cek.";
+    status("✓ Terisi " + (p.kode.length - hilang.length) + "/" + p.kode.length + " kode" + (nKet ? ", " + nKet + " keterangan" : "") +
+      ". Periksa isian, lalu klik Submit (kotak oranye)." + catatan, hilang.length || potong.length ? "#fbbf24" : "#86efac");
     // Setelah user menekan Submit: lihat mulaiKirim / dijawab (nomor dibaca dari reportsTemp/SJ-…pdf).
   }
 

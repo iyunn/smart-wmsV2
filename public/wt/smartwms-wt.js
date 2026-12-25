@@ -1,0 +1,286 @@
+/*
+ * SmartWMS → Web Tracking: pengisi form Surat Jalan (tahap 11c otomatisasi SJ WT).
+ *
+ * Dimuat oleh bookmarklet "SmartWMS → WT" di halaman Web Tracking (ASP.NET WebForms). Skrip ini TIDAK menekan Submit:
+ * ia membuka form Surat Jalan di bingkai (iframe, origin sama dengan halaman WT), mengisi Tipe, Dikirim Dari, kode aset,
+ * Dikirim ke (+ Toko), Dibawa Oleh, NIK & Nama sesuai paket Antrian SJ WT, lalu berhenti — user memeriksa dan menekan
+ * Submit sendiri. Setelah Submit, nomor SJ WT dibaca dari PDF yang dibuka WT (reportsTemp/SJ-…pdf) dan ditampilkan.
+ *
+ * Paket diambil dengan JSONP dari SmartWMS (/api/wt/paket?token=…). Token dibawa lewat window.name ("smartwms-wt:<token>")
+ * yang dipasang tombol "Isi di Web Tracking" di SmartWMS; bila tidak ada, user diminta menempel kode paket.
+ * Field WT (dari rekaman jaringan 25 Des): ctl00$bodyx$ddltipe, ctl00$bodyx$ddldikirimdari, ctl00$bodyx$txtsn,
+ * ctl00$bodyx$btncari, modal ctl00$modalpopupx$datagrid (checkbox) + ctl00$modalpopupx$btnpilih, bodyx_listalat,
+ * ctl00$bottomx$ddldikirimke, combobox bottomx_ctoko2 (TextBox + HiddenField = indeks <li>), ctl00$bottomx$ddldibawaoleh,
+ * ctl00$bottomx$txtnik, ctl00$bottomx$txtnama, ctl00$bottomx$btnsimpan.
+ */
+(function () {
+  "use strict";
+  if (window.__smartwmsWT && window.__smartwmsWT.aktif) { window.__smartwmsWT.fokus(); return; }
+
+  var SRC = (document.currentScript && document.currentScript.src) || "";
+  var BASE = SRC.replace(/\/wt\/smartwms-wt\.js.*$/, "");
+  var FORM_URL = location.origin + "/suratjalan";
+  var N = {
+    tipe: "ctl00$bodyx$ddltipe", dari: "ctl00$bodyx$ddldikirimdari", sn: "ctl00$bodyx$txtsn", cari: "ctl00$bodyx$btncari",
+    pilih: "ctl00$modalpopupx$btnpilih", ke: "ctl00$bottomx$ddldikirimke", bawa: "ctl00$bottomx$ddldibawaoleh",
+    nik: "ctl00$bottomx$txtnik", nama: "ctl00$bottomx$txtnama", simpan: "ctl00$bottomx$btnsimpan",
+  };
+
+  // ── Panel status + bingkai form ─────────────────────────────────────────────
+  var bar = document.createElement("div");
+  bar.setAttribute("data-smartwms-wt", "bar");
+  bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#0f172a;color:#e2e8f0;" +
+    "font:13px/1.4 Segoe UI,Arial,sans-serif;padding:8px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.4)";
+  bar.innerHTML = '<b style="color:#38bdf8;white-space:nowrap">SmartWMS → Web Tracking</b>' +
+    '<span data-x="judul" style="color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32%"></span>' +
+    '<span data-x="status" style="flex:1;min-width:0"></span>' +
+    '<button data-x="salin" style="display:none;background:#22c55e;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Salin nomor</button>' +
+    '<button data-x="tutup" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer">Tutup</button>';
+  var fr = document.createElement("iframe");
+  fr.setAttribute("data-smartwms-wt", "frame");
+  fr.style.cssText = "position:fixed;left:0;right:0;bottom:0;top:46px;width:100%;height:calc(100% - 46px);border:0;z-index:2147483646;background:#fff";
+  var $ = function (x) { return bar.querySelector('[data-x="' + x + '"]'); };
+  var overflowLama = document.documentElement.style.overflow;
+  document.documentElement.style.overflow = "hidden";
+  document.body.appendChild(bar);
+
+  var nomorWT = null, selesaiIsi = false;
+  function status(teks, warna) { var s = $("status"); s.textContent = teks; s.style.color = warna || "#e2e8f0"; }
+  function tutup() {
+    bar.remove(); fr.remove(); document.documentElement.style.overflow = overflowLama;
+    window.__smartwmsWT = null;
+  }
+  $("tutup").onclick = function () {
+    if (!selesaiIsi || nomorWT || confirm("Tutup pengisi SmartWMS? Isian di form ini ikut tertutup.")) tutup();
+  };
+  $("salin").onclick = function () {
+    var ta = document.createElement("textarea"); ta.value = nomorWT || ""; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); status("Nomor " + nomorWT + " disalin — tempel di SmartWMS (Antrian SJ WT → Catat nomor).", "#86efac"); } catch (e) { /* abaikan */ }
+    ta.remove();
+  };
+  window.__smartwmsWT = { aktif: true, fokus: function () { bar.scrollIntoView(); } };
+
+  // ── Utilitas ────────────────────────────────────────────────────────────────
+  var W = function () { return fr.contentWindow; };
+  var D = function () { return fr.contentDocument; };
+  var el = function (name) { return D().getElementsByName(name)[0] || null; };
+  var tidur = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var alertTerakhir = "";
+
+  function pasangPenjaga() {
+    // alert()/confirm() WT di dalam bingkai akan membekukan proses → dicatat saja.
+    try {
+      W().alert = function (m) { alertTerakhir = String(m); status("Pesan Web Tracking: " + m, "#fbbf24"); };
+    } catch (e) { /* abaikan */ }
+  }
+
+  function tungguMuat(ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { fr.removeEventListener("load", h); rej(new Error("Halaman Web Tracking tidak selesai dimuat.")); }, ms || 90000);
+      function h() { fr.removeEventListener("load", h); clearTimeout(t); pasangPenjaga(); setTimeout(res, 350); }
+      fr.addEventListener("load", h);
+    });
+  }
+
+  // Postback: async (UpdatePanel → endRequest) atau penuh (iframe memuat ulang) — mana pun yang terjadi.
+  function postback(pemicu) {
+    return new Promise(function (res, rej) {
+      var beres = false, prm = null;
+      try { prm = W().Sys.WebForms.PageRequestManager.getInstance(); } catch (e) { prm = null; }
+      var t = setTimeout(function () { if (!beres) { beres = true; rej(new Error("Web Tracking tidak merespons (60 dtk).")); } }, 60000);
+      function akhir(err) {
+        if (beres) return; beres = true; clearTimeout(t);
+        fr.removeEventListener("load", onLoad);
+        if (prm) try { prm.remove_endRequest(onEnd); } catch (e) { /* abaikan */ }
+        if (err) rej(err); else setTimeout(res, 300);
+      }
+      function onEnd(sender, args) {
+        var e = args && args.get_error && args.get_error();
+        if (e) { try { args.set_errorHandled(true); } catch (x) { /* abaikan */ } akhir(new Error("Web Tracking error: " + e.message)); return; }
+        akhir();
+      }
+      function onLoad() { pasangPenjaga(); akhir(); }
+      if (prm) prm.add_endRequest(onEnd);
+      fr.addEventListener("load", onLoad);
+      try { pemicu(); } catch (e) { akhir(e); }
+    });
+  }
+
+  function opsi(name, cocok) {
+    var s = el(name); if (!s) return null;
+    for (var i = 0; i < s.options.length; i++) if (cocok(s.options[i])) return s.options[i];
+    return null;
+  }
+  var teksSama = function (t) { return function (o) { return o.text.trim().toUpperCase() === String(t).trim().toUpperCase(); }; };
+  var nilaiSama = function (v) { return function (o) { return o.value === v; }; };
+
+  async function pilih(name, cocok, label) {
+    var s = el(name);
+    if (!s) throw new Error("Kolom " + label + " tidak ditemukan di halaman Web Tracking.");
+    var o = opsi(name, cocok);
+    if (!o) throw new Error(label + ": pilihan tidak ada di Web Tracking.");
+    if (s.value === o.value) return;
+    await postback(function () { s.value = o.value; s.dispatchEvent(new (W().Event)("change", { bubbles: true })); });
+    var s2 = el(name);
+    if (!s2 || s2.value !== o.value) throw new Error(label + " tidak tersimpan di Web Tracking.");
+  }
+
+  function klik(name) {
+    var b = el(name); if (!b) throw new Error("Tombol " + name + " tidak ditemukan.");
+    return postback(function () { b.click(); });
+  }
+
+  function daftarDiForm() {
+    var t = D().getElementById("bodyx_listalat"); if (!t) return [];
+    return Array.prototype.map.call(t.querySelectorAll("tr.rows"), function (tr) {
+      return ((tr.cells[1] && tr.cells[1].textContent) || "").trim().toUpperCase();
+    });
+  }
+
+  function centang(kodes) {
+    var grid = D().getElementById("modalpopupx_datagrid"); if (!grid) return [];
+    var mau = {}; kodes.forEach(function (k) { mau[k] = true; });
+    var dapat = [];
+    Array.prototype.forEach.call(grid.querySelectorAll("tr"), function (tr) {
+      var cb = tr.querySelector('input[type="checkbox"]'); if (!cb || !tr.cells[1]) return;
+      var k = tr.cells[1].textContent.trim().toUpperCase();
+      if (mau[k] && dapat.indexOf(k) < 0) { cb.checked = true; dapat.push(k); }
+    });
+    return dapat;
+  }
+
+  async function tambahKode(kodes) {
+    var sisa = kodes.filter(function (k) { return daftarDiForm().indexOf(k) < 0; });
+    if (!sisa.length) return [];
+    // 1) Cari kosong → semua kode di lokasi "Dikirim Dari" → centang sekaligus.
+    status("Mencari " + sisa.length + " kode aset di Web Tracking…");
+    el(N.sn).value = "";
+    await klik(N.cari);
+    var dapat = centang(sisa);
+    if (dapat.length) { await klik(N.pilih); }
+    sisa = kodes.filter(function (k) { return daftarDiForm().indexOf(k) < 0; });
+    // 2) Sisanya satu per satu (mis. daftar berhalaman / kode di lokasi lain).
+    for (var i = 0; i < sisa.length; i++) {
+      var k = sisa[i];
+      status("Menambah " + k + " (" + (i + 1) + "/" + sisa.length + ")…");
+      el(N.sn).value = k;
+      await klik(N.cari);
+      if (centang([k]).length) await klik(N.pilih);
+    }
+    return kodes.filter(function (k) { return daftarDiForm().indexOf(k) < 0; });
+  }
+
+  function pasangToko(kode) {
+    var ul = D().getElementById("bottomx_ctoko2_ctoko2_OptionList");
+    var tb = D().getElementById("bottomx_ctoko2_ctoko2_TextBox");
+    var hf = D().getElementById("bottomx_ctoko2_ctoko2_HiddenField") || el("ctl00$bottomx$ctoko2$ctoko2_HiddenField");
+    if (!ul || !tb || !hf) throw new Error("Kotak Toko tidak muncul di Web Tracking.");
+    var lis = ul.querySelectorAll("li"), idx = -1;
+    for (var i = 0; i < lis.length; i++) {
+      if (lis[i].textContent.trim().toUpperCase().indexOf(kode.toUpperCase() + " - ") === 0) { idx = i; break; }
+    }
+    if (idx < 0) throw new Error("Toko " + kode + " tidak ada di daftar toko Web Tracking.");
+    tb.value = lis[idx].textContent.trim();
+    hf.value = String(idx);
+    try { var c = W().$find("bottomx_ctoko2"); if (c && c.set_selectedIndex) c.set_selectedIndex(idx); } catch (e) { /* abaikan */ }
+    tb.value = lis[idx].textContent.trim(); hf.value = String(idx);
+    return tb.value;
+  }
+
+  function sorotSubmit() {
+    var b = el(N.simpan); if (!b) return;
+    b.style.outline = "4px solid #f59e0b"; b.style.outlineOffset = "3px";
+    try { b.scrollIntoView({ block: "center" }); } catch (e) { b.scrollIntoView(); }
+  }
+
+  function bacaNomor() {
+    var d; try { d = D(); } catch (e) { return null; }
+    if (!d) return null;
+    var html = d.documentElement ? d.documentElement.innerHTML : "";
+    var m = html.match(/reportsTemp\/(SJ-\d+-[A-Z0-9_]+-[A-Z0-9]+-[IVXL]+-\d{4})\.pdf/i);
+    if (!m) return null;
+    var p = m[1].toUpperCase().split("-"); // SJ, 000576, GA, G801, XII, 2026
+    return "SJ-" + p[1] + "/" + p[2] + "/" + p[3] + "/" + p[4] + "/" + p[5];
+  }
+
+  function jsonp(url) {
+    return new Promise(function (res, rej) {
+      var cb = "__smartwmsPaket" + Date.now();
+      var s = document.createElement("script");
+      var t = setTimeout(function () { bersih(); rej(new Error("SmartWMS tidak menjawab.")); }, 20000);
+      function bersih() { clearTimeout(t); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); }
+      window[cb] = function (d) { bersih(); res(d); };
+      s.onerror = function () { bersih(); rej(new Error("SmartWMS (" + BASE + ") tidak bisa dihubungi dari PC ini.")); };
+      s.src = url + (url.indexOf("?") < 0 ? "?" : "&") + "cb=" + cb;
+      document.body.appendChild(s);
+    });
+  }
+
+  // ── Alur utama ──────────────────────────────────────────────────────────────
+  async function jalan() {
+    var token = "";
+    var wn = window.name || "";
+    if (wn.indexOf("smartwms-wt:") === 0) token = wn.slice(12);
+    if (!token) {
+      token = (prompt("Tempel kode paket dari SmartWMS (Antrian SJ Web Tracking → Isi di Web Tracking → Salin kode):") || "").trim();
+      if (!token) { tutup(); return; }
+    }
+    status("Mengambil paket dari SmartWMS…");
+    var p = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));
+    if (!p || p.error) throw new Error((p && p.error) || "Paket tidak terbaca.");
+    $("judul").textContent = p.judul || "";
+
+    status("Membuka form Surat Jalan…");
+    document.body.appendChild(fr);
+    var muat = tungguMuat(); fr.src = FORM_URL; await muat;
+    if (!el(N.tipe)) throw new Error("Form Surat Jalan tidak terbuka — pastikan sudah login Web Tracking, lalu klik tombol SmartWMS lagi.");
+
+    status("Tipe Surat Jalan: Mutasi Aktiva…");
+    await pilih(N.tipe, nilaiSama(p.tipe), "Tipe Surat Jalan");
+    status("Dikirim Dari: " + p.dikirim_dari_label + "…");
+    await pilih(N.dari, nilaiSama(p.dikirim_dari), "Dikirim Dari");
+
+    var hilang = await tambahKode(p.kode.map(function (k) { return String(k).trim().toUpperCase(); }));
+
+    // Dikirim ke: kode tujuan yang ada persis di daftar dipilih langsung (mis. R7AP, G028DL); selain itu TOKO + toko.
+    var langsung = p.toko && opsi(N.ke, teksSama(p.toko));
+    var ke = langsung ? p.toko : p.dikirim_ke;
+    status("Dikirim ke: " + ke + "…");
+    await pilih(N.ke, teksSama(ke), "Dikirim ke");
+    var tokoTeks = "";
+    if (!langsung && p.toko && ke.toUpperCase() === "TOKO") tokoTeks = pasangToko(p.toko);
+
+    status("Dibawa Oleh: " + p.dibawa_oleh + "…");
+    var bawa = opsi(N.bawa, teksSama(p.dibawa_oleh)) ? p.dibawa_oleh : "GA";
+    await pilih(N.bawa, teksSama(bawa), "Dibawa Oleh");
+    if (tokoTeks) {
+      var tb = D().getElementById("bottomx_ctoko2_ctoko2_TextBox");
+      if (!tb || tb.value.trim() !== tokoTeks) tokoTeks = pasangToko(p.toko);
+    }
+    el(N.nik).value = p.nik || "0";
+    el(N.nama).value = p.nama || "";
+
+    selesaiIsi = true;
+    sorotSubmit();
+    var catatan = hilang.length ? " ⚠ " + hilang.length + " kode TIDAK ketemu di Web Tracking: " + hilang.join(", ") + " — cek / tambah manual." : "";
+    status("✓ Terisi " + (p.kode.length - hilang.length) + "/" + p.kode.length + " kode. Periksa isian, lalu klik Submit (kotak oranye)." + catatan,
+      hilang.length ? "#fbbf24" : "#86efac");
+
+    // Setelah user menekan Submit: tunggu halaman hasil & baca nomor SJ WT dari PDF.
+    fr.addEventListener("load", function cek() {
+      pasangPenjaga();
+      setTimeout(function () {
+        var n = bacaNomor();
+        if (n) {
+          nomorWT = n; fr.removeEventListener("load", cek);
+          $("salin").style.display = "";
+          status("✓ SJ Web Tracking dibuat: " + n + " — salin & catat di SmartWMS (Antrian SJ WT).", "#86efac");
+        }
+      }, 800);
+    });
+  }
+
+  jalan().catch(function (e) {
+    status("✗ " + (e && e.message ? e.message : e) + " — form tetap terbuka, lanjutkan manual atau klik Tutup.", "#fca5a5");
+  });
+})();

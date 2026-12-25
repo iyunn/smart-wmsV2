@@ -5,7 +5,7 @@
 // urutan di Web Tracking; setelah SJ WT dibuat, nomornya dicatat di sini → Mutasi WT tercentang (Rekap Alokasi).
 // Tahap 11c menambah tombol "Isi di Web Tracking" (bookmarklet).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import type { ItemAntrian, PaketWT } from "@/lib/antrianWT";
@@ -16,7 +16,7 @@ import { tglPendekWib } from "@/lib/dates";
 
 type Perlu = ItemAntrian & { saran: string | null };
 type Riwayat = { nomor: string; wt_at: string; wt_by: string; jumlah: number; tujuan: string; kode: string[] };
-interface Data { paket: PaketWT[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number }
+interface Data { paket: PaketWT[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number; wt_url: string }
 
 const CGA_KELAS: Record<string, string> = { CGA1: "text-[var(--cga1)]", CGA2: "text-[var(--cga2)]", CGA3: "text-[var(--cga3)]" };
 
@@ -84,6 +84,8 @@ export default function AntrianWTPage() {
             </div>
           )}
 
+          {data && <PasangBookmarklet wtUrl={data.wt_url} />}
+
           {error && <p role="alert" className="mb-3 rounded-xl border border-danger/30 bg-danger-50 px-4 py-2.5 text-[13px] text-danger-700">{error}</p>}
           {notice && <p role="status" className="mb-3 rounded-xl border border-success/30 bg-success-50 px-4 py-2.5 text-[13px] text-success-700">{notice}</p>}
 
@@ -109,6 +111,20 @@ export default function AntrianWTPage() {
                 <div className="flex flex-col gap-4">
                   {paket.map((p, i) => (
                     <PaketCard key={p.key} no={i + 1} p={p} busy={busy}
+                      onIsiWT={async () => {
+                        // Jendela dibuka langsung saat klik (tidak diblokir popup blocker), alamatnya diisi setelah tiket siap.
+                        const w = window.open("about:blank", "_blank");
+                        const j = await kirim({ aksi: "siapkan", paket_key: p.key });
+                        if (!j) { w?.close(); return null; }
+                        if (w) {
+                          w.name = `smartwms-wt:${j.token}`;
+                          w.location.href = j.wt_url;
+                          setNotice(`Web Tracking dibuka di tab baru. Di sana klik tombol bookmark "SmartWMS → WT" — form terisi otomatis, kamu tinggal periksa & Submit.`);
+                        } else {
+                          setNotice("Tab baru diblokir browser — buka Web Tracking manual, klik \"SmartWMS → WT\", lalu tempel kode paket.");
+                        }
+                        return j.token as string;
+                      }}
                       onSalin={async (teks, apa) => setNotice((await copyText(teks)) ? `${apa} disalin.` : "Tidak bisa menyalin otomatis — blok & salin manual.")}
                       onCatat={async (nomor) => {
                         const j = await kirim({ aksi: "catat", item_ids: p.items.map((x) => x.item_id), nomor });
@@ -135,11 +151,13 @@ function Baris({ label, children, id }: { label: string; children: React.ReactNo
   );
 }
 
-function PaketCard({ no, p, busy, onSalin, onCatat }: {
+function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
   no: number; p: PaketWT; busy: boolean;
   onSalin: (teks: string, apa: string) => void; onCatat: (nomor: string) => Promise<boolean>;
+  onIsiWT: () => Promise<string | null>;
 }) {
   const [nomor, setNomor] = useState("");
+  const [kodePaket, setKodePaket] = useState<string | null>(null);
   const valid = !!normalisasiNomorWT(nomor);
   const cgaTeks = Object.entries(p.cga).map(([c, n]) => `${c === "?" ? "tidak diketahui" : c} ${n}`).join(" · ");
   return (
@@ -189,6 +207,13 @@ function PaketCard({ no, p, busy, onSalin, onCatat }: {
             </table>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button disabled={busy} onClick={async () => setKodePaket(await onIsiWT())} data-testid="isi-wt"
+              className="rounded-lg bg-brand-500 px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40"
+              title="Buka Web Tracking di tab baru; klik tombol bookmark SmartWMS → WT di sana untuk mengisi form otomatis">Isi di Web Tracking ↗</button>
+            {kodePaket && (
+              <button onClick={() => onSalin(kodePaket, "Kode paket")} className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] text-muted hover:bg-field"
+                title="Untuk ditempel bila Web Tracking dibuka manual (berlaku 2 jam)">Salin kode paket</button>
+            )}
             <button onClick={() => onSalin(p.items.map((x) => x.kode_asset).join("\n"), `${p.items.length} kode aset`)}
               className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-body hover:bg-field">Salin kode aset</button>
             <form className="ml-auto flex items-center gap-2" onSubmit={async (e) => { e.preventDefault(); if (valid && await onCatat(nomor)) setNomor(""); }}>
@@ -265,5 +290,45 @@ function RiwayatWT({ rows, busy, onBatal }: { rows: Riwayat[]; busy: boolean; on
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Tombol bookmark "SmartWMS → WT": dipasang sekali di bookmark bar browser yang dipakai membuka Web Tracking. */
+function PasangBookmarklet({ wtUrl }: { wtUrl: string }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  const [buka, setBuka] = useState(false);
+  const [kode, setKode] = useState("");
+  useEffect(() => {
+    const src = `${window.location.origin}/wt/smartwms-wt.js`;
+    const js = `javascript:(function(){var s=document.createElement('script');s.src='${src}?t='+Date.now();document.body.appendChild(s);})();`;
+    setKode(js);
+    // React memblokir href "javascript:" → dipasang langsung ke elemen.
+    if (ref.current) ref.current.setAttribute("href", js);
+  }, [buka]);
+  return (
+    <section className="mb-4 rounded-2xl border border-line bg-panel" data-testid="bookmarklet">
+      <button onClick={() => setBuka((v) => !v)} className="flex w-full items-center justify-between px-5 py-2.5 text-left text-[12px] text-muted hover:text-body" aria-expanded={buka}>
+        <span><b className="text-body">Pengisi otomatis Web Tracking</b> — pasang tombol bookmark &quot;SmartWMS → WT&quot; sekali saja</span>
+        <span>{buka ? "▲" : "▼"}</span>
+      </button>
+      {buka && (
+        <div className="grid gap-4 border-t border-line px-5 py-4 text-[12px] text-body md:grid-cols-[auto_1fr]">
+          <div className="flex flex-col items-start gap-2">
+            {/* eslint-disable-next-line jsx-a11y/anchor-is-valid */}
+            <a ref={ref} data-testid="bookmarklet-link" onClick={(e) => e.preventDefault()} draggable
+              className="cursor-grab rounded-lg border-2 border-dashed border-brand-500/60 bg-brand-50 px-4 py-2 text-[13px] font-bold text-brand-700">SmartWMS → WT</a>
+            <span className="text-[11px] text-dim">seret tombol ini ke bookmark bar</span>
+          </div>
+          <ol className="list-decimal space-y-1 pl-4">
+            <li>Tampilkan bookmark bar (Ctrl+Shift+B), lalu <b>seret</b> tombol biru &quot;SmartWMS → WT&quot; ke bookmark bar.</li>
+            <li>Di kartu paket, klik <b>Isi di Web Tracking ↗</b> — Web Tracking ({wtUrl}) terbuka di tab baru (login dulu bila diminta).</li>
+            <li>Di tab Web Tracking, klik bookmark <b>SmartWMS → WT</b>. Form Surat Jalan terisi otomatis: tipe, Dikirim Dari, kode aset, Dikirim ke/Toko, Dibawa Oleh, NIK, Nama.</li>
+            <li>Periksa isian, lalu klik <b>Submit</b> sendiri (tombol diberi kotak oranye). Nomor SJ WT tampil di bar atas → <b>Salin nomor</b> → catat di kartu paket.</li>
+            <li className="text-dim">Bisa juga seret tidak berhasil: buat bookmark baru, isi URL dengan kode di bawah.</li>
+          </ol>
+          <textarea readOnly value={kode} aria-label="Kode bookmarklet" className="md:col-span-2 h-14 w-full rounded-lg border border-line bg-field p-2 font-mono text-[11px] text-muted" />
+        </div>
+      )}
+    </section>
   );
 }

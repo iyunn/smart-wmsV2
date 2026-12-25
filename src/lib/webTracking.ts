@@ -51,3 +51,22 @@ export const nikWT = (nik: string | null | undefined) => (/^\d+$/.test((nik ?? "
 
 /** Nama pembawa di WT tidak boleh berisi angka. */
 export const namaValidWT = (nama: string) => !/\d/.test(nama);
+
+/** Isian satu SJ WT yang dibaca bookmarklet (public/wt/smartwms-wt.js) lewat /api/wt/paket. */
+export interface WTPayload {
+  versi: 1;
+  judul: string;
+  tipe: string;            // "MTSI"
+  dikirim_dari: string;    // nilai dropdown ("05" GA, "10" CGA1, …)
+  dikirim_dari_label: string;
+  kode: string[];          // kode aset (= Serial Number di WT), maks 20
+  dikirim_ke: string;      // teks opsi "Dikirim ke" ("TOKO", "G028DL", "CGA2", …)
+  toko: string | null;     // kode toko bila Dikirim ke = TOKO
+  dibawa_oleh: string;     // teks opsi ("GA", "EDP", …)
+  nik: string;
+  nama: string;
+  item_ids: string[];
+}
+
+/** Alamat form Surat Jalan Web Tracking (bisa diganti lewat env WT_URL). */
+export const WT_URL_BAWAAN = "http://172.24.16.160:8942/suratjalan";

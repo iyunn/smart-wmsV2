@@ -9,13 +9,18 @@ import { SESSION_COOKIE, SESSION_TOKEN_PATTERN } from "@/server/auth/constants";
 // ══════════════════════════════════════════════════════════════════════════
 
 const PUBLIC_PAGES = ["/login", "/register"];
-const PUBLIC_API = ["/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/me", "/api/health"];
+const PUBLIC_API = ["/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/me", "/api/health",
+  // Bookmarklet Web Tracking (11c): dipanggil dari halaman WT (beda origin, tanpa cookie). /api/wt/paket dijaga token.
+  "/api/wt/paket"];
+// Skrip bookmarklet statis (public/wt/) — tidak berisi data.
+const PUBLIC_PREFIX = ["/wt/"];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
   const isPublic =
-    PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) || PUBLIC_API.includes(pathname);
+    PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) || PUBLIC_API.includes(pathname) ||
+    PUBLIC_PREFIX.some((p) => pathname.startsWith(p));
   if (isPublic) return NextResponse.next();
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;

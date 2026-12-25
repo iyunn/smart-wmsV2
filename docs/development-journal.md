@@ -4835,3 +4835,29 @@ peringatan LPP, perlu tujuan + saran, UI isian, pakai semua isian, nomor tidak v
 tolak nomor ganda, tooltip Rekap, riwayat, batalkan, lepas centang Rekap). antrianWT.test.ts 3. Regresi fix123 11/11,
 konflik-fix 19/19, fisiksj 13/13, regresi10n 12/12 (migrasi ulang s.d. 0018), rekapkat 21/21; pembawa.js 12/13 (cek
 "dipakai SJ" butuh SJ fixture yang sudah dihapus uji lain). Vitest 118/118, tsc 0 error.
+
+### 25 Des 2026 — Tahap 11c: Bookmarklet pengisi form Web Tracking (+ Master Pembawa dikosongkan)
+Permintaan Fillian: data pembawa dikosongkan & mulai dari awal (isi awal 0017 banyak dobel); lanjut tahap 3.
+- Migrasi `0019_wt_tugas`: hapus pembawa `created_by = 'migrasi'` (yang ditambah manual tetap; SJ tidak terpengaruh
+  karena pembawa di SJ teks sendiri) + tabel `wt_tugas` (token acak 192-bit, payload isian, kedaluwarsa 2 jam).
+- `src/server/modules/sj/wt-tugas.ts`: `siapkanTugasWT(paket_key)` (paket dihitung ulang dari antrian; berubah → 409),
+  `bacaTugasWT`. `POST /api/sj/antrian-wt { aksi: "siapkan" }`; GET antrian ikut mengirim `wt_url` (env `WT_URL`,
+  bawaan http://172.24.16.160:8942/suratjalan).
+- `GET /api/wt/paket?token&cb` — JSONP publik (proxy) untuk halaman WT (beda origin, tanpa cookie); cb divalidasi.
+- `public/wt/smartwms-wt.js` (publik di proxy via prefiks /wt/): token dari `window.name` ("smartwms-wt:<token>",
+  dipasang tombol "Isi di Web Tracking") atau ditempel manual; buka form /suratjalan di iframe (origin sama, WT tidak
+  mengirim X-Frame-Options) → isi berurutan dengan menunggu postback async (PageRequestManager endRequest) atau penuh
+  (load iframe): Tipe MTSI → Dikirim Dari → kode aset (cari kosong lalu centang sekaligus; sisanya per kode) → Dikirim ke
+  (kode tujuan yang ada persis di daftar dipilih langsung, mis. R7AP/G028DL; selain itu TOKO + combobox toko: TextBox +
+  HiddenField = indeks <li>) → Dibawa Oleh → NIK & Nama. Submit tidak ditekan (disorot oranye). alert() WT di bingkai
+  dicatat ke bar. Setelah Submit, nomor SJ WT dibaca dari reportsTemp/SJ-…pdf → tombol Salin nomor.
+- Halaman Antrian SJ WT: panel pasang bookmarklet (seret ke bookmark bar; href javascript: dipasang lewat ref karena React
+  memblokirnya), tombol "Isi di Web Tracking ↗" (jendela dibuka saat klik agar tidak diblokir, lalu diberi nama & alamat),
+  "Salin kode paket" untuk buka manual.
+[VERIFIKASI] Tiruan halaman WT (e2e/wtmock: WebForms-like, UpdatePanel async, modal datagrid, combobox toko, Submit →
+iframe PDF). wtisi.js 23/23: migrasi 0019, bookmarklet, tab baru + window.name, terisi 3/3 (GA campuran, TOKO→T7LO indeks
+1, GA, NIK/nama master), Submit tidak otomatis, nomor SJ-000577/GA/G801/XII/2026 terbaca, WT menerima isian lengkap,
+buka manual + tempel kode, kode tidak ketemu dilaporkan, G028DL langsung + CGA1, DEV→GA + NIK 0 + nama tanpa angka,
+R7AP langsung, token salah, Tutup, klik 2x, kedaluwarsa, cb tidak valid. Regresi antrianwt 16/16, pembawa 13/13 (fixture
+disesuaikan: tidak ada isi awal lagi), fix123 11/11, konflik-fix 19/19, regresi10n 12/12. Vitest 118/118, tsc 0 error.
+Belum diuji di Web Tracking asli (tidak terjangkau dari sandbox).

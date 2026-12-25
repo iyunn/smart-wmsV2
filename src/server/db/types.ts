@@ -262,6 +262,15 @@ export interface Pembawa {
   updated_at: Generated<Timestamp>;
 }
 
+export interface WtTugas {
+  dibuat_at: Generated<Timestamp>;
+  dibuat_oleh: string;
+  dipakai_at: Timestamp | null;
+  kedaluwarsa_at: Timestamp;
+  payload: unknown;
+  token: string;
+}
+
 export interface SjTujuan {
   created_at: Generated<Timestamp | null>;
   id: Generated<string>;
@@ -454,6 +463,7 @@ export interface DB {
   fisik_at_lebih: FisikAtLebih;
   pembawa: Pembawa;
   so_at_lebih: SoAtLebih;
+  wt_tugas: WtTugas;
   so_item: SoItem;
   so_sesi: SoSesi;
   staging_area: StagingArea;

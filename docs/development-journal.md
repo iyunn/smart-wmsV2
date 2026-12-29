@@ -5139,3 +5139,9 @@ gagal sama persis di kode sebelum revisi (tes usang / butuh data yang tidak ada 
 A Submit → B mengisi sendiri ±2,5 dtk; C naik; SJ tiap toko hanya kodenya; D Ambil alih → kode C ditawarkan dihapus, C
 tidak bisa Submit; tab antre ditutup keluar antrean; lapis 3 tetap). wtisi 32/32 (skenario 3: antre → Ambil alih),
 wtdobel 27/27, wtkode 3/3, antrianwt 17/17, cari30 21/21. Vitest 152/152, tsc 0 error.
+
+### 30 Des 2026 — Tombol bersihkan pencarian (Antrian SJ WT & Meja Mutasi)
+- Komponen `KotakCari`: tombol × muncul hanya bila ada teks, Esc juga mengosongkan, fokus tetap di kotak. aria-label
+  tombol "Bersihkan" (bukan "Hapus pencarian" — mengandung "cari" sehingga getByLabel("Cari") jadi dua elemen).
+[VERIFIKASI] bersih30.js 11/11 (× tersembunyi/tampil, klik × & Esc mengosongkan, daftar kembali, fokus tetap, label
+unik), cari30 21/21, antrianwt 17/17, meja11e 25/25, tsc 0 error; tangkapan layar kedua kotak dicek.

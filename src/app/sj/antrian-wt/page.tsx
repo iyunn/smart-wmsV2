@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
+import KotakCari from "@/components/KotakCari";
 import type { ItemAntrian, PaketWT } from "@/lib/antrianWT";
 import { cocokCari } from "@/lib/cariTeks";
 import { normalisasiNomorWT } from "@/lib/antrianWT";
@@ -95,8 +96,8 @@ export default function AntrianWTPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari apa saja: keterangan, kode, No SJ, toko…" aria-label="Cari paket"
-                className="w-64 rounded-xl border border-line bg-field px-3 py-1.5 text-[12px] text-body focus:outline-none focus:border-accent/50" />
+              <KotakCari value={cari} onChange={setCari} placeholder="Cari apa saja: keterangan, kode, No SJ, toko…" ariaLabel="Cari paket"
+                className="w-64" inputClassName="rounded-xl border border-line bg-field py-1.5 text-[12px] text-body focus:outline-none focus:border-accent/50" />
               <button onClick={load} className="rounded-xl border border-line px-3 py-1.5 text-[12px] font-semibold text-body hover:bg-field">Muat ulang</button>
             </div>
           </div>

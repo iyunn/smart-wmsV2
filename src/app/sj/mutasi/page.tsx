@@ -10,6 +10,7 @@ import { cocokCari } from "@/lib/cariTeks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
+import KotakCari from "@/components/KotakCari";
 import type { BarisDiagnosa, Diagnosa, Saran, SaranAlasan, SaranTanda, StatusDiagnosa } from "@/lib/mutasiSaran";
 import { FISIK_LABEL, type FisikStatus } from "@/lib/fisik";
 import OracleEkspor, { type UsulanOracle } from "@/components/mutasi/OracleEkspor";
@@ -234,8 +235,8 @@ export default function MejaMutasiPage() {
                 </button>
               ))}
             </div>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari apa saja: keterangan, kode, SJ, toko…" aria-label="Cari"
-              className="ml-auto w-72 rounded-lg border border-line-strong bg-field px-3 py-2 text-[13px] text-body placeholder:text-dim" />
+            <KotakCari value={search} onChange={setSearch} placeholder="Cari apa saja: keterangan, kode, SJ, toko…" ariaLabel="Cari"
+              className="ml-auto w-72" inputClassName="rounded-lg border border-line-strong bg-field py-2 text-[13px] text-body placeholder:text-dim" />
           </div>
 
           {!data ? (

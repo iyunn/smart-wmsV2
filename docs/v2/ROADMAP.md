@@ -647,6 +647,7 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
 - 11j ✅ Antre otomatis pengisi WT: tab ke-2 dst. tidak ditolak tetapi antre (urutan klik bookmarklet); begitu tab yang
   mengisi mendapat nomor SJ / ditutup, tab terdepan mengisi sendiri. Judul tab menandai status (⏳ antre · ▶ mengisi ·
   ✅ siap Submit · ✓ nomor). Ambil alih tetap tersedia lewat tombol di bar (dengan konfirmasi).
+- Revisi 30 Des: tombol × (Bersihkan) + Esc di kotak cari Antrian SJ WT & Meja Mutasi (`src/components/KotakCari.tsx`).
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

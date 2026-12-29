@@ -83,7 +83,11 @@ const BATAS_CATAT_MS = 12 * 60 * 60 * 1000;
  * nomor SJ WT dicatat ke item paket (sama dengan "Catat nomor" manual → Mutasi WT tercentang).
  * Idempoten untuk nomor yang sama; tiket yang sudah mencatat nomor lain ditolak.
  */
-export async function selesaiTugasWT(token: string, nomorMasuk: string) {
+/**
+ * @param kodeTerkirim 11i: kode yang BENAR-BENAR ada di Daftar List Alat saat Submit (dibaca bookmarklet). Bila diberikan,
+ *   nomor hanya dicatat ke item paket dengan kode itu — item paket yang tidak ikut terkirim tetap di antrean.
+ */
+export async function selesaiTugasWT(token: string, nomorMasuk: string, kodeTerkirim?: string[]) {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw new AntrianWTError("Kode paket tidak dikenal.", 404);
   const nomor = normalisasiNomorWT(nomorMasuk);
   if (!nomor) throw new AntrianWTError("Format nomor SJ Web Tracking tidak dikenal.");
@@ -94,7 +98,13 @@ export async function selesaiTugasWT(token: string, nomorMasuk: string) {
   }
   if (t.nomor && t.nomor !== nomor) throw new AntrianWTError(`Paket ini sudah tercatat dengan nomor ${t.nomor}.`, 409);
   const p = (typeof t.payload === "string" ? JSON.parse(t.payload) : t.payload) as WTPayload;
-  const r = await catatNomorWT(p.item_ids, nomor, `${t.dibuat_oleh} (otomatis WT)`);
+  let ids = p.item_ids;
+  if (kodeTerkirim && kodeTerkirim.length) {
+    const set = new Set(kodeTerkirim.map((k) => k.trim().toUpperCase()));
+    ids = p.item_ids.filter((_, i) => set.has(String(p.kode[i] ?? "").trim().toUpperCase()));
+    if (!ids.length) throw new AntrianWTError("Tidak ada kode paket ini di SJ yang terkirim — catat manual di Antrian SJ WT.", 409);
+  }
+  const r = await catatNomorWT(ids, nomor, `${t.dibuat_oleh} (otomatis WT)`);
   await db.updateTable("wt_tugas").set({ nomor, selesai_at: new Date() }).where("token", "=", token).execute();
   return r;
 }

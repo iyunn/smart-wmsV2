@@ -634,6 +634,16 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   Batalkan nomor dihapus; item bernomor SJ WT terkunci (Rekap: Mutasi WT & kode; Edit SJ: kode/AT/buang item; hapus SJ).
 - 11h ✅ (kode) Keterangan item SJ → kolom keterangan tiap baris "Daftar List Alat" WT (apa adanya, kosong dibiarkan,
   dirapikan & tanpa karakter yang ditolak ASP.NET, maks. 100 karakter + peringatan karena batas WT tidak diketahui).
+- 11i ✅ (bug 30 Des) Tabrakan dua tab: "Daftar List Alat" WT disimpan di server per sesi login → dua paket diisi
+  bersamaan di satu browser saling tercampur (kode paket A ikut ke SJ toko B). Bookmarklet: kunci satu paket per
+  browser (localStorage + detak, "Ambil alih" dengan konfirmasi; tab yang diambil alih tidak bisa Submit), cek kode
+  asing di daftar sebelum mengisi (tawarkan hapus via Delete WT), cek saat Submit (daftar = persis kode paket, Dikirim
+  Dari / ke / Toko tidak berubah; diblokir, bisa dilanjutkan dengan konfirmasi), nomor dicatat hanya ke kode paket
+  yang benar-benar terkirim (`/api/wt/selesai?kode=`).
+- Revisi 30 Des (ikut rilis 11i): pencarian SEMUA kolom (mengandung, tanpa beda huruf besar/kecil & spasi ganda —
+  `src/lib/cariTeks.ts`) di Antrian SJ WT (paket, perlu tujuan, tab "Sudah dibuat" dicari di server lewat
+  `/api/sj/antrian-wt/riwayat?cari=`) dan Meja Mutasi (termasuk keterangan, kode saran/pilihan + deskripsi DAT, usulan
+  Oracle). Rekap Alokasi: filter Belum Oracle / Belum Keduanya memakai status yang sama dengan badge "✓ Dimutasi".
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

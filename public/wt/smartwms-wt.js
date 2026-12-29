@@ -14,6 +14,15 @@
  * ctl00$bottomx$ddldikirimke, combobox bottomx_ctoko2 (TextBox + HiddenField = indeks <li>), ctl00$bottomx$ddldibawaoleh,
  * ctl00$bottomx$txtnik, ctl00$bottomx$txtnama, ctl00$bottomx$btnsimpan.
  *
+ * Tahap 11i — tabrakan antar tab (bug 30 Des): Web Tracking menyimpan "Daftar List Alat" sementara di SERVER per sesi
+ * login, bukan per tab → dua paket diisi bersamaan di satu browser saling menambah kode ke daftar yang sama (kode paket A
+ * ikut ke SJ toko B). Pengaman:
+ *   1. kunci per browser (localStorage asal WT + detak 5 dtk, basi 90 dtk): hanya satu tab yang boleh mengisi; tab lain menunggu /
+ *      "Ambil alih" (detak berhenti > 90 dtk = tab lama tertutup → bebas);
+ *   2. sebelum mengisi: kode di daftar yang bukan milik paket → berhenti, bisa dihapus (tombol Delete WT);
+ *   3. saat Submit diklik: daftar harus PERSIS kode paket + Dikirim Dari / Dikirim ke / Toko tidak berubah, selain itu
+ *      Submit diblokir (bisa dilanjutkan dengan konfirmasi); nomor hanya dicatat ke kode yang benar-benar terkirim.
+ *
  * Tahap 11h — keterangan item SJ SmartWMS diisi ke kolom keterangan tiap baris "Daftar List Alat" (apa adanya; kosong
  * dibiarkan kosong; maks. 100 karakter — batas WT tidak diketahui).
  *
@@ -67,6 +76,7 @@
   function status(teks, warna) { var s = $("status"); s.textContent = teks; s.style.color = warna || "#e2e8f0"; }
   function cegahTinggal(e) { e.preventDefault(); e.returnValue = "Submit Web Tracking sedang diproses — jangan refresh / tutup halaman ini."; return e.returnValue; }
   function tutup() {
+    lepasKunci();
     window.removeEventListener("beforeunload", cegahTinggal);
     if (pantau) clearInterval(pantau);
     bar.remove(); fr.remove(); tirai.remove(); document.documentElement.style.overflow = overflowLama;
@@ -100,6 +110,98 @@
   var tidur = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var alertTerakhir = "";
 
+  // ── 11i: kunci per browser ──────────────────────────────────────────────────
+  // BASI 90 dtk: Chrome bisa memperlambat timer tab latar sampai ±1×/menit — jangan sampai tab yang masih terbuka
+  // dianggap tertutup. Kunci yang masih segar selalu bisa diambil alih lewat konfirmasi.
+  var KUNCI = "smartwms-wt-kunci", DETAK_MS = 5000, BASI_MS = 90000;
+  var punyaKunci = false, detak = null, diambilAlih = false;
+  function bacaKunci() { try { return JSON.parse(localStorage.getItem(KUNCI) || "null"); } catch (e) { return null; } }
+  function tulisKunci(k) { try { localStorage.setItem(KUNCI, JSON.stringify(k)); return true; } catch (e) { return false; } }
+  function kunciLain() {
+    var k = bacaKunci();
+    if (!k || k.token === TOKEN || Date.now() - (k.hb || 0) > BASI_MS) return null;
+    return k;
+  }
+  function ambilKunci(judul) {
+    if (!tulisKunci({ token: TOKEN, judul: judul, sejak: Date.now(), hb: Date.now() })) return;   // localStorage mati → lapis 2 & 3 tetap jaga
+    punyaKunci = true;
+    if (detak) clearInterval(detak);
+    detak = setInterval(function () {
+      var k = bacaKunci();
+      if (!k || k.token !== TOKEN) {                       // tab lain mengambil alih
+        clearInterval(detak); detak = null; punyaKunci = false;
+        if (!nomorWT && !kirim) {
+          diambilAlih = true;
+          status("⛔ Tab lain mengambil alih pengisian" + (k && k.judul ? " (" + k.judul + ")" : "") + " — form ini TIDAK boleh di-Submit (daftar alat Web Tracking dipakai bersama). Klik Tutup.", "#fca5a5");
+        }
+        return;
+      }
+      k.hb = Date.now(); tulisKunci(k);
+    }, DETAK_MS);
+  }
+  function lepasKunci() {
+    if (detak) { clearInterval(detak); detak = null; }
+    var k = bacaKunci();
+    if (punyaKunci && k && k.token === TOKEN) { try { localStorage.removeItem(KUNCI); } catch (e) { /* abaikan */ } }
+    punyaKunci = false;
+  }
+  window.addEventListener("pagehide", function () { if (!kirim) lepasKunci(); });
+
+  // ── 11i: isi daftar alat vs paket ───────────────────────────────────────────
+  var PAKET = null;   // { kode: [...], dari, ke, toko }  — diisi setelah form terisi
+  function bandingDaftar() {
+    var ada = daftarDiForm(), mau = (PAKET && PAKET.kode) || [];
+    return {
+      asing: ada.filter(function (k) { return mau.indexOf(k) < 0; }),
+      kurang: mau.filter(function (k) { return ada.indexOf(k) < 0; }),
+      ada: ada,
+    };
+  }
+  function cekKepala() {
+    if (!PAKET) return [];
+    var beda = [];
+    var d = el(N.dari), k = el(N.ke), tb = D().getElementById("bottomx_ctoko2_ctoko2_TextBox");
+    if (d && PAKET.dari && d.value !== PAKET.dari) beda.push("Dikirim Dari");
+    if (k && PAKET.ke && (k.options[k.selectedIndex] || {}).text && k.options[k.selectedIndex].text.trim().toUpperCase() !== PAKET.ke.toUpperCase()) beda.push("Dikirim ke");
+    if (PAKET.toko && tb && tb.value.trim() !== PAKET.toko) beda.push("Toko");
+    return beda;
+  }
+  /** Dipanggil saat Submit diklik. true = boleh lanjut. */
+  function bolehSubmit() {
+    var kk = bacaKunci();
+    if (punyaKunci && (!kk || kk.token !== TOKEN)) diambilAlih = true;   // cek seketika, tidak menunggu detak
+    if (diambilAlih) {
+      status("⛔ Tab lain sedang mengisi paket lain — Submit di tab ini diblokir. Klik Tutup, lalu isi ulang setelah paket itu selesai.", "#fca5a5");
+      return false;
+    }
+    if (!PAKET) return true;   // pengisian gagal di tengah → user mengisi manual; tidak ada patokan
+    var b = bandingDaftar(), kepala = cekKepala();
+    if (!b.asing.length && !b.kurang.length && !kepala.length) return true;
+    var pesan = "⚠ Isi form TIDAK sama dengan paket SmartWMS ini:\n" +
+      (b.asing.length ? "\n• Kode BUKAN milik paket ini: " + b.asing.join(", ") + "\n  (kemungkinan dari tab / paket lain — daftar alat Web Tracking dipakai bersama)" : "") +
+      (b.kurang.length ? "\n• Kode paket yang TIDAK ada di daftar: " + b.kurang.join(", ") : "") +
+      (kepala.length ? "\n• Berubah dari isian SmartWMS: " + kepala.join(", ") : "") +
+      "\n\nYang disarankan: klik Batal, perbaiki dulu (hapus baris asing dengan Delete / tambahkan yang kurang).\n" +
+      "OK = tetap Submit apa adanya (nomor hanya dicatat ke kode paket yang ikut terkirim).";
+    status("⛔ Isi form tidak sama dengan paket — " + [b.asing.length ? "kode asing: " + b.asing.join(", ") : "", b.kurang.length ? "kurang: " + b.kurang.join(", ") : "", kepala.length ? "berubah: " + kepala.join(", ") : ""].filter(Boolean).join(" · "), "#fca5a5");
+    return confirm(pesan);
+  }
+  async function hapusAsing(kodes) {
+    for (var i = 0; i < 40; i++) {
+      var asing = daftarDiForm().filter(function (k) { return kodes.indexOf(k) < 0; });
+      if (!asing.length) return;
+      var t = D().getElementById("bodyx_listalat"), a = null;
+      Array.prototype.some.call(t.querySelectorAll("tr.rows"), function (tr) {
+        var k = ((tr.cells[1] && tr.cells[1].textContent) || "").trim().toUpperCase();
+        if (k !== asing[0]) return false;
+        a = tr.querySelector("a, input[type=submit], input[type=button]"); return true;
+      });
+      if (!a) throw new Error("Tombol Delete untuk " + asing[0] + " tidak ditemukan — hapus manual.");
+      status("Menghapus " + asing[0] + " dari daftar alat…");
+      await postback(function () { a.click(); });
+    }
+  }
+
   function pasangPenjaga() {
     // alert()/confirm() WT di dalam bingkai akan membekukan proses → dicatat saja.
     try {
@@ -129,6 +231,7 @@
           (kirim.dijawab ? " Web Tracking menjawab tanpa nomor SJ: cek daftar SJ WT, lalu \"Buka kunci Submit\" bila memang belum terbentuk." : " Tunggu jawaban Web Tracking."), "#fca5a5");
         return;
       }
+      if (!bolehSubmit()) { blok(e); return; }   // 11i: daftar alat / kepala tidak sama dengan paket
       mulaiKirim(); // klik pertama diteruskan ke Web Tracking
     }, true);
     w.addEventListener("submit", function (e) {
@@ -136,8 +239,10 @@
       if (kirim || nomorWT) blok(e);                   // Enter / submit lain selama diproses
     }, true);
   }
+  var kodeTerkirim = null;
   function mulaiKirim() {
     kirim = { mulai: Date.now(), diblok: 0, dijawab: false };
+    try { kodeTerkirim = daftarDiForm(); } catch (e) { kodeTerkirim = null; }
     lepasSatu = true; setTimeout(function () { lepasSatu = false; }, 1500);
     window.addEventListener("beforeunload", cegahTinggal);
     tirai.style.display = "flex";
@@ -169,6 +274,7 @@
   function dapatNomor(n) {
     if (nomorWT) return;
     nomorWT = n;
+    lepasKunci();   // 11i: daftar alat WT kosong lagi setelah SJ terbentuk → tab lain boleh mengisi
     if (pantau) { clearInterval(pantau); pantau = null; }
     window.removeEventListener("beforeunload", cegahTinggal);
     tirai.style.display = "none"; $("buka").style.display = "none";
@@ -349,7 +455,8 @@
   async function catatKeSmartWMS(n) {
     status("SJ Web Tracking dibuat: " + n + " — mencatat ke SmartWMS…", "#93c5fd");
     try {
-      var r = await jsonp(BASE + "/api/wt/selesai?token=" + encodeURIComponent(TOKEN) + "&nomor=" + encodeURIComponent(n));
+      var r = await jsonp(BASE + "/api/wt/selesai?token=" + encodeURIComponent(TOKEN) + "&nomor=" + encodeURIComponent(n) +
+        (kodeTerkirim && kodeTerkirim.length ? "&kode=" + encodeURIComponent(kodeTerkirim.join(",")) : ""));
       if (r && !r.error) {
         status("✓ " + n + " dibuat & tercatat di SmartWMS (" + r.jumlah + " item, Mutasi WT tercentang). Klik Tutup.", "#86efac");
         return;
@@ -390,6 +497,16 @@
       if (!lanjut) { tutup(); return; }
     }
 
+    // 11i: hanya satu tab per browser yang boleh mengisi (daftar alat WT dipakai bersama per sesi)
+    var lain = kunciLain();
+    if (lain) {
+      var ambil = confirm("⛔ Tab lain sedang mengisi paket \"" + (lain.judul || "?") + "\" sejak " + jam(lain.sejak) + ".\n\n" +
+        "Daftar List Alat di Web Tracking dipakai bersama oleh semua tab — mengisi dua paket sekaligus membuat kode tercampur ke SJ yang salah.\n\n" +
+        "Selesaikan (Submit) atau Tutup pengisi di tab itu dulu.\n\nOK = ambil alih sekarang (tab itu tidak bisa Submit lagi) · Batal = tutup pengisi ini.");
+      if (!ambil) { tutup(); return; }
+    }
+    ambilKunci(p.judul || "");
+
     status("Membuka form Surat Jalan…");
     document.body.appendChild(fr);
     var muat = tungguMuat(); fr.src = FORM_URL; await muat;
@@ -400,7 +517,19 @@
     status("Dikirim Dari: " + p.dikirim_dari_label + "…");
     await pilih(N.dari, nilaiSama(p.dikirim_dari), "Dikirim Dari");
 
-    var hilang = await tambahKode(p.kode.map(function (k) { return String(k).trim().toUpperCase(); }));
+    var kodePaket = p.kode.map(function (k) { return String(k).trim().toUpperCase(); });
+    // 11i: daftar alat sudah berisi kode lain (sisa tab / paket lain yang belum di-Submit)?
+    var asingAwal = daftarDiForm().filter(function (k) { return kodePaket.indexOf(k) < 0; });
+    if (asingAwal.length) {
+      status("⚠ Daftar alat Web Tracking sudah berisi " + asingAwal.length + " kode lain: " + asingAwal.join(", "), "#fbbf24");
+      var hapus = confirm("⚠ Daftar List Alat di Web Tracking SUDAH berisi " + asingAwal.length + " kode yang bukan milik paket ini:\n" + asingAwal.join(", ") + "\n\n" +
+        "Biasanya sisa dari tab / paket lain yang belum di-Submit (daftar alat dipakai bersama per login).\n" +
+        "Kalau paket itu masih mau di-Submit di tab lain, klik Batal dan selesaikan dulu paket itu.\n\n" +
+        "OK = hapus kode-kode itu dari daftar lalu lanjut · Batal = berhenti.");
+      if (!hapus) throw new Error("Dihentikan: daftar alat berisi kode paket lain (" + asingAwal.join(", ") + ")");
+      await hapusAsing(kodePaket);
+    }
+    var hilang = await tambahKode(kodePaket);
 
     // Dikirim ke: kode tujuan yang ada persis di daftar dipilih langsung (mis. R7AP, G028DL); selain itu TOKO + toko.
     var langsung = p.toko && opsi(N.ke, teksSama(p.toko));
@@ -423,8 +552,14 @@
     var kodeBesar = p.kode.map(function (k) { return String(k).trim().toUpperCase(); });
     var nKet = isiKeterangan(kodeBesar, p.keterangan);
 
+    PAKET = { kode: kodePaket, dari: p.dikirim_dari, ke: ke, toko: tokoTeks };
+    var sisaAsing = bandingDaftar().asing;   // tab lain menambah kode selama mengisi?
     selesaiIsi = true; sibuk = false;
     sorotSubmit();
+    if (sisaAsing.length) {
+      status("⛔ Daftar alat berisi kode bukan milik paket ini: " + sisaAsing.join(", ") + " — hapus dengan Delete sebelum Submit (Submit diperiksa).", "#fca5a5");
+      return;
+    }
     var catatan = hilang.length ? " ⚠ " + hilang.length + " kode TIDAK ketemu di Web Tracking: " + hilang.join(", ") + " — cek / tambah manual." : "";
     var potong = (p.keterangan_terpotong || []);
     if (potong.length) catatan += " ⚠ Keterangan " + potong.join(", ") + " dipotong (maks. 100 karakter) — cek.";

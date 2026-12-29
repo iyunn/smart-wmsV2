@@ -6,6 +6,7 @@
 //   Tab "Siap mutasi Oracle": salin kode aset & kode tujuan, centang Oracle ✓ setelah selesai.
 // Tahap 2 (lembar Oracle lengkap: Units, Expense Account, Location) menyusul.
 
+import { cocokCari } from "@/lib/cariTeks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
@@ -100,11 +101,16 @@ export default function MejaMutasiPage() {
 
   const asetOf = useCallback((k: string) => (data?.aset[k] ?? asetExtra[k]), [data, asetExtra]);
 
-  const match = useCallback((it: Item) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [it.no_sj, it.tujuan_kode, it.tujuan_nama, it.jenis, it.merk, it.serial_number, it.kode_asset].some((v) => v.toLowerCase().includes(q));
-  }, [search]);
+  // Cari semua kolom (catatan user 30 Des): SJ, tanggal, tujuan, jenis, merk, SN, KETERANGAN, kode (tersimpan / dipilih /
+  // saran) + deskripsi & gudang DAT-nya, usulan Oracle (toko / dept / sub coce).
+  const match = useCallback((it: Item | PerluItem) => {
+    if (!search.trim()) return true;
+    const kode = [it.kode_asset, pilihan[it.item_id], "saran" in it ? it.saran.kode_asset : null].filter(Boolean) as string[];
+    const aset = kode.map((k) => asetOf(k)).filter(Boolean).map((a) => [a!.deskripsi, a!.gudang, a!.jenis, a!.merk]);
+    const o = it.oracle;
+    return cocokCari(search, [it.no_sj, it.tanggal, it.tujuan_kode, it.tujuan_nama, it.jenis, it.merk, it.serial_number, it.keterangan,
+      kode, aset, o ? [o.tujuan, o.toko, o.dept, o.sub, o.sub_dat] : null]);
+  }, [search, pilihan, asetOf]);
 
   const perlu = useMemo(() => (data?.perlu_kode ?? []).filter(match), [data, match]);
   const siap = useMemo(() => (data?.siap_oracle ?? []).filter(match), [data, match]);
@@ -228,7 +234,7 @@ export default function MejaMutasiPage() {
                 </button>
               ))}
             </div>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari SJ, toko, jenis, SN, kode…" aria-label="Cari"
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari apa saja: keterangan, kode, SJ, toko…" aria-label="Cari"
               className="ml-auto w-72 rounded-lg border border-line-strong bg-field px-3 py-2 text-[13px] text-body placeholder:text-dim" />
           </div>
 

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import type { ItemAntrian, PaketWT } from "@/lib/antrianWT";
+import { cocokCari } from "@/lib/cariTeks";
 import { normalisasiNomorWT } from "@/lib/antrianWT";
 import { WT_KETERANGAN_MAKS, WT_TIPE_MUTASI, keteranganWT } from "@/lib/webTracking";
 import { copyText } from "@/lib/clipboard";
@@ -20,6 +21,9 @@ type SubmitTertunda = { oleh: string; submit_at: string; submit_n: number };
 type Paket = PaketWT & { submit_tertunda?: SubmitTertunda | null };
 interface Data { paket: Paket[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number; wt_url: string }
 
+/** Semua nilai item yang bisa dicari. */
+const nilaiItem = (i: ItemAntrian) => [i.kode_asset, i.no_sj, i.tanggal, i.jenis, i.merk, i.serial_number, i.keterangan, i.pembawa,
+  i.tujuan_kode, i.tujuan_nama, i.wt_tujuan, i.cga_lpp, i.cga_dat];
 const CGA_KELAS: Record<string, string> = { CGA1: "text-[var(--cga1)]", CGA2: "text-[var(--cga2)]", CGA3: "text-[var(--cga3)]" };
 
 export default function AntrianWTPage() {
@@ -54,11 +58,26 @@ export default function AntrianWTPage() {
     } finally { setBusy(false); }
   };
 
-  const paket = useMemo(() => {
-    const q = cari.trim().toLowerCase();
-    return (data?.paket ?? []).filter((p) => !q || [p.tujuan_kode, p.tujuan_nama, p.pembawa.teks, ...p.items.map((i) => `${i.kode_asset} ${i.no_sj} ${i.jenis} ${i.merk}`)]
-      .some((v) => v.toLowerCase().includes(q)));
-  }, [data, cari]);
+  // Cari semua kolom (catatan user 30 Des): paket cocok bila tujuan / pembawa / isian WT-nya, atau salah satu item-nya
+  // (kode, No SJ, tanggal, jenis, merk, SN, KETERANGAN, lokasi) mengandung teks yang dicari.
+  const paket = useMemo(() => (data?.paket ?? []).filter((p) => cocokCari(cari, [
+    p.tujuan_kode, p.tujuan_nama, p.dikirim_ke, p.toko, p.dikirim_dari, p.pembawa.teks, p.pembawa.departemen, p.pembawa.nama, p.pembawa.nik,
+    p.items.map(nilaiItem),
+  ])), [data, cari]);
+  const perluTujuan = useMemo(() => (data?.perlu_tujuan ?? []).filter((r) => cocokCari(cari, [nilaiItem(r), r.saran])), [data, cari]);
+  // Tab "Sudah dibuat": dicari di server (semua riwayat, bukan hanya 60 terakhir yang dimuat).
+  const [riwayatCari, setRiwayatCari] = useState<{ q: string; rows: Riwayat[] } | null>(null);
+  useEffect(() => {
+    const q = cari.trim();
+    if (tab !== "riwayat" || !q) { setRiwayatCari(null); return; }
+    const t = setTimeout(async () => {
+      const res = await fetch(`/api/sj/antrian-wt/riwayat?cari=${encodeURIComponent(q)}`, { cache: "no-store" });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) setRiwayatCari({ q, rows: j.riwayat ?? [] });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [cari, tab]);
+  const riwayat = cari.trim() ? (riwayatCari?.q === cari.trim() ? riwayatCari.rows : null) : (data?.riwayat ?? []);
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-heading">
@@ -76,7 +95,7 @@ export default function AntrianWTPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari tujuan, pembawa, kode, No SJ…" aria-label="Cari paket"
+              <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari apa saja: keterangan, kode, No SJ, toko…" aria-label="Cari paket"
                 className="w-64 rounded-xl border border-line bg-field px-3 py-1.5 text-[12px] text-body focus:outline-none focus:border-accent/50" />
               <button onClick={load} className="rounded-xl border border-line px-3 py-1.5 text-[12px] font-semibold text-body hover:bg-field">Muat ulang</button>
             </div>
@@ -85,7 +104,7 @@ export default function AntrianWTPage() {
           {data && (
             <div className="mb-4 flex flex-wrap gap-2" role="tablist">
               {([["antrian", `Antrian · ${data.total_item} item · ${data.paket.length} SJ WT${data.perlu_tujuan.length ? ` · ${data.perlu_tujuan.length} perlu tujuan` : ""}`],
-                 ["riwayat", `Sudah dibuat · ${data.riwayat.length}`]] as const).map(([id, label]) => (
+                 ["riwayat", `Sudah dibuat · ${cari.trim() && riwayat ? `${riwayat.length} cocok` : data.riwayat.length}`]] as const).map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                   className={`rounded-lg border px-3 py-1.5 text-[12px] font-semibold ${tab === id ? "border-brand-500/50 bg-brand-50 text-brand-700" : "border-line text-muted hover:text-body"}`}>{label}</button>
               ))}
@@ -98,11 +117,11 @@ export default function AntrianWTPage() {
           {notice && <p role="status" className="mb-3 rounded-xl border border-success/30 bg-success-50 px-4 py-2.5 text-[13px] text-success-700">{notice}</p>}
 
           {!data ? <p className="py-10 text-center text-[13px] text-dim">Memuat…</p> : tab === "riwayat" ? (
-            <RiwayatWT rows={data.riwayat} />
+            riwayat === null ? <p className="py-10 text-center text-[13px] text-dim">Mencari…</p> : <RiwayatWT rows={riwayat} dicari={!!cari.trim()} />
           ) : (
             <>
-              {data.perlu_tujuan.length > 0 && (
-                <PerluTujuan rows={data.perlu_tujuan} busy={busy} onSimpan={async (ids, kode) => {
+              {perluTujuan.length > 0 && (
+                <PerluTujuan rows={perluTujuan} busy={busy} onSimpan={async (ids, kode) => {
                   const j = await kirim({ aksi: "tujuan", item_ids: ids, kode });
                   if (j) { setNotice(`Tujuan WT ${kode.toUpperCase()} dipasang ke ${j.diubah} item.`); await load(); }
                 }} />
@@ -289,8 +308,8 @@ function PerluTujuan({ rows, busy, onSimpan }: { rows: Perlu[]; busy: boolean; o
 }
 
 // 11f: tanpa tombol Batalkan — SJ WT yang sudah terbentuk hanya bisa dihapus Head Office, catatannya permanen.
-function RiwayatWT({ rows }: { rows: Riwayat[] }) {
-  if (rows.length === 0) return <p className="rounded-2xl border border-line bg-panel py-10 text-center text-[13px] text-dim">Belum ada nomor SJ Web Tracking yang dicatat.</p>;
+function RiwayatWT({ rows, dicari }: { rows: Riwayat[]; dicari?: boolean }) {
+  if (rows.length === 0) return <p className="rounded-2xl border border-line bg-panel py-10 text-center text-[13px] text-dim">{dicari ? "Tidak ada SJ Web Tracking yang cocok dengan pencarian." : "Belum ada nomor SJ Web Tracking yang dicatat."}</p>;
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-panel" data-testid="riwayat-wt">
       <table className="w-full text-[12px]">

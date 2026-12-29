@@ -12,7 +12,9 @@ export async function GET(req: Request) {
     headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
   });
   try {
-    return js(await selesaiTugasWT(u.searchParams.get("token") ?? "", u.searchParams.get("nomor") ?? ""));
+    // 11i: &kode=K1,K2 — kode yang benar-benar terkirim (opsional; bookmarklet lama tidak mengirimnya)
+    const kode = (u.searchParams.get("kode") ?? "").split(",").map((k) => k.trim()).filter((k) => /^[A-Za-z0-9.\-]{3,30}$/.test(k)).slice(0, 40);
+    return js(await selesaiTugasWT(u.searchParams.get("token") ?? "", u.searchParams.get("nomor") ?? "", kode.length ? kode : undefined));
   } catch (err) {
     if (err instanceof AntrianWTError) return js({ error: err.message });
     return js({ error: "SmartWMS gagal mencatat nomor." });

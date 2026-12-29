@@ -863,7 +863,13 @@ export default function SJReportPage() {
       result = result.filter(it => {
         if (!it.is_aktiva) return false;  // non-AT tidak masuk review mutasi
         const override = allocOverride[it.item_id];
-        const oracleOn = override ? override.mutasi_oracle : it.mutasi_oracle;
+        // Bug 30 Des: "Belum Oracle" dulu hanya melihat centang, sedangkan badge "✓ Dimutasi" juga menyala bila kode sudah
+        // hilang dari DAT CGA (is_mutated, dihitung server) → item ber-badge Dimutasi ikut muncul. Sekarang memakai status
+        // efektif yang SAMA dengan sel Kode Aset / Mutasi (lihat isMutatedVal di baris tabel). Centang manual tetap dihitung
+        // "sudah" (mis. baru diekspor ke Oracle, menunggu DAT berikutnya — divalidasi saat upload DAT, 12d).
+        const dicentang = override ? override.mutasi_oracle : it.mutasi_oracle;
+        const badgeDimutasi = override ? (override.kode_asset ? it.is_mutated : override.mutasi_oracle) : it.is_mutated;
+        const oracleOn = dicentang || badgeDimutasi;
         const wtOn     = override ? override.mutasi_wt     : it.mutasi_wt;
         switch (mutasiFilter) {
           case "belum_oracle":   return !oracleOn;

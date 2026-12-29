@@ -36,14 +36,26 @@ export async function antrianWT() {
   return { ...kelompokkanAntrian(rows, master, namaTujuan), riwayat, total_item: rows.length };
 }
 
-export async function riwayatWT(limit = 60) {
+/** Teks pencarian (sama seperti normCari di src/lib/cariTeks.ts: huruf kecil, spasi dirapatkan). */
+const normSql = (q: string) => q.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Riwayat nomor SJ WT. Tanpa `cari`: 60 terakhir. Dengan `cari` (catatan user 30 Des): SEMUA riwayat yang salah satu
+ * itemnya mengandung teks itu — nomor WT, No SJ, tanggal, kode, jenis, merk, SN, keterangan, pembawa, tujuan, pencatat.
+ */
+export async function riwayatWT(limit = 60, cari = "") {
+  const q = normSql(cari);
+  const teks = sql`regexp_replace(lower(concat_ws(' ', i.wt_nomor, s.no_sj, s.tanggal::text, i.kode_asset, i.jenis, i.merk, i.serial_number,
+    i.keterangan, s.pembawa, i.wt_tujuan, t.kode, t.nama, i.wt_by)), '\\s+', ' ', 'g')`;
   const r = await sql<{ nomor: string; wt_at: string; wt_by: string; jumlah: number; tujuan: string; kode: string[] }>`
     select i.wt_nomor as nomor, max(i.wt_at) as wt_at, max(i.wt_by) as wt_by, count(*)::int as jumlah,
            string_agg(distinct coalesce(nullif(i.wt_tujuan, ''), t.kode), ', ') as tujuan,
            array_agg(btrim(i.kode_asset) order by i.kode_asset) as kode
     from surat_jalan_items i join surat_jalan s on s.id = i.sj_id left join sj_tujuan t on t.id = s.tujuan_id
     where i.wt_nomor is not null
-    group by i.wt_nomor order by max(i.wt_at) desc limit ${limit}`.execute(db);
+    group by i.wt_nomor
+    ${q ? sql`having bool_or(strpos(${teks}, ${q}) > 0)` : sql``}
+    order by max(i.wt_at) desc limit ${limit}`.execute(db);
   return r.rows.map((x) => ({ ...x, wt_at: new Date(x.wt_at).toISOString() }));
 }
 

@@ -5081,3 +5081,45 @@ fix123 11/11, konflik-fix 19/19, antrianwt 17/17, oracle12d 14/14, regresi10n 12
 semua aksi tercatat, alarm DAT dari perubahan aturan langsung di database, UI riwayat/pulihkan/alarm). klas13b 25/25,
 klas13a 10/10, oracle12d 14/14, datatomic utuh, oracle12a 37/37, subcoce12c 11/11, meja11e 25/25, meja11g 11/11,
 fix123 11/11, konflik-fix 19/19, antrianwt 17/17, regresi10n 12/12 (s.d. 0026). Vitest 148/148, tsc 0 error.
+
+### 30 Des 2026 — Tahap 11i: tabrakan dua tab pengisi Web Tracking
+- Bug lapangan: dua paket ("Isi di Web Tracking" + bookmarklet) diisi hampir bersamaan di dua tab satu browser →
+  C06.059856 (paket lain) ikut masuk SJ WT tujuan TJUR bersama C06.059965. Akar: WT (ASP.NET) menyimpan "Daftar List
+  Alat" sementara di server per SESI login (cookie), bukan per tab — tombol Pilih di tab mana pun menambah ke daftar
+  yang sama. Bar tab TJUR menulis "Terisi 1/1" (skripnya sendiri hanya menambah 1), baris asing tanpa keterangan.
+  Klaim 11f "dua tab beda paket aman" salah untuk satu browser — dikoreksi ke user.
+- `smartwms-wt.js`: (1) kunci `smartwms-wt-kunci` di localStorage asal WT {token, judul, sejak, hb}, detak 5 dtk,
+  basi 90 dtk (timer tab latar bisa diperlambat Chrome); tab ke-2 ditanya → Batal tutup / OK ambil alih; tab yang
+  diambil alih (detak atau cek seketika saat Submit) tidak bisa Submit. Dilepas di Tutup, nomor didapat, pagehide.
+  (2) Setelah Dikirim Dari dipilih: kode di daftar yang bukan milik paket → konfirmasi hapus (klik Delete WT per baris,
+  postback) atau berhenti. (3) Klik Submit (di handler capture yang sama dengan anti-dobel 11f, sinkron): daftar harus
+  persis kode paket, Dikirim Dari / Dikirim ke / Toko sama seperti diisi; selain itu diblokir + pesan menyebut kode,
+  OK = tetap kirim. (4) kodeTerkirim = isi daftar saat Submit → `/api/wt/selesai?...&kode=`.
+- `wt-tugas.ts` selesaiTugasWT(token, nomor, kodeTerkirim?): hanya item yang kodenya ikut terkirim yang diberi nomor;
+  tidak ada sama sekali → 409. Kode yang tidak ikut tetap di Antrian. Route memvalidasi format & maks. 40 kode.
+  Tanpa `kode` (bookmarklet lama di cache) perilaku lama.
+- Mock WT: daftar alat per sesi (cookie ASP.NET_SessionId) + tombol Delete berfungsi.
+[VERIFIKASI] E2E wtdua.js 15/15 (kunci menolak tab ke-2, ambil alih → tab lama Submit diblokir, kode asing terdeteksi
+& dihapus, SJ TK52 hanya kodenya, item T7LO tetap di antrean, kode manual & toko diubah → Submit diperiksa),
+wtkode.js 3/3, wtisi 32/32 (skenario 3 disesuaikan: kini diminta ambil alih), wtdobel 27/27 (C10 tunggu elemen,
+bukan jeda tetap), antrianwt 17/17, pembawa 13/13. Vitest 148/148, tsc 0 error.
+
+### 30 Des 2026 — Revisi pencarian & filter Belum Oracle (ikut rilis 11i)
+- Antrian SJ WT: pencarian dulu hanya tujuan, pembawa, kode, No SJ, jenis, merk (bukan keterangan) dan hanya daftar
+  paket → "FOLLOW UP SARANA POS RUSAK 2026" tidak ketemu. Kini `cocokCari` (src/lib/cariTeks.ts: NFKD tanpa aksen,
+  huruf kecil, spasi dirapatkan, "mengandung") ke semua kolom paket + item (No SJ, tanggal, kode, jenis, merk, SN,
+  keterangan, pembawa, tujuan, wt_tujuan, lokasi CGA), juga bagian "Perlu tujuan". Tab "Sudah dibuat" dicari di server
+  (`riwayatWT(500, cari)`: having bool_or(strpos(teks dinormalisasi, q) > 0), strpos → % / _ bukan wildcard) supaya
+  tidak terbatas 60 riwayat terakhir; route baru `/api/sj/antrian-wt/riwayat`.
+- Meja Mutasi: sama, ditambah kode tersimpan / dipilih / saran + deskripsi, gudang, jenis, merk DAT-nya + usulan Oracle.
+- Rekap Alokasi bug: filter "Belum Oracle" memakai centang `mutasi_oracle` saja, sedangkan badge "✓ Dimutasi"
+  (is_mutated server: kode SJ keluar sudah hilang dari DAT CGA) → item ber-badge ikut muncul. Kini "sudah" = dicentang
+  ATAU badge Dimutasi (sama dengan sel tabel); centang manual yang menunggu DAT tetap dianggap sudah (divalidasi 12d).
+  Catatan: kartu Dashboard "belum mutasi Oracle" masih menghitung centang saja (belum diubah).
+- Jebakan: `'\\s+'` di template `sql` harus ditulis ganda — `'\s+'` di template literal JS menjadi `'s+'` dan Postgres
+  mengganti huruf "s" (tertangkap E2E: No SJ tidak ketemu).
+[VERIFIKASI] E2E cari30.js 21/21 (FOLLO / spasi ganda / huruf kecil di Antrian & Meja Mutasi, riwayat via server
+termasuk No SJ, "%" bukan wildcard, Belum Oracle: badge DAT tersembunyi, belum dicentang muncul, dicentang menunggu DAT
+tersembunyi, Belum Keduanya). Regresi: antrianwt 17/17, wtisi 32/32, wtdua 15/15, meja11e 25/25, meja11g 11/11,
+oracle12a 37/37, subcoce12c 11/11, rekapkat 21/21, rekapkonf & fix123ui tanpa error. meja.js / fisik.js / chipnonat.js
+gagal sama persis di kode sebelum revisi (tes usang / butuh data yang tidak ada di sandbox). Vitest 152/152, tsc 0 error.

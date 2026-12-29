@@ -90,8 +90,8 @@ export default function AntrianWTPage() {
             <div>
               <h1 className="text-lg font-semibold tracking-tight text-heading">Antrian SJ Web Tracking</h1>
               <p className="mt-0.5 max-w-3xl text-xs text-dim">
-                Barang AT ber-kode dari Surat Jalan keluar yang belum dimutasi di Web Tracking, sudah dikelompokkan per tujuan + pembawa
-                (maks 20 item per SJ WT). Isi form Web Tracking sesuai kotak tiap paket, lalu catat nomor SJ WT-nya di sini — centang
+                Barang AT ber-kode dari Surat Jalan keluar yang belum dimutasi di Web Tracking, sudah dikelompokkan per No SJ SmartWMS
+                (maks 20 item per SJ WT; SJ "TOKO TERLAMPIR" dipisah per tujuan). Isi form Web Tracking sesuai kotak tiap paket, lalu catat nomor SJ WT-nya di sini — centang
                 Mutasi WT di Rekap Alokasi ikut terisi.
               </p>
             </div>
@@ -194,6 +194,8 @@ function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
     <section className="rounded-2xl border border-line bg-panel" data-paket={p.key} aria-label={`Paket ${no}`}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3">
         <span className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">SJ WT #{no}</span>
+        <span className="font-mono text-[13px] font-bold text-brand-700" data-testid="paket-no-sj">{p.no_sj}</span>
+        <span className="text-[12px] text-muted">{p.tanggal}</span>
         <b className="text-[14px] text-heading">{p.tujuan_nama || p.tujuan_kode}</b>
         <span className="text-[12px] text-muted">· {p.pembawa.teks || "pembawa kosong"} · <b className="text-body">{p.items.length}</b> item
           {p.dari > 1 && <> · bagian {p.bagian}/{p.dari}</>}</span>

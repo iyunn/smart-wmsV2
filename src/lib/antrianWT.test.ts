@@ -37,4 +37,21 @@ describe("antrian SJ WT", () => {
     expect(dc.pembawa).toMatchObject({ departemen: "DEV", dibawa_oleh: "GA", nik: "0", terdaftar: false });
     expect(dc.peringatan.join(" ")).toMatch(/belum ada di Master Pembawa/);
   });
+  it("satu paket = satu No SJ SmartWMS (catatan 30 Des): SJ lain bertujuan + pembawa sama tidak digabung, urut tanggal", () => {
+    const items = [
+      mk({ item_id: "x1", no_sj: "SJ/0575", tanggal: "2026-12-29", kode_asset: "C06.000003" }),
+      mk({ item_id: "y1", no_sj: "SJ/0504", tanggal: "2026-12-23", kode_asset: "C06.000001" }),
+      mk({ item_id: "y2", no_sj: "SJ/0504", tanggal: "2026-12-23", kode_asset: "C06.000002" }),
+      // satu SJ TOKO TERLAMPIR dengan dua tujuan WT → dua paket
+      mk({ item_id: "t1", no_sj: "SJ/0600", tanggal: "2026-12-30", tujuan_kode: "TOKO", wt_tujuan: "TK52" }),
+      mk({ item_id: "t2", no_sj: "SJ/0600", tanggal: "2026-12-30", tujuan_kode: "TOKO", wt_tujuan: "T7LO" }),
+    ];
+    const { paket } = kelompokkanAntrian(items, [], new Map());
+    expect(paket.map((p) => [p.no_sj, p.items.map((i) => i.item_id).join(",")])).toEqual([
+      ["SJ/0504", "y1,y2"], ["SJ/0575", "x1"], ["SJ/0600", "t2"], ["SJ/0600", "t1"],
+    ]);
+    expect(new Set(paket.map((p) => p.key)).size).toBe(paket.length);       // kunci unik
+    expect(paket.every((p) => p.key.split("|")[0] === p.tujuan_kode)).toBe(true);
+    expect(paket[0].tanggal).toBe("2026-12-23");
+  });
 });

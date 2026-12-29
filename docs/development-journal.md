@@ -5145,3 +5145,16 @@ wtdobel 27/27, wtkode 3/3, antrianwt 17/17, cari30 21/21. Vitest 152/152, tsc 0 
   tombol "Bersihkan" (bukan "Hapus pencarian" — mengandung "cari" sehingga getByLabel("Cari") jadi dua elemen).
 [VERIFIKASI] bersih30.js 11/11 (× tersembunyi/tampil, klik × & Esc mengosongkan, daftar kembali, fokus tetap, label
 unik), cari30 21/21, antrianwt 17/17, meja11e 25/25, tsc 0 error; tangkapan layar kedua kotak dicek.
+
+### 30 Des 2026 — Tahap 11k: paket Antrian SJ WT per No SJ SmartWMS
+- Pertanyaan user: kode C belum mau dimutasi tetapi tergabung satu paket dengan A & B dari SJ lain (tujuan + pembawa
+  sama). Keputusan user: paket per No SJ SmartWMS. Filter tanggal (sempat dibuat) DIBATALKAN user — bisa lewat Rekap.
+- `kelompokkanAntrian`: kunci `tujuan|pembawa|No SJ` (tujuan tetap di depan — dibaca `split("|")[0]`), urut tanggal →
+  No SJ → kunci. PaketWT + `no_sj`, `tanggal`. Judul tiket WT + " · No SJ" (bar bookmarklet & pesan antre 11j).
+  Kotak paket menampilkan No SJ + tanggal. Pemakai lain: hanya siapkanTugasWT (cari paket per kunci) — konsisten.
+- Halaman yang terbuka sebelum deploy memegang kunci lama → "Isi di Web Tracking" menjawab "Paket sudah berubah… Muat
+  ulang" (409); tiket yang sudah dibuat tidak terpengaruh (payload menyimpan item_ids).
+[VERIFIKASI] Vitest 153/153 (kasus baru: dua SJ tujuan+pembawa sama tidak digabung, urut tanggal, TOKO TERLAMPIR dua
+tujuan → dua paket, kunci unik). antrianwt 19/19 (fixture disesuaikan: SJ/1 campuran CGA 3 item, SJ/2 paket sendiri,
+catat SJ/1 tidak menyentuh SJ/2), wtisi 32/32, wtdua 22/22, wtdobel 27/27, wtkode 3/3, cari30 21/21, bersih30 11/11,
+pembawa 13/13, tsc 0 error.

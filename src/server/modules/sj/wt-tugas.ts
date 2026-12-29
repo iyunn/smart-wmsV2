@@ -47,7 +47,7 @@ export async function siapkanTugasWT(paketKey: string, by: string) {
   const ket = p.items.map((i) => keteranganWT(i.keterangan));
   const payload: WTPayload = {
     versi: 1,
-    judul: `${p.tujuan_nama || p.tujuan_kode} · ${p.pembawa.teks || "—"} · ${p.items.length} item`,
+    judul: `${p.tujuan_nama || p.tujuan_kode} · ${p.pembawa.teks || "—"} · ${p.items.length} item · ${p.no_sj}`,
     tipe: WT_TIPE_MUTASI.value,
     dikirim_dari: WT_DIKIRIM_DARI[dari], dikirim_dari_label: dari,
     kode: p.items.map((i) => i.kode_asset),

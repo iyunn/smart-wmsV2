@@ -16,6 +16,8 @@ export interface PaketWT {
   dikirim_dari: string; cga: Record<string, number>;
   pembawa: { teks: string; departemen: string; nama: string; nik: string; dibawa_oleh: string; terdaftar: boolean };
   items: ItemAntrian[]; peringatan: string[]; bagian: number; dari: number;
+  /** No SJ SmartWMS asal paket (satu paket = satu SJ SmartWMS sejak 30 Des) + tanggalnya */
+  no_sj: string; tanggal: string;
 }
 
 /** Tujuan "TOKO TERLAMPIR" — toko asli tertulis di keterangan, tujuan WT harus diisi per item. */
@@ -50,12 +52,18 @@ export function kelompokkanAntrian(
   for (const it of items) {
     const tujuan = (it.wt_tujuan ?? "").trim() || (tujuanTerlampir(it.tujuan_kode) ? "" : it.tujuan_kode.trim());
     if (!tujuan) { perlu.push({ ...it, saran: saranTokoDariKeterangan(it.keterangan) }); continue; }
-    const key = `${kunci(tujuan)}|${kunci(it.pembawa)}`;
+    // Catatan user 30 Des: satu paket = satu No SJ SmartWMS (dulu gabungan semua SJ bertujuan + pembawa sama, sehingga
+    // kode dari SJ lain ikut ke SJ WT). Tujuan tetap ikut kunci: SJ "TOKO TERLAMPIR" bisa berisi beberapa tujuan WT.
+    // Urutan kunci tujuan|pembawa|No SJ — bagian depan tetap tujuan (dibaca di bawah).
+    const key = `${kunci(tujuan)}|${kunci(it.pembawa)}|${kunci(it.no_sj)}`;
     (grup.get(key) ?? grup.set(key, []).get(key)!).push(it);
   }
   const m = new Map(master.map((p) => [kunci(`${p.departemen} - ${p.nama}`), p]));
   const paket: PaketWT[] = [];
-  for (const [key, list] of [...grup.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  // Paket urut tanggal SJ (terlama dulu), lalu No SJ, lalu tujuan.
+  const grupUrut = [...grup.entries()].sort(([ka, a], [kb, b]) =>
+    a[0].tanggal.localeCompare(b[0].tanggal) || a[0].no_sj.localeCompare(b[0].no_sj) || ka.localeCompare(kb));
+  for (const [key, list] of grupUrut) {
     const tujuan = key.split("|")[0];
     const urut = [...list].sort((a, b) => a.kode_asset.localeCompare(b.kode_asset));
     const potong = Math.ceil(urut.length / WT_MAKS_ITEM);
@@ -81,6 +89,7 @@ export function kelompokkanAntrian(
         key: `${key}#${i + 1}`, tujuan_kode: tujuan, tujuan_nama: namaTujuan.get(tujuan) ?? isi[0].tujuan_nama,
         dikirim_ke: langsung ? tujuan : "TOKO", toko: langsung ? null : tujuan,
         dikirim_dari: wtDikirimDari(lokasi), cga, pembawa, items: isi, peringatan, bagian: i + 1, dari: potong,
+        no_sj: urut[0].no_sj, tanggal: urut[0].tanggal,
       });
     }
   }

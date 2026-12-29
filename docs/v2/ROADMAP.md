@@ -648,6 +648,9 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   mengisi mendapat nomor SJ / ditutup, tab terdepan mengisi sendiri. Judul tab menandai status (⏳ antre · ▶ mengisi ·
   ✅ siap Submit · ✓ nomor). Ambil alih tetap tersedia lewat tombol di bar (dengan konfirmasi).
 - Revisi 30 Des: tombol × (Bersihkan) + Esc di kotak cari Antrian SJ WT & Meja Mutasi (`src/components/KotakCari.tsx`).
+- 11k ✅ Antrian SJ WT: satu paket = satu No SJ SmartWMS (dulu gabungan semua SJ bertujuan + pembawa sama, sehingga
+  kode SJ lain ikut ke SJ WT). Kunci `tujuan|pembawa|No SJ#n`; SJ "TOKO TERLAMPIR" tetap dipisah per tujuan WT; maks 20
+  item; paket urut tanggal SJ (terlama dulu). Kotak paket & judul bookmarklet menyebut No SJ.
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

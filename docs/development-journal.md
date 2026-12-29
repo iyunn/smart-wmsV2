@@ -5123,3 +5123,19 @@ termasuk No SJ, "%" bukan wildcard, Belum Oracle: badge DAT tersembunyi, belum d
 tersembunyi, Belum Keduanya). Regresi: antrianwt 17/17, wtisi 32/32, wtdua 15/15, meja11e 25/25, meja11g 11/11,
 oracle12a 37/37, subcoce12c 11/11, rekapkat 21/21, rekapkonf & fix123ui tanpa error. meja.js / fisik.js / chipnonat.js
 gagal sama persis di kode sebelum revisi (tes usang / butuh data yang tidak ada di sandbox). Vitest 152/152, tsc 0 error.
+
+### 30 Des 2026 — Tahap 11j: antre otomatis pengisi Web Tracking
+- Masukan user setelah uji 11i: menunggu Submit sebelum paket berikutnya memperlambat kerja; usul melepas kunci setelah
+  tahap isi kode. Ditolak karena daftar alat WT tetap berisi kode paket sebelumnya di SERVER sampai Submit — kode yang
+  ditambah tab lain sesudahnya ikut terkirim di SJ tab pertama (persis kasus TJUR). Diganti antre otomatis.
+- `smartwms-wt.js`: kunciLain() / antrean lain → tungguGiliran(): daftar di localStorage `smartwms-wt-antre`
+  {token, judul, sejak, hb} (detak 5 dtk, basi 90 dtk, sejak disimpan sendiri supaya posisi tetap walau timer tab latar
+  diperlambat); bangun oleh event `storage` (kunci dilepas saat nomor terbaca / Tutup / pagehide) + jajak 1 dtk; giliran =
+  tidak ada kunci aktif DAN terdepan → ambilKunci + cek ulang 400 ms (balapan dua tab). Tombol "Ambil alih" (konfirmasi)
+  menggantikan dialog 11i. Form WT baru dibuka setelah giliran (daftar alat tidak tersentuh selama antre). document.title
+  diberi tanda status; dikembalikan saat Tutup.
+- Auto-submit belum dibuat — menunggu keputusan user (Submit selama ini ditekan manusia).
+[VERIFIKASI] wtdua.js ditulis ulang 22/22 (4 paket: A mengisi, B antre-1, C antre-2 tanpa dialog & tanpa menyentuh form;
+A Submit → B mengisi sendiri ±2,5 dtk; C naik; SJ tiap toko hanya kodenya; D Ambil alih → kode C ditawarkan dihapus, C
+tidak bisa Submit; tab antre ditutup keluar antrean; lapis 3 tetap). wtisi 32/32 (skenario 3: antre → Ambil alih),
+wtdobel 27/27, wtkode 3/3, antrianwt 17/17, cari30 21/21. Vitest 152/152, tsc 0 error.

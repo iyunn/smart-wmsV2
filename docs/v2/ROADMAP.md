@@ -644,6 +644,9 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   `src/lib/cariTeks.ts`) di Antrian SJ WT (paket, perlu tujuan, tab "Sudah dibuat" dicari di server lewat
   `/api/sj/antrian-wt/riwayat?cari=`) dan Meja Mutasi (termasuk keterangan, kode saran/pilihan + deskripsi DAT, usulan
   Oracle). Rekap Alokasi: filter Belum Oracle / Belum Keduanya memakai status yang sama dengan badge "✓ Dimutasi".
+- 11j ✅ Antre otomatis pengisi WT: tab ke-2 dst. tidak ditolak tetapi antre (urutan klik bookmarklet); begitu tab yang
+  mengisi mendapat nomor SJ / ditutup, tab terdepan mengisi sendiri. Judul tab menandai status (⏳ antre · ▶ mengisi ·
+  ✅ siap Submit · ✓ nomor). Ambil alih tetap tersedia lewat tombol di bar (dengan konfirmasi).
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

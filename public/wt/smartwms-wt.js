@@ -23,6 +23,11 @@
  *   3. saat Submit diklik: daftar harus PERSIS kode paket + Dikirim Dari / Dikirim ke / Toko tidak berubah, selain itu
  *      Submit diblokir (bisa dilanjutkan dengan konfirmasi); nomor hanya dicatat ke kode yang benar-benar terkirim.
  *
+ * Tahap 11j — antre otomatis (catatan user 30 Des): tab ke-2 dst. tidak ditolak tetapi ANTRE ("⏳ Antre ke-N"); begitu tab
+ *   yang sedang mengisi mendapat nomor SJ (daftar alat WT kosong lagi) / ditutup, tab terdepan langsung mengisi sendiri.
+ *   Urutan antre = urutan klik bookmarklet (localStorage "smartwms-wt-antre"); judul tab menandai status
+ *   (⏳ antre · ▶ mengisi · ✅ siap Submit · ✓ nomor). "Ambil alih" tetap ada (dengan konfirmasi).
+ *
  * Tahap 11h — keterangan item SJ SmartWMS diisi ke kolom keterangan tiap baris "Daftar List Alat" (apa adanya; kosong
  * dibiarkan kosong; maks. 100 karakter — batas WT tidak diketahui).
  *
@@ -53,6 +58,7 @@
   bar.innerHTML = '<b style="color:#38bdf8;white-space:nowrap">SmartWMS → Web Tracking</b>' +
     '<span data-x="judul" style="color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32%"></span>' +
     '<span data-x="status" style="flex:1;min-width:0"></span>' +
+    '<button data-x="ambil" style="display:none;background:#b45309;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Ambil alih</button>' +
     '<button data-x="buka" style="display:none;background:#b45309;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Buka kunci Submit</button>' +
     '<button data-x="salin" style="display:none;background:#22c55e;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:600">Salin nomor</button>' +
     '<button data-x="tutup" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer">Tutup</button>';
@@ -75,7 +81,10 @@
   var kirim = null, lepasSatu = false, pantau = null;
   function status(teks, warna) { var s = $("status"); s.textContent = teks; s.style.color = warna || "#e2e8f0"; }
   function cegahTinggal(e) { e.preventDefault(); e.returnValue = "Submit Web Tracking sedang diproses — jangan refresh / tutup halaman ini."; return e.returnValue; }
+  var judulLama = document.title;
+  function tandaJudul(t) { try { document.title = t ? t + " " + judulLama : judulLama; } catch (e) { /* abaikan */ } }
   function tutup() {
+    keluarAntre(); tandaJudul("");
     lepasKunci();
     window.removeEventListener("beforeunload", cegahTinggal);
     if (pantau) clearInterval(pantau);
@@ -145,7 +154,70 @@
     if (punyaKunci && k && k.token === TOKEN) { try { localStorage.removeItem(KUNCI); } catch (e) { /* abaikan */ } }
     punyaKunci = false;
   }
-  window.addEventListener("pagehide", function () { if (!kirim) lepasKunci(); });
+  window.addEventListener("pagehide", function () { keluarAntre(); if (!kirim) lepasKunci(); });
+
+  // ── 11j: antre otomatis ─────────────────────────────────────────────────────
+  var ANTRE = "smartwms-wt-antre", detakAntre = null, paksaAmbil = false, sejakAntre = 0;
+  function bacaAntre() {
+    var a; try { a = JSON.parse(localStorage.getItem(ANTRE) || "[]"); } catch (e) { a = []; }
+    if (!Array.isArray(a)) a = [];
+    var now = Date.now();
+    return a.filter(function (x) { return x && x.token && now - (x.hb || 0) <= BASI_MS; }).sort(function (x, y) { return x.sejak - y.sejak; });
+  }
+  function tulisAntre(a) { try { localStorage.setItem(ANTRE, JSON.stringify(a)); return true; } catch (e) { return false; } }
+  function masukAntre(judul) {
+    var a = bacaAntre(), saya = a.filter(function (x) { return x.token === TOKEN; })[0];
+    // sejak disimpan sendiri: bila detak tab latar sempat terlambat (timer diperlambat browser), posisi antre tetap
+    if (!sejakAntre) sejakAntre = Date.now();
+    if (saya) saya.hb = Date.now(); else a.push({ token: TOKEN, judul: judul, sejak: sejakAntre, hb: Date.now() });
+    a.sort(function (x, y) { return x.sejak - y.sejak; });
+    return tulisAntre(a);
+  }
+  function keluarAntre() {
+    if (detakAntre) { clearInterval(detakAntre); detakAntre = null; }
+    if (!TOKEN) return;
+    var a = bacaAntre().filter(function (x) { return x.token !== TOKEN; });
+    tulisAntre(a);
+  }
+  var tidur = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  /** Tunggu sampai tidak ada tab lain yang memegang kunci DAN tab ini terdepan di antrean (atau user memilih Ambil alih). */
+  async function tungguGiliran(judul) {
+    if (!masukAntre(judul)) return;   // localStorage mati → tidak bisa antre; lapis 2 & 3 tetap menjaga
+    detakAntre = setInterval(function () { masukAntre(judul); }, DETAK_MS);
+    var bangun = null;
+    var dengar = function (e) { if ((e.key === KUNCI || e.key === ANTRE) && bangun) bangun(); };
+    window.addEventListener("storage", dengar);
+    $("ambil").style.display = "";
+    $("ambil").onclick = function () {
+      var k = kunciLain();
+      if (!k || confirm("Ambil alih dari tab yang sedang mengisi \"" + (k.judul || "?") + "\"?\n\nTab itu tidak bisa Submit lagi " +
+        "(kode-kodenya tetap ada di Daftar List Alat dan akan ditawarkan untuk dihapus).")) { paksaAmbil = true; if (bangun) bangun(); }
+    };
+    try {
+      for (;;) {
+        if (paksaAmbil) return;
+        var lain = kunciLain(), a = bacaAntre();
+        var ke = 1 + a.findIndex(function (x) { return x.token === TOKEN; });
+        if (!lain && ke === 1) {
+          // giliran → pegang kunci, lalu pastikan tidak ada tab lain yang menulis di saat yang sama
+          ambilKunci(judul); await tidur(400);
+          var k = bacaKunci();
+          if (k && k.token === TOKEN) return;
+          punyaKunci = false; if (detak) { clearInterval(detak); detak = null; }
+          continue;
+        }
+        var depan = lain || a[0] || {};
+        status("⏳ Antre ke-" + (ke || "?") + " — menunggu \"" + (depan.judul || "tab lain") + "\" selesai Submit. Form diisi otomatis begitu gilirannya tiba.", "#fbbf24");
+        tandaJudul("⏳ Antre " + (ke || "") + " ·");
+        await new Promise(function (r) { bangun = r; setTimeout(r, 1000); });
+        bangun = null;
+      }
+    } finally {
+      window.removeEventListener("storage", dengar);
+      $("ambil").style.display = "none";
+      keluarAntre();
+    }
+  }
 
   // ── 11i: isi daftar alat vs paket ───────────────────────────────────────────
   var PAKET = null;   // { kode: [...], dari, ke, toko }  — diisi setelah form terisi
@@ -274,6 +346,7 @@
   function dapatNomor(n) {
     if (nomorWT) return;
     nomorWT = n;
+    tandaJudul("✓ " + n + " ·");
     lepasKunci();   // 11i: daftar alat WT kosong lagi setelah SJ terbentuk → tab lain boleh mengisi
     if (pantau) { clearInterval(pantau); pantau = null; }
     window.removeEventListener("beforeunload", cegahTinggal);
@@ -497,15 +570,13 @@
       if (!lanjut) { tutup(); return; }
     }
 
-    // 11i: hanya satu tab per browser yang boleh mengisi (daftar alat WT dipakai bersama per sesi)
-    var lain = kunciLain();
-    if (lain) {
-      var ambil = confirm("⛔ Tab lain sedang mengisi paket \"" + (lain.judul || "?") + "\" sejak " + jam(lain.sejak) + ".\n\n" +
-        "Daftar List Alat di Web Tracking dipakai bersama oleh semua tab — mengisi dua paket sekaligus membuat kode tercampur ke SJ yang salah.\n\n" +
-        "Selesaikan (Submit) atau Tutup pengisi di tab itu dulu.\n\nOK = ambil alih sekarang (tab itu tidak bisa Submit lagi) · Batal = tutup pengisi ini.");
-      if (!ambil) { tutup(); return; }
-    }
-    ambilKunci(p.judul || "");
+    // 11i: hanya satu tab per browser yang boleh mengisi (daftar alat WT dipakai bersama per sesi).
+    // 11j: tab lain sedang mengisi / ada antrean → antre, lalu mengisi otomatis saat giliran.
+    if (kunciLain() || bacaAntre().some(function (x) { return x.token !== TOKEN; })) {
+      await tungguGiliran(p.judul || "");
+      if (!punyaKunci || paksaAmbil) ambilKunci(p.judul || "");
+    } else ambilKunci(p.judul || "");
+    tandaJudul("▶ Mengisi ·");
 
     status("Membuka form Surat Jalan…");
     document.body.appendChild(fr);
@@ -555,6 +626,7 @@
     PAKET = { kode: kodePaket, dari: p.dikirim_dari, ke: ke, toko: tokoTeks };
     var sisaAsing = bandingDaftar().asing;   // tab lain menambah kode selama mengisi?
     selesaiIsi = true; sibuk = false;
+    tandaJudul("✅ Siap Submit ·");
     sorotSubmit();
     if (sisaAsing.length) {
       status("⛔ Daftar alat berisi kode bukan milik paket ini: " + sisaAsing.join(", ") + " — hapus dengan Delete sebelum Submit (Submit diperiksa).", "#fca5a5");

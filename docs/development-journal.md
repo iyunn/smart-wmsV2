@@ -5168,3 +5168,25 @@ pembawa 13/13, tsc 0 error.
 - Meja Mutasi (NEW_TOKO untuk SJ TOKO TERLAMPIR dari keterangan) menunggu keputusan user (contoh data, simpan atau tidak).
 [VERIFIKASI] Vitest antrianWT 12 kasus baru (TRQ2, T6I5, huruf kecil, dua toko → null, UNIT/TOKO/2026 → null), total
 153/153. E2E saran30.js 3/3 (API & UI: kotak isian terisi TRQ2/T6I5/TK52, "Pakai semua isian (3)"), antrianwt 19/19, tsc 0.
+
+### 30 Des 2026 — Tahap 14a: SO Aktiva AS — tarik jawaban Gform
+- Fitur baru (tidak terkait gudang): pemantauan SO aset toko oleh AS. Spreadsheet jawaban asli: 5.471 jawaban sejak
+  Apr 2024 (tab "Absen Masuk"), plus tab analisa manual Tim Aset (List Toko, Resum Per AM) — acuan 14d.
+- Kerahasiaan link ("siapa saja yang punya link"): tabel `so_as_sumber` (satu baris), API hanya mengirim samaran
+  (`samarkanLink`), error penarikan diterjemahkan ke pesan tanpa URL, log hanya pesan. Tidak di repo / .env.
+- Penarikan: `export?format=csv&gid=` (ikut redirect), batas 90 dtk & 40 MB; HTML / 401 / 403 / 404 → "meminta login";
+  CSV di-parse SheetJS (raw). `olahJawaban`: kolom dari awalan judul pertanyaan; urutan tanggal (DMY/MDY) dideteksi dari
+  seluruh kolom; salah ketik AS ditangani (tahun 2 digit "6/6/0024" → 2024, sel ber-urutan lain "8/17/0024"); kode toko
+  "TAO7_FATMAWATI" / "Tw7h_donorejo" terbaca; NIK–nama dipisah. Data asli: 6 kode toko & 1 tanggal tak terbaca (memang
+  salah ketik: "FFCC5-PELANG", "TEST", nama orang).
+- Simpan: DELETE + INSERT per 1000 dalam satu transaksi (bukan TRUNCATE — role aplikasi di server hanya punya
+  select/insert/update/delete; dibuktikan dengan role uji: TRUNCATE "permission denied"). Riwayat di `so_as_tarik`.
+- Menu di grup Monitoring (menu atas maksimal 8). Kode toko F (franchise) / T (reguler) + 3 karakter (keterangan
+  user) → `kodeToko.ts`; saran tujuan WT ikut diperketat (KOPI / MEJA / R7AP tidak lagi terbaca sebagai toko).
+- Bug tampilan tertangkap E2E: pesan gagal panjang melebarkan kolom kanan & menutup tombol "Ganti link" → kolom kanan
+  dibatasi 420 px, teks turun baris.
+[VERIFIKASI] Vitest 163/163 (soAs 8 kelompok kasus dari data asli, kodeToko, antrianWT F/T). E2E soas14a.js 25/25
+dengan tiruan Google (CSV data asli 5.471 baris, redirect 307, minta login, tab salah, server mati): samaran saja di
+API/HTML, tidak ada tarikan tanpa tombol, ganti bukan tambah, data lama aman saat gagal, log tanpa ID, riwayat 2
+berhasil / 3 gagal. Regresi saran30 3/3, antrianwt 19/19, cari30 21/21, bersih30 11/11, tsc 0 error.
+

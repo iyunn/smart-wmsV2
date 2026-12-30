@@ -484,6 +484,46 @@ export interface UserSessions {
   user_id: string;
 }
 
+export interface SoAsJawaban {
+  alat: Generated<string>;
+  barcode: Generated<string>;
+  baris: number;
+  bukti_url: Generated<string>;
+  cap_waktu: Timestamp | null;
+  id: Generated<number>;
+  jam: Generated<string>;
+  jenis_toko: string | null;
+  kdtk: string | null;
+  kendala: Generated<string>;
+  label: Generated<string>;
+  nama_as: Generated<string>;
+  nama_toko: Generated<string>;
+  nik: string | null;
+  nik_nama: Generated<string>;
+  periode: string | null;
+  periode_teks: Generated<string>;
+  tanggal_so: Timestamp | null;
+  toko_teks: Generated<string>;
+}
+
+export interface SoAsSumber {
+  diubah_at: Generated<Timestamp>;
+  diubah_oleh: Generated<string>;
+  id: Generated<number>;
+  url: string;
+}
+
+export interface SoAsTarik {
+  id: Generated<number>;
+  jumlah: Generated<number>;
+  mulai_at: Generated<Timestamp>;
+  oleh: Generated<string>;
+  pesan: Generated<string>;
+  ringkasan: Json | null;
+  selesai_at: Timestamp | null;
+  status: string;
+}
+
 export interface DB {
   app_settings: AppSettings;
   app_users: AppUsers;
@@ -519,4 +559,7 @@ export interface DB {
   surat_jalan_items: SuratJalanItems;
   user_notes: UserNotes;
   user_sessions: UserSessions;
+  so_as_jawaban: SoAsJawaban;
+  so_as_sumber: SoAsSumber;
+  so_as_tarik: SoAsTarik;
 }

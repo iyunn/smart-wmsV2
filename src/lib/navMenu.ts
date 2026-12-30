@@ -33,6 +33,7 @@ export const NAV_MENU: NavMenu[] = [
       { id: "stock-live",     label: "Live Stock",     href: "/stock/live" },
       { id: "reconciliation", label: "Reconciliation", href: "/reconciliation" },
       { id: "rekon-3",        label: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah" },
+      { id: "so-as",          label: "SO Aktiva AS",   href: "/so-as" },
     ],
   },
   { id: "so", label: "Stock Opname", icon: "so", href: "/so" },

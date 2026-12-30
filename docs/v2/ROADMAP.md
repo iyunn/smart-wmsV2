@@ -669,3 +669,20 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
 - 13c ✅ Riwayat perubahan aturan (migrasi 0026 keyword_rules_log: aksi, sebelum → sesudah, dampak, oleh) + Pulihkan
   aturan terhapus ke prioritas semula (dengan pratinjau) + alarm upload DAT: aset berdeskripsi sama yang jenis/merk-nya
   berubah (penyebab aturan) → ringkasan upload & tab Audit Aturan.
+
+## 14 — SO Aktiva AS (pemantauan SO aset toko oleh Area Supervisor)
+
+Alur lapangan: AS SO aset di toko → isi Gform "Absen SO Aktiva AS" → Tim Aset menarik spreadsheet jawaban → analisa.
+Keputusan user 30 Des: satu Gform/spreadsheet untuk semua bulan (admin mengganti opsi Periode tiap bulan); spreadsheet
+ber-akses "siapa saja yang punya link" — link TIDAK boleh bisa diakses publik dari repo; ditarik hanya saat tombol
+ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa dari spreadsheet dulu.
+
+- 14a ✅ Menu Monitoring → SO Aktiva AS: link spreadsheet disimpan di database server (samaran saja ke browser, tidak di
+  log), "Tarik data dari Gform" (CSV ekspor Google, ganti seluruh salinan; gagal → data lama tetap), daftar jawaban per
+  periode + cari. Kolom dicari dari judul pertanyaan. Kode toko F/T + 3 (`src/lib/kodeToko.ts`, juga dipakai saran
+  tujuan WT).
+- 14b ⏳ Upload pembagian area (toko → AS → AM) per periode — file hasil meeting cabang (contoh LIST DESEMBER).
+- 14c ⏸ Data EDP (ditunda).
+- 14d ⏳ Analisa: progres per AM → AS (F/T, %), belum SO, rekap barcode / label / kendala.
+- 14e ⏳ Ekspor Excel + template WhatsApp penagihan AS (teks, bisa diedit, disalin).
+

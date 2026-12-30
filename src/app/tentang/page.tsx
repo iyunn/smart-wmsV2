@@ -19,6 +19,7 @@ const MODUL: { nama: string; href: string; isi: string }[] = [
   { nama: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah", isi: "DAT × LPP × Data Fisik per kode aset, lengkap dengan kesimpulan dan tindakan yang perlu dilakukan." },
   { nama: "Classification", href: "/review", isi: "Aturan kata kunci untuk menentukan jenis & merk aset dari deskripsi DAT." },
   { nama: "Surat Jalan Manual", href: "/sj/list", isi: "Buat SJ keluar, penerimaan barang (SJ masuk), daftar SJ, master tujuan, rekap alokasi, pendingan alokasi, template item." },
+  { nama: "SO Aktiva AS", href: "/so-as", isi: "Jawaban Gform SO aset toko oleh Area Supervisor, ditarik langsung dari spreadsheet jawaban saat tombol ditekan." },
   { nama: "Bounty Hunter", href: "/bounty", isi: "Catatan barang pinjaman / janji AS yang belum kembali, lengkap dengan Master AS." },
   { nama: "Warna Tampilan", href: "/pengaturan/tema", isi: "Tema terang / gelap dan warna sendiri per akun." },
 ];

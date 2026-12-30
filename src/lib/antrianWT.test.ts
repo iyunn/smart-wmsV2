@@ -28,6 +28,11 @@ describe("antrian SJ WT", () => {
     expect(saranTokoDariKeterangan("HP PCAFE / TOKO")).toBeNull();
     expect(saranTokoDariKeterangan("TANPA TOKO")).toBeNull();
     expect(saranTokoDariKeterangan(null)).toBeNull();
+    // kode toko selalu F (franchise) / T (reguler) + 3 karakter (keterangan user 30 Des)
+    expect(saranTokoDariKeterangan("HP PCAFE / KOPI")).toBeNull();
+    expect(saranTokoDariKeterangan("MEJA / R7AP")).toBeNull();
+    expect(saranTokoDariKeterangan("HP PCAFE / F75H")).toBe("F75H");
+    expect(saranTokoDariKeterangan("FE37 - PENARUBAN")).toBe("FE37");
     expect(tujuanLangsung("G028DL")).toBe(true); expect(tujuanLangsung("cga2")).toBe(true); expect(tujuanLangsung("TK52")).toBe(false);
   });
   it("kelompok per tujuan + pembawa, maks 20, dikirim dari campuran → GA", () => {

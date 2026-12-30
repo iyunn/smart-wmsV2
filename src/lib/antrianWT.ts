@@ -1,6 +1,7 @@
 // Antrian SJ Web Tracking (tahap 11b) — logika murni (bisa diuji): pengelompokan item SJ keluar yang belum dimutasi
 // di Web Tracking menjadi "paket" = 1 SJ WT (≤ 20 item, satu tujuan + satu pembawa), plus aturan nomor SJ WT.
 import { WT_MAKS_ITEM, wtDibawaOleh, wtDikirimDari, parsePembawa, nikWT, namaValidWT } from "./webTracking";
+import { kodeToko } from "./kodeToko";
 
 export interface ItemAntrian {
   item_id: string; no_sj: string; tanggal: string; kode_asset: string; jenis: string; merk: string; serial_number: string;
@@ -27,11 +28,10 @@ export const tujuanTerlampir = (kode: string) => kode.trim().toUpperCase() === "
 export const tujuanLangsung = (kode: string) =>
   /^(EDP|AS|HO|GA|ACL|VIRTUAL|CGA[1-3]|AREA\d+|G\d{3}(DL)?)$/i.test(kode.trim());
 
-/** Kata 4 huruf yang lazim di keterangan tetapi BUKAN kode toko. */
-const BUKAN_KODE_TOKO = new Set(["TOKO", "UNIT", "BARU", "LAMA", "SEWA", "PART", "PACK", "MEJA", "KOPI", "ROTI", "SATU", "TIGA", "LIMA", "RUSA", "BAIK", "SAMA"]);
 
 /**
- * Saran kode toko (4 karakter) dari keterangan SJ "TOKO TERLAMPIR". Pola yang dikenali:
+ * Saran kode toko dari keterangan SJ "TOKO TERLAMPIR". Kode toko = F (franchise) / T (reguler) + 3 karakter
+ * (keterangan user 30 Des) — kata 4 huruf lain (KOPI, MEJA, 2026…) tidak mungkin terbaca sebagai toko. Pola yang dikenali:
  *   1. "TK52 - KRASAK"            (kode, strip, nama toko) — di mana pun dalam keterangan
  *   2. "TOKO TRQ2" / "KE TOKO TRQ2"
  *   3. "HP PCAFE / TRQ2"          (segmen yang dipisah / , ; | isinya persis 4 karakter — data asli 30 Des)
@@ -40,7 +40,7 @@ const BUKAN_KODE_TOKO = new Set(["TOKO", "UNIT", "BARU", "LAMA", "SEWA", "PART",
 export function saranTokoDariKeterangan(ket: string | null | undefined): string | null {
   const t = (ket ?? "").toUpperCase();
   const calon = new Set<string>();
-  const ok = (k: string) => /^[A-Z0-9]{4}$/.test(k) && !BUKAN_KODE_TOKO.has(k) && !/^\d{4}$/.test(k);   // "2026" bukan toko
+  const ok = (k: string) => kodeToko(k) === k;   // F/T + 3 karakter (src/lib/kodeToko.ts)
   for (const m of t.matchAll(/(?:^|[\s/,;|])([A-Z0-9]{4})\s*-\s*[A-Z]/g)) if (ok(m[1])) calon.add(m[1]);
   for (const m of t.matchAll(/\bTOKO\s*[:.]?\s+([A-Z0-9]{4})\b/g)) if (ok(m[1])) calon.add(m[1]);
   if (!calon.size) {

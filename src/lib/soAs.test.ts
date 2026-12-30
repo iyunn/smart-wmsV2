@@ -70,17 +70,27 @@ describe("SO Aktiva AS — olah jawaban Gform", () => {
     expect(h.jawaban[1]).toMatchObject({ baris: 4, kdtk: null, nik: null, bukti_url: "" });
     expect(() => olahJawaban([["Nama", "Alamat"]])).toThrow(/Bukan sheet jawaban Gform/);
   });
-  it("baris sampah di bawah jawaban asli (cap waktu \"-\") dilewati, bukan jawaban", () => {
+  it("baris tanpa cap waktu ber-kode toko = tempelan data EDP; tanda ok/nok dari kolom tak berjudul (rumus List Toko)", () => {
     const rows = [JUDUL,
-      ["29/12/2026 11.41.05", "Periode Desember 2026", "2000001502-SUSILOWATI", "29/12/2026", "F75H - WONOREJO DEMAK"],
-      ["-", "Periode Mei 2024", "-", "-", "FK7F-URIP SUMOHARJO NO.238", "-"],
-      ["-", "Periode Mei 2024", "-", "-", "TE3X-FATMAWATI 37", "-"],
-      ["catatan admin", "", "", "", ""],
-      ["", "Periode Mei 2024", "", "", "TX61-ALUN"],
+      ["29/12/2026 11.41.05", "Periode Desember 2026", "2000001502-SUSILOWATI", "29/12/2026", "F75H - WONOREJO DEMAK", "", "", "", "", "", "", "", "F75H", "ok"],
+      ["30/12/2026 08.00.00", "Periode Desember 2026", "123 coba", "30/12/2026", "TXXX - Coba", "", "", "", "", "", "", "", "TXXX", "nok"],
+      ["-", "Periode Desember 2026", "-", "-", "FK7F-URIP SUMOHARJO NO.238", "-", "", "", "", "", "", "", "FK7F", "ok"],
+      ["-", "Periode Mei 2024", "-", "-", "TE3X-FATMAWATI 37", "-", "", "", "", "", "", "", "TE3X", "ok"],
+      ["-", "Periode Desember 2026", "-", "-", "TQEQ - ANJASMORO", "-"],            // tanpa tanda → tidak sah
+      ["catatan admin", "", "", "", ""],                                              // bukan data
+      ["", "Periode Mei 2024", "", "", "TX61-ALUN"],                                  // cap waktu kosong
     ];
     const h = olahJawaban(rows);
-    expect(h.jawaban.map((j) => j.kdtk)).toEqual(["F75H"]);
-    expect(h.dilewati_tanpa_cap).toBe(3); expect(h.dilewati_kosong).toBe(1);
+    expect(h.kolom_tanda).toBe(13);
+    expect(h.jawaban.map((j) => [j.kdtk, j.sumber, j.sah])).toEqual([
+      ["F75H", "gform", true], ["TXXX", "gform", false], ["FK7F", "edp", true], ["TE3X", "edp", true], ["TQEQ", "edp", false],
+    ]);
+    expect(h.jawaban[2]).toMatchObject({ cap_waktu: null, nik: null, nama_as: "", nik_nama: "", tanggal_so: null, bukti_url: "", periode: "2026-12" });
+    expect(h.dilewati_tanpa_cap).toBe(1); expect(h.dilewati_kosong).toBe(1);
+  });
+  it("tanpa kolom tanda → semua baris sah", () => {
+    const h = olahJawaban([JUDUL.slice(0, 11), ["29/12/2026 11.41.05", "Periode Desember 2026", "X", "29/12/2026", "F75H"]]);
+    expect(h.kolom_tanda).toBeNull(); expect(h.jawaban[0].sah).toBe(true);
   });
   it("link Google Sheets: id + gid, samaran tidak memuat id utuh", () => {
     const L = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit?usp=sharing#gid=123456";

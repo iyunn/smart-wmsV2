@@ -5230,3 +5230,28 @@ ringkasan & per AM = manual; klik AM → AS; belum SO 723, filter AM 58; kondisi
 "Lewat 3 hari", 13 toko terlambat = hitungan SQL; tersimpan; 5 Jan → "Sisa 6 hari"; hapus; periode tanpa area → arahkan
 ke tab Pembagian Area). Regresi soas14a 25/25 (tab bawaan kini Analisa), soas14b 21/21, saran30, antrianwt, tsc 0.
 
+### 30 Des 2026 — Tahap 14d2: baris "-" = data EDP (bukan sampah), tampilan Analisa dirombak
+- Laporan user setelah deploy 14d: progres turun dari hampir 100% ke 13%. Bedah file lengkap (download 17.00):
+  "Absen Masuk" 23.058 baris = 5.471 jawaban ber-cap waktu + 17.587 baris "-" (kode toko + periode, kolom N "ok"),
+  satu blok per periode sejak Mei 2024. Rumus Tim Aset: List Toko!F = IF(COUNTIF('Absen Masuk'!O:O, kode & periode &
+  "ok") >= 1, "1", "0"), O = UPPER(LEFT(E,4)) & B & N. Blok Desember (664 toko) ⊂ Data EDP (770) dan hampir tak beririsan
+  dengan 114 toko ber-Gform → tempelan toko sudah SO menurut EDP yang AS-nya tidak mengisi Gform (ditempel setelah 15.00 —
+  file 15.00 masih 110). 14d melewatinya → 13%; 14a menghitungnya sebagai jawaban biasa → ~100%.
+- Keputusan user: 93% = EDP + Gform; data EDP nanti bisa ditarik dari Oracle. Kolom N ikut rumus (hanya "ok").
+- `olahJawaban`: baris tanpa cap waktu sah ber-kode toko & periode → sumber "edp" ("-" dikosongkan); kolom tanda dicari
+  dari isi (`cariKolomTanda`: kolom di luar pertanyaan, ≥ 80 % sel terisi "ok"/"nok"); sah = tanda "ok" (tak ada kolom
+  tanda → semua sah). Migrasi 0030: so_as_jawaban + sumber, tanda, sah.
+- `analisa`: hanya baris sah; EDP → sudah SO (via "edp" / "keduanya"), tidak dipakai untuk kondisi / AS lain / cut off;
+  ringkasan via_gform / via_edp / tidak_sah; per AM / AS gform & edp.
+- Verifikasi data asli: SmartWMS 773 / 833 (92,8 %) vs List Toko 771 / 831 — semua 771 toko sama; 2 selisih (TRGM, TYYZ)
+  ada di pembagian area tetapi di luar rentang rumus F4:F834 Tim Aset (831 baris). Belum SO 60 sama.
+- Tampilan (permintaan user): kartu utama (persen besar bergradasi, batang bertumpuk Gform | EDP | belum dengan celah
+  2 px — warna slot 1–2 palet kategori tervalidasi CVD #257de0 / #f47230, bukan warna tema yang bisa diubah user),
+  per AM (Toko & Sudah dengan F·T / Gform·EDP sebagai teks kecil, batang + persen gradasi HSL 0 → 48 → 130, urut progres
+  terendah, AS dengan chip toko belum), kondisi berbatang per pertanyaan + klik → tabel toko (kode, nama, AS, AM, tanggal
+  SO, foto), "Perlu dicek" terhubung dari kartu. Tab Jawaban: tombol sumber Gform / Data EDP / Semua; baris nok ditandai.
+[VERIFIKASI] Vitest 177/177. E2E soas14d.js 33/33 dengan CSV file lengkap (5.471 Gform + 17.581 EDP, 9 tak sah; Des 116
++ 664; 92,8 % 773/833; legenda 110 · 663 · 60; per AM = rumus Tim Aset; hue 130 untuk 100 %, 99 untuk 80,9 %; urut terendah →
+ELI; Wdcp tidak support → 31 toko; cetak ulang 5; luar TX72/TTQX/FSDW; TEST tanpa tanda tidak dihitung; cut off). Regresi
+soas14a 25/25, soas14b 21/21, saran30, antrianwt; role uji mengisi kolom baru; tangkapan layar gelap & terang dicek.
+

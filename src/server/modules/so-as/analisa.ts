@@ -14,7 +14,7 @@ export async function periodeAnalisa() {
       union select periode from so_as_jawaban where periode is not null
     )
     select p.periode, (u.periode is not null) as ada_area,
-           (select count(*)::int from so_as_jawaban j where j.periode = p.periode) as jawaban,
+           (select count(*)::int from so_as_jawaban j where j.periode = p.periode and j.sumber = 'gform') as jawaban,
            (u.ringkasan->>'aktif')::int as aktif, s.cutoff::text as cutoff
     from p left join so_as_area_unggah u on u.periode = p.periode left join so_as_periode s on s.periode = p.periode
     order by p.periode desc`.execute(db);
@@ -25,7 +25,7 @@ export async function hitungAnalisa(periode: string) {
   const [area, jawaban, setelan] = await Promise.all([
     db.selectFrom("so_as_area").select(["kdtk", "jenis_toko", "nama_toko", "status", "keterangan", "as_ins", "as_nik", "as_nama", "am_ins", "am_nik", "am_nama"])
       .where("periode", "=", periode).execute(),
-    db.selectFrom("so_as_jawaban").select(["id", "baris", "cap_waktu", "nik", "nama_as", "nik_nama", "tanggal_so", "kdtk", "toko_teks", "nama_toko",
+    db.selectFrom("so_as_jawaban").select(["id", "baris", "sumber", "sah", "cap_waktu", "nik", "nama_as", "nik_nama", "tanggal_so", "kdtk", "toko_teks", "nama_toko",
       "barcode", "label", "kendala", "alat", "jam", "bukti_url"]).where("periode", "=", periode).execute(),
     db.selectFrom("so_as_periode").select(["cutoff", "diubah_oleh", "diubah_at"]).where("periode", "=", periode).executeTakeFirst(),
   ]);

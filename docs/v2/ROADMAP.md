@@ -691,6 +691,13 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   pembagian area + alasan, diisi AS lain, setelah cut off, dijawab > 1×), cut off per periode (ditentukan user; sisa /
   lewat hari). Aturan: sudah SO = ≥ 1 jawaban berkode toko itu di periode sama; AS lain tetap dihitung, diberi tanda.
   Data asli Desember = hitungan manual Tim Aset (110 / 833, per AM sama persis).
-- 14a+ ✅ Baris "sampah" di bawah jawaban asli (cap waktu "-") tidak dihitung jawaban — hanya baris ber-cap waktu sah.
+- 14d2 ✅ (koreksi 14a+) Baris tanpa cap waktu ternyata BUKAN sampah: tempelan data EDP oleh Tim Aset (toko sudah SO
+  menurut EDP, AS tidak isi Gform; satu blok per periode, bertanda "ok") — rumus List Toko menghitungnya. Kini dibaca
+  sebagai sumber "data EDP", ikut menghitung sudah SO tetapi tampil terpisah (via Gform · via data EDP); kolom tanda
+  ok/nok (tak berjudul) dideteksi dari isinya — hanya "ok" yang dihitung. Hasil Desember = rumus Tim Aset toko per toko
+  (771 + 2 toko yang tak tercakup rentang rumus F4:F834). Tampilan Analisa dirombak: kartu utama + batang bertumpuk,
+  per AM lebih lega (urut progres terendah, chip toko belum), gradasi persentase 0% merah → 50% kuning → 100% hijau,
+  kondisi jawaban berbatang + klik → tabel toko (AS, AM, tanggal, foto). Tab Jawaban: pilihan sumber Gform / Data EDP.
+  Nanti (14c) sumber EDP bisa diganti tarikan Oracle langsung.
 - 14e ⏳ Ekspor Excel + template WhatsApp penagihan AS (teks, bisa diedit, disalin).
 

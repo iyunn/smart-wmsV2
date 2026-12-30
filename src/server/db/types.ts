@@ -530,6 +530,9 @@ export interface SoAsJawaban {
   nik_nama: Generated<string>;
   periode: string | null;
   periode_teks: Generated<string>;
+  sah: Generated<boolean>;
+  sumber: Generated<string>;
+  tanda: Generated<string>;
   tanggal_so: Timestamp | null;
   toko_teks: Generated<string>;
 }

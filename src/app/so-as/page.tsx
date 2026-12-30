@@ -14,7 +14,7 @@ import PembagianArea from "@/components/so-as/PembagianArea";
 import Analisa from "@/components/so-as/Analisa";
 
 interface Jawaban {
-  id: number; baris: number; cap_waktu: string | null; periode_teks: string; periode: string | null;
+  id: number; baris: number; sumber: "gform" | "edp"; tanda: string; sah: boolean; cap_waktu: string | null; periode_teks: string; periode: string | null;
   nik_nama: string; nik: string | null; nama_as: string; tanggal_so: string | null;
   toko_teks: string; kdtk: string | null; jenis_toko: "F" | "T" | null; nama_toko: string;
   bukti_url: string; barcode: string; label: string; kendala: string; jam: string; alat: string;
@@ -24,7 +24,7 @@ interface Tarik { mulai_at: string; selesai_at: string | null; oleh: string; sta
 interface Data {
   sumber: { ada: false } | { ada: true; samaran: string; diubah_oleh: string; diubah_at: string };
   tarik_terakhir: Tarik | null;
-  periode_list: { periode: string; teks: string; n: number }[];
+  periode_list: { periode: string; teks: string | null; n: number; edp: number }[];
   periode: string | null;
   jawaban: Jawaban[];
 }
@@ -43,6 +43,7 @@ export default function SoAsPage() {
   const [data, setData] = useState<Data | null>(null);
   const [periode, setPeriode] = useState("");
   const [cari, setCari] = useState("");
+  const [sumberTampil, setSumberTampil] = useState<"gform" | "edp" | "semua">("gform");
   const [link, setLink] = useState<string | null>(null);   // null = tidak sedang mengisi link
   const [busy, setBusy] = useState<"" | "simpan" | "tarik">("");
   const [error, setError] = useState("");
@@ -72,19 +73,24 @@ export default function SoAsPage() {
     setBusy("tarik"); setError(""); setNotice("");
     try {
       const { ringkasan } = await kirim({ aksi: "tarik" });
-      setNotice(`Data ditarik: ${angka(ringkasan.jumlah)} jawaban${ringkasan.kode_toko_tak_terbaca ? ` · ${ringkasan.kode_toko_tak_terbaca} kode toko tidak terbaca` : ""}${
-        ringkasan.baris_tanpa_cap_waktu ? ` · ${angka(ringkasan.baris_tanpa_cap_waktu)} baris tanpa cap waktu dilewati (bukan jawaban responden)` : ""}.`);
+      setNotice(`Data ditarik: ${angka(ringkasan.gform ?? ringkasan.jumlah)} jawaban Gform${ringkasan.edp ? ` · ${angka(ringkasan.edp)} baris data EDP (tanpa cap waktu)` : ""}${
+        ringkasan.tidak_sah ? ` · ${angka(ringkasan.tidak_sah)} baris tidak bertanda "ok" (tidak dihitung)` : ""}${
+        ringkasan.kode_toko_tak_terbaca ? ` · ${ringkasan.kode_toko_tak_terbaca} kode toko tidak terbaca` : ""}${
+        ringkasan.baris_tanpa_cap_waktu ? ` · ${angka(ringkasan.baris_tanpa_cap_waktu)} baris kosong / tanpa kode toko dilewati` : ""}.`);
       await load();
     } catch (e) { setError((e as Error).message); await load(); } finally { setBusy(""); }
   };
 
-  const jawaban = useMemo(() => data?.jawaban ?? [], [data]);
+  const semua = useMemo(() => data?.jawaban ?? [], [data]);
+  const jawaban = useMemo(() => semua.filter((j) => j.sumber === "gform"), [semua]);
+  const nEdp = semua.length - jawaban.length;
   const dobel = useMemo(() => {
     const n = new Map<string, number>();
     for (const j of jawaban) if (j.kdtk) n.set(j.kdtk, (n.get(j.kdtk) ?? 0) + 1);
     return n;
   }, [jawaban]);
-  const tampil = useMemo(() => jawaban.filter((j) => cocokCari(cari, [j.kdtk, j.toko_teks, j.nik_nama, j.tanggal_so, j.barcode, j.label, j.kendala, j.alat, j.jam])), [jawaban, cari]);
+  const tampil = useMemo(() => semua.filter((j) => (sumberTampil === "semua" || j.sumber === sumberTampil) &&
+    cocokCari(cari, [j.kdtk, j.toko_teks, j.nik_nama, j.tanggal_so, j.barcode, j.label, j.kendala, j.alat, j.jam])), [semua, cari, sumberTampil]);
   const ring = useMemo(() => {
     const toko = new Set(jawaban.map((j) => j.kdtk).filter(Boolean) as string[]);
     return {
@@ -168,7 +174,7 @@ export default function SoAsPage() {
               <label className="flex items-center gap-2 text-[12px] text-muted">Periode
                 <select value={data?.periode ?? ""} onChange={(e) => { setPeriode(e.target.value); }} aria-label="Periode"
                   className="rounded-lg border border-line-strong bg-field px-2 py-1.5 text-[13px] text-body">
-                  {(data?.periode_list ?? []).map((p) => <option key={p.periode} value={p.periode}>{p.teks.replace(/^periode\s+/i, "")} · {p.n}</option>)}
+                  {(data?.periode_list ?? []).map((p) => <option key={p.periode} value={p.periode}>{(p.teks ?? `Periode ${p.periode}`).replace(/^periode\s+/i, "")} · {p.n}{p.edp ? ` + ${p.edp} EDP` : ""}</option>)}
                   {!!t?.ringkasan?.periode_tak_terbaca && <option value="tanpa">Periode tidak terbaca · {t.ringkasan.periode_tak_terbaca}</option>}
                 </select>
               </label>
@@ -179,6 +185,14 @@ export default function SoAsPage() {
                 {ring.dobel > 0 && <span className="text-warning-700"><b>{ring.dobel}</b> toko dijawab lebih dari sekali</span>}
                 {ring.takTerbaca > 0 && <span className="text-danger-700"><b>{ring.takTerbaca}</b> kode toko tidak terbaca</span>}
               </span>
+              {nEdp > 0 && (
+                <span className="flex gap-1" role="group" aria-label="Sumber baris">
+                  {([["gform", `Gform · ${jawaban.length}`], ["edp", `Data EDP · ${nEdp}`], ["semua", "Semua"]] as const).map(([k, l]) => (
+                    <button key={k} onClick={() => setSumberTampil(k)} aria-pressed={sumberTampil === k}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${sumberTampil === k ? "bg-brand-500 text-white" : "border border-line text-body hover:bg-field"}`}>{l}</button>
+                  ))}
+                </span>
+              )}
               <KotakCari value={cari} onChange={setCari} placeholder="Cari toko, AS, NIK, kendala…" ariaLabel="Cari jawaban" className="ml-auto w-64"
                 inputClassName="rounded-xl border border-line bg-field py-1.5 text-[12px] text-body focus:outline-none focus:border-accent/50" />
             </div>
@@ -198,7 +212,8 @@ export default function SoAsPage() {
                     : !tampil.length ? <tr><td colSpan={10} className="px-5 py-8 text-center text-[13px] text-dim">Tidak ada jawaban yang cocok.</td></tr>
                     : tampil.map((j) => (
                       <tr key={j.id} data-jawaban={j.baris} className="border-b border-line align-top hover:bg-field/40">
-                        <td className="whitespace-nowrap px-4 py-2 text-muted">{tglWib(j.cap_waktu)}<span className="block text-[10px] text-dim">baris {j.baris}</span></td>
+                        <td className="whitespace-nowrap px-4 py-2 text-muted">{j.sumber === "edp" ? <span className="font-semibold text-[#c25a1e] dark:text-[#f08a52]" title="Baris tanpa cap waktu — tempelan data EDP oleh Tim Aset">Data EDP</span> : tglWib(j.cap_waktu)}
+                          <span className="block text-[10px] text-dim">baris {j.baris}{!j.sah && <span className="ml-1 rounded bg-danger-50 px-1 font-semibold text-danger-700" title={`Kolom tanda berisi "${j.tanda || "kosong"}" — tidak dihitung`}>{j.tanda || "tanpa tanda"}</span>}</span></td>
                         <td className="whitespace-nowrap px-3 py-2 text-body">{tgl(j.tanggal_so) || <span className="text-danger-700">?</span>}</td>
                         <td className="px-3 py-2">
                           {j.kdtk ? <span className="font-mono font-bold text-heading">{j.kdtk}</span>

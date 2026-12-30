@@ -7,8 +7,17 @@
 // Kolom bantu di kanan spreadsheet (rumus Tim Aset) diabaikan.
 import { jenisToko, kodeToko, type JenisToko } from "./kodeToko";
 
+/** gform = jawaban responden (ber-cap waktu); edp = baris tanpa cap waktu yang ditempel Tim Aset dari data EDP
+ *  (toko sudah SO menurut EDP tetapi AS tidak mengisi Gform — temuan 30 Des, ikut dihitung rumus "List Toko"). */
+export type SumberJawaban = "gform" | "edp";
+
 export interface JawabanAS {
   baris: number;               // nomor baris di sheet (2 = jawaban pertama)
+  sumber: SumberJawaban;
+  /** isi kolom tanda ("ok" / "nok") — kolom tanpa judul yang dipakai rumus Tim Aset (Absen Masuk!N) */
+  tanda: string;
+  /** dihitung? = tanda "ok" (bila kolom tanda ada), sama dengan rumus List Toko COUNTIF(kode & periode & "ok") */
+  sah: boolean;
   cap_waktu: string | null;    // ISO dengan zona WIB, mis. "2026-12-29T11:41:05+07:00"
   periode_teks: string;        // "Periode Desember 2026"
   periode: string | null;      // "2026-12"
@@ -139,9 +148,10 @@ export interface HasilOlah {
   jawaban: JawabanAS[];
   urutan_tanggal: "DMY" | "MDY";
   dilewati_kosong: number;   // baris tanpa cap waktu (baris kosong di sheet)
-  /** baris ber-isi tetapi Cap waktu bukan tanggal-jam sah ("-", teks) — bukan jawaban responden (catatan user 30 Des:
-   *  admin mengetik "sampah" di bawah jawaban asli; jawaban Gform selalu punya cap waktu otomatis) */
+  /** baris tanpa cap waktu sah yang juga tidak punya kode toko / periode terbaca — dilewati */
   dilewati_tanpa_cap: number;
+  /** indeks kolom tanda ok/nok (null = tidak ditemukan → semua baris dianggap sah) */
+  kolom_tanda: number | null;
 }
 
 /** Baris CSV (baris 0 = judul) → jawaban. Kolom wajib hilang → throw. */
@@ -152,28 +162,49 @@ export function olahJawaban(rows: unknown[][]): HasilOlah {
   const ambil = (r: unknown[], k: Kunci) => (kolom[k] === undefined ? "" : rapat(r[kolom[k]!]));
   const data = rows.slice(1);
   const urut = urutanTanggal([...data.map((r) => ambil(r, "cap_waktu")), ...data.map((r) => ambil(r, "tanggal"))]);
+  const kTanda = cariKolomTanda(rows[0], data, new Set(Object.values(kolom)));
   const jawaban: JawabanAS[] = [];
   let kosong = 0, tanpaCap = 0;
   data.forEach((r, i) => {
     const cap = ambil(r, "cap_waktu");
     if (!cap) { kosong++; return; }
     const w = parseWaktu(cap, urut);
-    if (!w.tanggal || !w.jam) { tanpaCap++; return; }
-    const nn = parseNikNama(ambil(r, "nik_nama"));
+    const gform = !!(w.tanggal && w.jam);
     const tk = parseToko(ambil(r, "toko"));
     const periodeTeks = ambil(r, "periode");
+    // baris tanpa cap waktu sah = tempelan data EDP bila kode toko & periode terbaca; selain itu bukan data
+    if (!gform && (!tk.kdtk || !parsePeriode(periodeTeks))) { tanpaCap++; return; }
+    const strip = (v: string) => (v === "-" ? "" : v);
+    const nn = parseNikNama(strip(ambil(r, "nik_nama")));
+    const tanda = kTanda === null ? "" : rapat(r[kTanda]).toLowerCase();
     jawaban.push({
-      baris: i + 2,
-      cap_waktu: `${w.tanggal}T${w.jam}+07:00`,
+      baris: i + 2, sumber: gform ? "gform" : "edp", tanda, sah: kTanda === null || tanda === "ok",
+      cap_waktu: gform ? `${w.tanggal}T${w.jam}+07:00` : null,
       periode_teks: periodeTeks, periode: parsePeriode(periodeTeks),
-      nik_nama: ambil(r, "nik_nama"), nik: nn.nik, nama_as: nn.nama,
+      nik_nama: strip(ambil(r, "nik_nama")), nik: nn.nik, nama_as: nn.nama,
       tanggal_so: parseWaktu(ambil(r, "tanggal"), urut).tanggal,
       toko_teks: ambil(r, "toko"), kdtk: tk.kdtk, jenis_toko: tk.kdtk ? jenisToko(tk.kdtk) : null, nama_toko: tk.nama,
-      bukti_url: ambil(r, "bukti"), barcode: ambil(r, "barcode"), label: ambil(r, "label"), kendala: ambil(r, "kendala"),
-      jam: ambil(r, "jam"), alat: ambil(r, "alat"),
+      bukti_url: strip(ambil(r, "bukti")), barcode: strip(ambil(r, "barcode")), label: strip(ambil(r, "label")), kendala: strip(ambil(r, "kendala")),
+      jam: strip(ambil(r, "jam")), alat: strip(ambil(r, "alat")),
     });
   });
-  return { jawaban, urutan_tanggal: urut, dilewati_kosong: kosong, dilewati_tanpa_cap: tanpaCap };
+  return { jawaban, urutan_tanggal: urut, dilewati_kosong: kosong, dilewati_tanpa_cap: tanpaCap, kolom_tanda: kTanda };
+}
+
+/**
+ * Kolom tanda ok/nok tidak berjudul (Absen Masuk!N di spreadsheet Tim Aset). Dicari dari ISI: kolom di luar pertanyaan
+ * Gform yang ≥ 80% sel terisinya "ok" / "nok". Lebih dari satu calon → yang judulnya kosong / paling banyak terisi.
+ */
+export function cariKolomTanda(judul: unknown[], data: unknown[][], dipakai: Set<number>): number | null {
+  const lebar = Math.max(judul.length, ...data.slice(0, 2000).map((r) => r.length));
+  let terbaik: { i: number; n: number } | null = null;
+  for (let i = 0; i < lebar; i++) {
+    if (dipakai.has(i)) continue;
+    let isi = 0, cocok = 0;
+    for (const r of data) { const v = rapat(r[i]).toLowerCase(); if (!v) continue; isi++; if (v === "ok" || v === "nok") cocok++; }
+    if (cocok >= 1 && cocok / isi >= 0.8 && (!terbaik || cocok > terbaik.n)) terbaik = { i, n: cocok };
+  }
+  return terbaik?.i ?? null;
 }
 
 // ── Link Google Sheets ────────────────────────────────────────────────────────

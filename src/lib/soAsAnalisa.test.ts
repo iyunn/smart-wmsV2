@@ -7,7 +7,7 @@ const T = (kdtk: string, as: [string, string, string], am: [string, string], sta
 });
 let id = 0;
 const J = (kdtk: string | null, nik: string | null, nama: string, cap: string, o: Partial<JawabanA> = {}): JawabanA => ({
-  id: ++id, baris: id + 1, cap_waktu: cap, nik, nama_as: nama, nik_nama: `${nik ?? ""}-${nama}`, tanggal_so: cap.slice(0, 10),
+  id: ++id, baris: id + 1, sumber: "gform", sah: true, cap_waktu: cap, nik, nama_as: nama, nik_nama: `${nik ?? ""}-${nama}`, tanggal_so: cap.slice(0, 10),
   kdtk, toko_teks: kdtk ?? "TEST", nama_toko: "", barcode: "Sudah", label: "Baru (QR)", kendala: "Aman tidak ada kendala apapun", alat: "PDA",
   jam: "", bukti_url: "", ...o,
 });
@@ -66,6 +66,16 @@ describe("SO Aktiva AS — analisa", () => {
     expect(samaAS({ as_nik: "1", as_nama: "MOHAMAD MUKHLIS CHANIF" }, { nik: null, nama_as: "Mohamad Mukhlis" })).toBe(true);
     expect(tanggalWib("2026-12-27T17:30:00Z")).toBe("2026-12-28");
     expect(sisaHari("2026-12-31", "2026-12-30")).toBe(1); expect(sisaHari("2026-12-25", "2026-12-30")).toBe(-5);
+  });
+  it("data EDP (tempelan) ikut sudah SO, terpisah; nok tidak dihitung", () => {
+    const e = (k: string, o: Partial<JawabanA> = {}) => J(k, null, "", "", { sumber: "edp", cap_waktu: null, tanggal_so: null, ...o });
+    const h2 = analisa(area, [...jaw, e("TK52"), e("F75H"), e("T7LO", { sah: false }), J("TK52", "x", "X", "2026-12-04T08:00:00+07:00", { sah: false })], "2026-12-27");
+    expect(h2.ringkasan).toMatchObject({ sudah: { total: 4 }, via_gform: 3, via_edp: 1, tidak_sah: 2, persen: 80, jawaban: 8 });
+    const f = (k: string) => h2.toko.find((t) => t.kdtk === k)!;
+    expect(f("TK52")).toMatchObject({ sudah: true, via: "edp", jawaban_n: 0, terakhir: null, as_lain: false, setelah_cutoff: false });
+    expect(f("F75H").via).toBe("keduanya"); expect(f("T7LO").sudah).toBe(false);
+    expect(h2.per_am.find((a) => a.am_ins === "APN")).toMatchObject({ sudah: { total: 4 }, gform: 3, edp: 1, persen: 100 });
+    expect(h2.kondisi.barcode.reduce((n, k) => n + k.n, 0)).toBe(3);     // EDP tak punya isi jawaban
   });
   it("tanpa cut off → tidak ada tanda terlambat", () => {
     expect(analisa(area, jaw, null).ringkasan.setelah_cutoff).toBe(0);

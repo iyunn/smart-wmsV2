@@ -80,7 +80,9 @@ export async function tarikData(oleh: string) {
     const j = hasil.jawaban;
     const ringkasan = {
       jumlah: j.length, urutan_tanggal: hasil.urutan_tanggal, baris_kosong: hasil.dilewati_kosong, baris_tanpa_cap_waktu: hasil.dilewati_tanpa_cap,
-      kode_toko_tak_terbaca: j.filter((x) => !x.kdtk).length, periode_tak_terbaca: j.filter((x) => !x.periode).length,
+      gform: j.filter((x) => x.sumber === "gform").length, edp: j.filter((x) => x.sumber === "edp").length,
+      tidak_sah: j.filter((x) => !x.sah).length, kolom_tanda: hasil.kolom_tanda !== null,
+      kode_toko_tak_terbaca: j.filter((x) => x.sumber === "gform" && !x.kdtk).length, periode_tak_terbaca: j.filter((x) => !x.periode).length,
       tanggal_tak_terbaca: j.filter((x) => !x.tanggal_so).length, durasi_ms: 0,
     };
     await db.transaction().execute(async (trx) => {
@@ -107,9 +109,10 @@ export async function tarikTerakhir() {
 
 /** Daftar periode yang ada di jawaban (terbaru dulu) + jumlah. */
 export async function daftarPeriode() {
-  const r = await sql<{ periode: string; teks: string; n: number }>`
-    select periode, max(periode_teks) as teks, count(*)::int as n from so_as_jawaban
-    where periode is not null group by periode order by periode desc`.execute(db);
+  const r = await sql<{ periode: string; teks: string; n: number; edp: number }>`
+    select periode, max(periode_teks) filter (where sumber = 'gform') as teks,
+           count(*) filter (where sumber = 'gform')::int as n, count(*) filter (where sumber = 'edp')::int as edp
+    from so_as_jawaban where periode is not null group by periode order by periode desc`.execute(db);
   return r.rows;
 }
 

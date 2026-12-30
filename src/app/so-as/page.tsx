@@ -2,7 +2,7 @@
 
 // SO Aktiva AS (tahap 14a) — jawaban Gform "Absen SO Aktiva AS" (Area Supervisor SO aset di toko). Tim Aset menempel link
 // spreadsheet jawaban sekali; "Tarik data" mengambil isinya dari Google saat tombol ditekan (tidak otomatis).
-// Tab Pembagian Area (14b): toko → AS → AM per periode. Analisa, ekspor & template WA menyusul (14d–14e).
+// Tab Analisa (14d, bawaan) · Jawaban Gform (14a) · Pembagian Area (14b). Ekspor & template WA menyusul (14e).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
@@ -11,6 +11,7 @@ import KotakCari from "@/components/KotakCari";
 import { cocokCari } from "@/lib/cariTeks";
 import { tglPendekWib } from "@/lib/dates";
 import PembagianArea from "@/components/so-as/PembagianArea";
+import Analisa from "@/components/so-as/Analisa";
 
 interface Jawaban {
   id: number; baris: number; cap_waktu: string | null; periode_teks: string; periode: string | null;
@@ -38,7 +39,7 @@ const tgl = (d: string | null) => (d ? tglPendekWib(`${d}T00:00:00+07:00`) : "")
 const angka = (n: number) => n.toLocaleString("id-ID");
 
 export default function SoAsPage() {
-  const [tab, setTab] = useState<"jawaban" | "area">("jawaban");
+  const [tab, setTab] = useState<"analisa" | "jawaban" | "area">("analisa");
   const [data, setData] = useState<Data | null>(null);
   const [periode, setPeriode] = useState("");
   const [cari, setCari] = useState("");
@@ -71,7 +72,8 @@ export default function SoAsPage() {
     setBusy("tarik"); setError(""); setNotice("");
     try {
       const { ringkasan } = await kirim({ aksi: "tarik" });
-      setNotice(`Data ditarik: ${angka(ringkasan.jumlah)} jawaban${ringkasan.kode_toko_tak_terbaca ? ` · ${ringkasan.kode_toko_tak_terbaca} kode toko tidak terbaca` : ""}.`);
+      setNotice(`Data ditarik: ${angka(ringkasan.jumlah)} jawaban${ringkasan.kode_toko_tak_terbaca ? ` · ${ringkasan.kode_toko_tak_terbaca} kode toko tidak terbaca` : ""}${
+        ringkasan.baris_tanpa_cap_waktu ? ` · ${angka(ringkasan.baris_tanpa_cap_waktu)} baris tanpa cap waktu dilewati (bukan jawaban responden)` : ""}.`);
       await load();
     } catch (e) { setError((e as Error).message); await load(); } finally { setBusy(""); }
   };
@@ -109,12 +111,13 @@ export default function SoAsPage() {
           </div>
 
           <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
-            {([["jawaban", "Jawaban Gform"], ["area", "Pembagian Area"]] as const).map(([k, l]) => (
+            {([["analisa", "Analisa"], ["jawaban", "Jawaban Gform"], ["area", "Pembagian Area"]] as const).map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                 className={`-mb-px border-b-2 px-4 py-2 text-[13px] font-semibold ${tab === k ? "border-brand-500 text-brand-700" : "border-transparent text-muted hover:text-body"}`}>{l}</button>
             ))}
           </div>
 
+          {tab === "analisa" && <Analisa keTab={setTab} />}
           {tab === "area" && <PembagianArea />}
           {tab === "jawaban" && <>
 

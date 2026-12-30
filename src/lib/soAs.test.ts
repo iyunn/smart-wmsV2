@@ -70,6 +70,18 @@ describe("SO Aktiva AS — olah jawaban Gform", () => {
     expect(h.jawaban[1]).toMatchObject({ baris: 4, kdtk: null, nik: null, bukti_url: "" });
     expect(() => olahJawaban([["Nama", "Alamat"]])).toThrow(/Bukan sheet jawaban Gform/);
   });
+  it("baris sampah di bawah jawaban asli (cap waktu \"-\") dilewati, bukan jawaban", () => {
+    const rows = [JUDUL,
+      ["29/12/2026 11.41.05", "Periode Desember 2026", "2000001502-SUSILOWATI", "29/12/2026", "F75H - WONOREJO DEMAK"],
+      ["-", "Periode Mei 2024", "-", "-", "FK7F-URIP SUMOHARJO NO.238", "-"],
+      ["-", "Periode Mei 2024", "-", "-", "TE3X-FATMAWATI 37", "-"],
+      ["catatan admin", "", "", "", ""],
+      ["", "Periode Mei 2024", "", "", "TX61-ALUN"],
+    ];
+    const h = olahJawaban(rows);
+    expect(h.jawaban.map((j) => j.kdtk)).toEqual(["F75H"]);
+    expect(h.dilewati_tanpa_cap).toBe(3); expect(h.dilewati_kosong).toBe(1);
+  });
   it("link Google Sheets: id + gid, samaran tidak memuat id utuh", () => {
     const L = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit?usp=sharing#gid=123456";
     expect(bacaLinkSheet(L)).toEqual({ id: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", gid: "123456" });

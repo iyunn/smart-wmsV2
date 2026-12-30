@@ -5210,3 +5210,23 @@ berhasil / 3 gagal. Regresi saran30 3/3, antrianwt 19/19, cari30 21/21, bersih30
 Take over, cari semua kolom, unggah ulang mengganti, periode lain, hapus cascade, tanpa No. HP, API 400, file Gform
 ditolak). Regresi soas14a 25/25, tsc 0 error.
 
+### 30 Des 2026 — Tahap 14d: SO Aktiva AS — analisa (+ baris sampah di spreadsheet)
+- Laporan user: admin mengetik baris "sampah" di bawah jawaban asli spreadsheet (Cap waktu "-", Periode Mei 2024, kode
+  toko) — 14a menghitungnya sebagai jawaban (cap waktu tak terbaca). Kini baris tanpa cap waktu tanggal-jam sah dilewati
+  (`dilewati_tanpa_cap`, diberitahukan setelah tarikan); jawaban Gform asli selalu punya cap waktu otomatis.
+- Keputusan user: sudah SO = ≥ 1 jawaban berkode toko di periode sama; diisi AS lain → tetap sudah, diberi tanda; jawaban
+  toko di luar daftar aktif → daftar "di luar pembagian area"; cut off ditentukan user per periode (fleksibel).
+- `src/lib/soAsAnalisa.ts` (murni): per toko (jawaban terbaru, jumlah, AS lain, setelah cut off = jawaban PERTAMA
+  sesudah tanggal cut off WIB), per AM → per AS (F/T, %, kode belum), luar (alasan kode tak terbaca / tutup / take over /
+  tidak ada), kondisi (barcode / label / kendala / alat dari jawaban terbaru). samaAS: NIK sama ATAU nama sama / awalan
+  (NIK sering salah ketik: 201302513 vs 2013025123).
+- Uji data asli Desember: 110 / 833 (F 29 / 265 · T 81 / 568) 13,2%, per AM SSI 19 · SDO 27 · APN 9 · SHD 11 · MFT 13 ·
+  PTI 13 · KML 12 · SIO 4 · ELI 2 · STO/ARW/CMA/MTA 0 — SAMA PERSIS dengan "Resum Per AM" Tim Aset. Tambahan: 4 jawaban
+  di luar area (TX72, TTQX, FSDW, "TEST"), 5 toko barcode perlu cetak ulang, 2 toko dijawab > 1×.
+- Migrasi 0029 so_as_periode (cut off). API /api/so-as/analisa (GET, POST cutoff). Validasi tanggal ketat — Date.parse
+  JS menggeser "2026-02-31" ke 3 Maret (tertangkap E2E: tadinya 500 dari Postgres).
+[VERIFIKASI] Vitest 175/175. E2E soas14d.js 26/26 (CSV tiruan + 300 baris sampah: 5.471 jawaban, Mei 2024 tetap 471;
+ringkasan & per AM = manual; klik AM → AS; belum SO 723, filter AM 58; kondisi cetak ulang 5; luar 4; cut off 27 Des →
+"Lewat 3 hari", 13 toko terlambat = hitungan SQL; tersimpan; 5 Jan → "Sisa 6 hari"; hapus; periode tanpa area → arahkan
+ke tab Pembagian Area). Regresi soas14a 25/25 (tab bawaan kini Analisa), soas14b 21/21, saran30, antrianwt, tsc 0.
+

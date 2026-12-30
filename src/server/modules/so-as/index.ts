@@ -79,7 +79,7 @@ export async function tarikData(oleh: string) {
     catch (e) { throw new SoAsError(`${(e as Error).message} Pastikan link mengarah ke tab jawaban Gform (tab pertama, atau link yang dibuka saat tab itu aktif).`); }
     const j = hasil.jawaban;
     const ringkasan = {
-      jumlah: j.length, urutan_tanggal: hasil.urutan_tanggal, baris_kosong: hasil.dilewati_kosong,
+      jumlah: j.length, urutan_tanggal: hasil.urutan_tanggal, baris_kosong: hasil.dilewati_kosong, baris_tanpa_cap_waktu: hasil.dilewati_tanpa_cap,
       kode_toko_tak_terbaca: j.filter((x) => !x.kdtk).length, periode_tak_terbaca: j.filter((x) => !x.periode).length,
       tanggal_tak_terbaca: j.filter((x) => !x.tanggal_so).length, durasi_ms: 0,
     };

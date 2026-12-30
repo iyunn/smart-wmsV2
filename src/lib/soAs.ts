@@ -139,6 +139,9 @@ export interface HasilOlah {
   jawaban: JawabanAS[];
   urutan_tanggal: "DMY" | "MDY";
   dilewati_kosong: number;   // baris tanpa cap waktu (baris kosong di sheet)
+  /** baris ber-isi tetapi Cap waktu bukan tanggal-jam sah ("-", teks) — bukan jawaban responden (catatan user 30 Des:
+   *  admin mengetik "sampah" di bawah jawaban asli; jawaban Gform selalu punya cap waktu otomatis) */
+  dilewati_tanpa_cap: number;
 }
 
 /** Baris CSV (baris 0 = judul) → jawaban. Kolom wajib hilang → throw. */
@@ -150,17 +153,18 @@ export function olahJawaban(rows: unknown[][]): HasilOlah {
   const data = rows.slice(1);
   const urut = urutanTanggal([...data.map((r) => ambil(r, "cap_waktu")), ...data.map((r) => ambil(r, "tanggal"))]);
   const jawaban: JawabanAS[] = [];
-  let kosong = 0;
+  let kosong = 0, tanpaCap = 0;
   data.forEach((r, i) => {
     const cap = ambil(r, "cap_waktu");
     if (!cap) { kosong++; return; }
     const w = parseWaktu(cap, urut);
+    if (!w.tanggal || !w.jam) { tanpaCap++; return; }
     const nn = parseNikNama(ambil(r, "nik_nama"));
     const tk = parseToko(ambil(r, "toko"));
     const periodeTeks = ambil(r, "periode");
     jawaban.push({
       baris: i + 2,
-      cap_waktu: w.tanggal ? `${w.tanggal}T${w.jam ?? "00:00:00"}+07:00` : null,
+      cap_waktu: `${w.tanggal}T${w.jam}+07:00`,
       periode_teks: periodeTeks, periode: parsePeriode(periodeTeks),
       nik_nama: ambil(r, "nik_nama"), nik: nn.nik, nama_as: nn.nama,
       tanggal_so: parseWaktu(ambil(r, "tanggal"), urut).tanggal,
@@ -169,7 +173,7 @@ export function olahJawaban(rows: unknown[][]): HasilOlah {
       jam: ambil(r, "jam"), alat: ambil(r, "alat"),
     });
   });
-  return { jawaban, urutan_tanggal: urut, dilewati_kosong: kosong };
+  return { jawaban, urutan_tanggal: urut, dilewati_kosong: kosong, dilewati_tanpa_cap: tanpaCap };
 }
 
 // ── Link Google Sheets ────────────────────────────────────────────────────────

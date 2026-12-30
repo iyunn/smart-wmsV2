@@ -534,6 +534,13 @@ export interface SoAsJawaban {
   toko_teks: Generated<string>;
 }
 
+export interface SoAsPeriode {
+  cutoff: Timestamp | null;
+  diubah_at: Generated<Timestamp>;
+  diubah_oleh: Generated<string>;
+  periode: string;
+}
+
 export interface SoAsSumber {
   diubah_at: Generated<Timestamp>;
   diubah_oleh: Generated<string>;
@@ -590,6 +597,7 @@ export interface DB {
   so_as_area: SoAsArea;
   so_as_area_unggah: SoAsAreaUnggah;
   so_as_jawaban: SoAsJawaban;
+  so_as_periode: SoAsPeriode;
   so_as_sumber: SoAsSumber;
   so_as_tarik: SoAsTarik;
 }

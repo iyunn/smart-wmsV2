@@ -686,6 +686,11 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   sama) / hapus periode. Baris judul & kolom dicari dari judulnya; status per baris dari isi kolom AS/AM ("TOKO TUTUP",
   "TOKO TO") & nama toko "(TUTUP …)". Tabel AM di kanan (No. HP) tidak dibaca / disimpan.
 - 14c ⏸ Data EDP (ditunda).
-- 14d ⏳ Analisa: progres per AM → AS (F/T, %), belum SO, rekap barcode / label / kendala.
+- 14d ✅ Tab Analisa (tab bawaan): progres per AM → AS (F/T, %, toko belum per AS), toko belum SO (filter AM, cari),
+  kondisi dari jawaban terbaru (barcode GA / label / kendala / proses SO — klik untuk daftar toko), perlu dicek (di luar
+  pembagian area + alasan, diisi AS lain, setelah cut off, dijawab > 1×), cut off per periode (ditentukan user; sisa /
+  lewat hari). Aturan: sudah SO = ≥ 1 jawaban berkode toko itu di periode sama; AS lain tetap dihitung, diberi tanda.
+  Data asli Desember = hitungan manual Tim Aset (110 / 833, per AM sama persis).
+- 14a+ ✅ Baris "sampah" di bawah jawaban asli (cap waktu "-") tidak dihitung jawaban — hanya baris ber-cap waktu sah.
 - 14e ⏳ Ekspor Excel + template WhatsApp penagihan AS (teks, bisa diedit, disalin).
 

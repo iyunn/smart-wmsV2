@@ -8,7 +8,7 @@ export default function AnalisaSoAsPage() {
   const router = useRouter();
   return (
     <Kerangka judul="Analisa SO AS" keterangan="Progres SO aset toko oleh Area Supervisor per AM / AS — pembagian area × jawaban Gform × data SO AS.">
-      <Analisa keTab={(t) => router.push(t === "area" ? "/so-toko/area" : "/so-toko/gform")} />
+      <Analisa keTab={(t) => router.push(t === "area" ? "/so-toko/area" : t === "data" ? "/so-toko/data-so-as" : "/so-toko/gform")} />
     </Kerangka>
   );
 }

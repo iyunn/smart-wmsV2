@@ -1,11 +1,13 @@
 "use client";
 
-// SO Aktiva AS — tab Analisa (tahap 14d, dirombak 14d2): pembagian area × jawaban Gform (+ tempelan data EDP) satu periode.
+// SO Aktiva AS — tab Analisa (tahap 14d, dirombak 14d2, 14c2): pembagian area × jawaban Gform × data SO AS satu periode.
+// 14c2: bila file data SO AS (MONITORING_OAT) jenis toko itu sudah diunggah, "sudah SO" = ada Tanggal OAT; Gform = absen AS;
+// selisih dua arah (Gform tanpa data SO → Proses H+1 / buat CO ke EDP · data SO tanpa Gform → daftar AS).
 // Meniru & memperbaiki analisa manual Tim Aset (sheet "Resum Per AM" + "List Toko"): progres per AM → AS, toko belum SO,
 // kondisi dari jawaban (klik → daftar toko), jawaban yang perlu dicek, cut off per periode (ditentukan user).
 //
 // Warna: persentase bergradasi 0% merah → 50% kuning → 100% hijau (permintaan user 30 Des; selalu disertai angka).
-// Seri "via Gform" / "via data EDP" memakai slot 1–2 palet kategori tervalidasi CVD (biru / oranye) — bukan warna tema,
+// Seri "isi Gform" / "data SO AS tanpa Gform" memakai slot 1–2 palet kategori tervalidasi CVD (biru / oranye) — bukan warna tema,
 // karena warna tema bisa diubah user.
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +20,7 @@ import { namaPeriode } from "./PembagianArea";
 interface Data {
   periode_list: { periode: string; ada_area: boolean; jawaban: number; aktif: number | null; cutoff: string | null }[];
   periode: string | null; ada_area: boolean; cutoff: string | null; cutoff_oleh?: string | null; hasil: HasilAnalisa | null;
+  file_so?: { jenis: string; nama_file: string; diunggah_at: string }[];
 }
 type KunciKondisi = "barcode" | "label" | "kendala" | "alat";
 const KONDISI: { k: KunciKondisi; judul: string; tanya: string }[] = [
@@ -32,7 +35,7 @@ const ALASAN: Record<AlasanLuar, string> = {
 const rp = (n: number) => n.toLocaleString("id-ID");
 const pct = (n: number) => `${n.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
 const WARNA_GFORM = "bg-[#257de0] dark:bg-[#338ced]";
-const WARNA_EDP = "bg-[#f47230] dark:bg-[#e76624]";
+const WARNA_SOAS = "bg-[#f47230] dark:bg-[#e76624]";
 
 /** 0% merah → 50% kuning → 100% hijau (hue HSL). */
 export const huePersen = (p: number) => { const x = Math.max(0, Math.min(100, p)); return x <= 50 ? (x / 50) * 48 : 48 + ((x - 50) / 50) * 82; };
@@ -50,7 +53,17 @@ function Batang({ nilai, lebar = "w-28" }: { nilai: number; lebar?: string }) {
   );
 }
 
-export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => void }) {
+/** Rincian di bawah angka sudah SO: berapa yang isi Gform / tanpa Gform, + selisih (Gform tanpa data SO). */
+function Rincian({ sudah, tanpa, selisih }: { sudah: number; tanpa: number; selisih: number }) {
+  return <span className="block text-[10px] font-normal text-dim">Gform {sudah - tanpa} · tanpa {tanpa}{selisih > 0 && <span className="text-warning-700" title="Isi Gform, data SO belum masuk"> · selisih {selisih}</span>}</span>;
+}
+function Solusi({ s }: { s: NonNullable<TokoHasil["selisih"]> }) {
+  if (!s.solusi) return <span className="text-dim">—</span>;
+  const co = s.solusi !== "Proses H+1";
+  return <span data-solusi={s.solusi} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${co ? "bg-danger-50 text-danger-700" : "bg-warning-50 text-warning-700"}`}>{co ? "⚠ " : "⏳ "}{s.solusi}</span>;
+}
+
+export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban" | "data") => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [periode, setPeriode] = useState("");
   const [buka, setBuka] = useState<Record<string, boolean>>({});
@@ -59,6 +72,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
   const [cari, setCari] = useState("");
   const [kondisi, setKondisi] = useState<{ k: KunciKondisi; nilai: string } | null>(null);
   const [cek, setCek] = useState<"luar" | "as_lain" | "cutoff" | "dobel">("luar");
+  const [selTab, setSelTab] = useState<"gform_saja" | "tanpa_gform" | "sebagian">("gform_saja");
   const [cutoff, setCutoff] = useState("");
   const [error, setError] = useState("");
 
@@ -87,6 +101,8 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
   const perAm = useMemo(() => [...(h?.per_am ?? [])].sort((a, b) => urutAm === "terendah" ? a.persen - b.persen || a.am_nama.localeCompare(b.am_nama) : a.am_nama.localeCompare(b.am_nama)), [h, urutAm]);
   const belum = useMemo(() => (h?.toko ?? []).filter((t) => !t.sudah && (!amBelum || (t.am_nik ?? t.am_nama) === amBelum) &&
     cocokCari(cari, [t.kdtk, t.nama_toko, t.as_ins, t.as_nama, t.as_nik, t.am_ins, t.am_nama])), [h, amBelum, cari]);
+  const selisihToko = useMemo(() => (h?.toko ?? []).filter((t) => t.selisih).sort((a, b) => (b.selisih!.umur ?? -1) - (a.selisih!.umur ?? -1) || a.kdtk.localeCompare(b.kdtk)), [h]);
+  const sebagianToko = useMemo(() => (h?.toko ?? []).filter((t) => t.oat?.status === "sebagian").sort((a, b) => a.kdtk.localeCompare(b.kdtk)), [h]);
   const tokoMap = useMemo(() => new Map((h?.toko ?? []).map((t) => [t.kdtk, t])), [h]);
   const tokoKondisi: TokoHasil[] = useMemo(() => {
     if (!h || !kondisi) return [];
@@ -106,6 +122,8 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
     luar: h.luar.length, as_lain: h.toko.filter((t) => t.as_lain).length,
     cutoff: h.toko.filter((t) => t.setelah_cutoff).length, dobel: h.toko.filter((t) => t.jawaban_n > 1).length,
   } : { luar: 0, as_lain: 0, cutoff: 0, dobel: 0 };
+  const isiGform = R ? R.sudah.total - R.tanpa_gform : 0;
+  const nGform = h ? h.toko.filter((t) => t.gform).length : 0;
   const judul = (t: string, sub?: string) => <h2 className="text-[15px] font-semibold text-heading">{t}{sub && <span className="ml-2 text-[12px] font-normal text-dim">{sub}</span>}</h2>;
 
   return (
@@ -129,7 +147,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
           <span data-testid="cutoff-sisa" className={`rounded-full px-3 py-1 text-[12px] font-semibold ${sisa < 0 ? "bg-danger-50 text-danger-700" : sisa <= 3 ? "bg-warning-50 text-warning-700" : "bg-field text-body"}`}>
             {sisa > 0 ? `⏳ Sisa ${sisa} hari` : sisa === 0 ? "⏰ Hari ini cut off" : `⚠ Lewat cut off ${-sisa} hari`}
           </span>
-        ) : <span className="text-[11px] text-dim">Isi tanggal cut off untuk menghitung sisa hari & menandai jawaban terlambat.</span>}
+        ) : <span className="text-[11px] text-dim">Isi tanggal cut off untuk menghitung sisa hari & menandai SO yang terlambat.</span>}
       </div>
 
       {!data.ada_area || !h || !R ? (
@@ -145,21 +163,29 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
               <Persen nilai={R.persen} besar />
               <span className="text-[15px] text-body"><b className="text-heading">{rp(R.sudah.total)}</b> dari {rp(R.aktif.total)} toko aktif sudah SO</span>
             </div>
-            {/* batang bertumpuk: via Gform | via data EDP | belum */}
+            {/* batang bertumpuk: sudah SO & isi Gform | sudah SO tanpa Gform | belum */}
             <div className="mt-3 flex h-3.5 w-full gap-[2px] overflow-hidden rounded-full bg-black/10 dark:bg-white/10" role="img"
-              aria-label={`via Gform ${R.via_gform}, via data EDP ${R.via_edp}, belum ${R.belum}`}>
-              <span className={WARNA_GFORM} style={{ width: `${(R.via_gform / R.aktif.total) * 100}%` }} />
-              <span className={WARNA_EDP} style={{ width: `${(R.via_edp / R.aktif.total) * 100}%` }} />
+              aria-label={`sudah SO dan isi Gform ${isiGform}, sudah SO tanpa Gform ${R.tanpa_gform}, belum ${R.belum}`}>
+              <span className={WARNA_GFORM} style={{ width: `${(isiGform / R.aktif.total) * 100}%` }} />
+              <span className={WARNA_SOAS} style={{ width: `${(R.tanpa_gform / R.aktif.total) * 100}%` }} />
             </div>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-muted" data-testid="legenda-sumber">
-              <span className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${WARNA_GFORM}`} />via Gform <b className="text-body">{rp(R.via_gform)}</b></span>
-              <span className="flex items-center gap-1.5" title="Baris tanpa cap waktu yang ditempel Tim Aset dari data EDP (toko sudah SO menurut EDP, AS tidak mengisi Gform)">
-                <span className={`h-2.5 w-2.5 rounded-sm ${WARNA_EDP}`} />via data EDP <b className="text-body">{rp(R.via_edp)}</b></span>
+              <span className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${WARNA_GFORM}`} />isi Gform <b className="text-body">{rp(isiGform)}</b></span>
+              <span className="flex items-center gap-1.5" title="Toko sudah SO menurut data SO AS, tetapi AS tidak mengisi Gform">
+                <span className={`h-2.5 w-2.5 rounded-sm ${WARNA_SOAS}`} />tanpa Gform <b className="text-body">{rp(R.tanpa_gform)}</b></span>
               <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-black/15 dark:bg-white/15" />belum <b className="text-body">{rp(R.belum)}</b></span>
               <span>F {R.sudah.f}/{R.aktif.f} · T {R.sudah.t}/{R.aktif.t}</span>
+              {R.sebagian > 0 && <span title="Sebagian aset toko belum ber-Tanggal OAT — tetap dihitung sudah SO">{R.sebagian} toko SO sebagian</span>}
             </div>
+            <p className="mt-2 text-[11px]" data-testid="dasar-so" data-mode={h.mode}>
+              {h.mode === "oat" ? <span className="text-muted">Dasar sudah SO: <b className="text-body">Tanggal OAT</b> dari file data SO AS ({h.jenis_oat.join(" & ")}).</span>
+                : h.mode === "campur" ? <span className="text-warning-700">Dasar sudah SO: Tanggal OAT untuk toko {h.jenis_oat.join(" & ")}; toko lain masih memakai Gform / data tempelan di spreadsheet.{" "}
+                  <button onClick={() => keTab("data")} className="font-semibold underline">Unggah file {h.jenis_oat.includes("FRC") ? "REG" : "FRC"}</button></span>
+                : <span className="text-warning-700">File data SO AS {namaPeriode(data.periode)} belum diunggah — sementara memakai Gform + data tempelan di spreadsheet.{" "}
+                  <button onClick={() => keTab("data")} className="font-semibold underline">Unggah data SO AS</button></span>}
+            </p>
           </div>
-          <div className="grid grid-cols-3 gap-3 lg:w-[420px]">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[540px]">
             <div className="rounded-xl bg-field/60 px-3 py-2.5">
               <p className="text-[11px] text-dim">AS selesai</p>
               <p className="text-xl font-semibold tabular-nums text-heading">{R.as_lengkap}<span className="text-[13px] font-normal text-dim">/{R.as_total}</span></p>
@@ -170,6 +196,11 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
               <p className="text-xl font-semibold tabular-nums text-heading">{rp(R.belum)}</p>
               <p className="text-[11px] text-muted">toko</p>
             </div>
+            <a href="#selisih" onClick={() => setSelTab("gform_saja")} className="rounded-xl bg-field/60 px-3 py-2.5 hover:bg-field" data-testid="kartu-selisih">
+              <p className="text-[11px] text-dim">Gform, data SO belum masuk</p>
+              <p className="text-xl font-semibold tabular-nums text-heading">{h.mode === "tempel" ? "—" : rp(R.selisih)}</p>
+              <p className="text-[11px] text-muted">{h.mode === "tempel" ? "butuh file data SO AS" : "lihat ↓"}</p>
+            </a>
             <a href="#perlu-dicek" className="rounded-xl bg-field/60 px-3 py-2.5 hover:bg-field">
               <p className="text-[11px] text-dim">Perlu dicek</p>
               <p className="text-xl font-semibold tabular-nums text-heading">{R.luar + R.as_lain + R.setelah_cutoff}</p>
@@ -211,7 +242,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums text-body">{a.toko.total}<span className="block text-[10px] text-dim">F {a.toko.f} · T {a.toko.t}</span></td>
                         <td className="px-3 py-3 text-right tabular-nums"><b className="text-heading" data-sudah>{a.sudah.total}</b>
-                          <span className="block text-[10px] text-dim">Gform {a.gform} · EDP {a.edp}</span></td>
+                          <Rincian sudah={a.sudah.total} tanpa={a.tanpa_gform} selisih={a.selisih} /></td>
                         <td className="px-3 py-3"><span className="flex items-center gap-3"><Batang nilai={a.persen} lebar="w-40" /><Persen nilai={a.persen} /></span></td>
                         <td className="px-3 py-3 text-right tabular-nums">{a.belum ? <b className="text-heading">{a.belum}</b> : <span className="text-success-700">✓ 0</span>}</td>
                       </tr>
@@ -226,7 +257,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
                             )}
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-body">{s.toko.total}<span className="block text-[10px] text-dim">F {s.toko.f} · T {s.toko.t}</span></td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-body">{s.sudah.total}<span className="block text-[10px] text-dim">Gform {s.gform} · EDP {s.edp}</span></td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-body">{s.sudah.total}<Rincian sudah={s.sudah.total} tanpa={s.tanpa_gform} selisih={s.selisih} /></td>
                           <td className="px-3 py-2.5"><span className="flex items-center gap-3"><Batang nilai={s.persen} lebar="w-40" /><Persen nilai={s.persen} /></span></td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{s.belum.length || <span className="text-success-700">✓ 0</span>}</td>
                         </tr>
@@ -237,7 +268,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
                 <tr className="bg-field/40 font-semibold">
                   <td className="px-5 py-3 text-heading">Total <span className="ml-2 text-[11px] font-normal text-dim">{R.am_total} AM · {R.as_total} AS</span></td>
                   <td className="px-3 py-3 text-right tabular-nums">{R.aktif.total}<span className="block text-[10px] font-normal text-dim">F {R.aktif.f} · T {R.aktif.t}</span></td>
-                  <td className="px-3 py-3 text-right tabular-nums">{R.sudah.total}<span className="block text-[10px] font-normal text-dim">Gform {R.via_gform} · EDP {R.via_edp}</span></td>
+                  <td className="px-3 py-3 text-right tabular-nums">{R.sudah.total}<Rincian sudah={R.sudah.total} tanpa={R.tanpa_gform} selisih={R.selisih} /></td>
                   <td className="px-3 py-3"><span className="flex items-center gap-3"><Batang nilai={R.persen} lebar="w-40" /><Persen nilai={R.persen} /></span></td>
                   <td className="px-3 py-3 text-right tabular-nums">{R.belum}</td>
                 </tr>
@@ -262,16 +293,17 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
             <table className="w-full text-[13px]" data-testid="tabel-belum">
               <thead className="sticky top-0 bg-panel">
                 <tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
-                  <th className="px-5 py-2">Toko</th><th className="px-3 py-2">AS</th><th className="px-3 py-2">AM</th>
+                  <th className="px-5 py-2">Toko</th><th className="px-3 py-2">AS</th><th className="px-3 py-2">AM</th><th className="px-3 py-2">Keterangan</th>
                 </tr>
               </thead>
               <tbody>
-                {!belum.length ? <tr><td colSpan={3} className="px-5 py-6 text-center text-dim">{R.belum ? "Tidak ada yang cocok." : "Semua toko aktif sudah SO. 🎉"}</td></tr>
+                {!belum.length ? <tr><td colSpan={4} className="px-5 py-6 text-center text-dim">{R.belum ? "Tidak ada yang cocok." : "Semua toko aktif sudah SO. 🎉"}</td></tr>
                   : belum.map((t) => (
                     <tr key={t.kdtk} data-belum={t.kdtk} className="border-b border-line">
                       <td className="px-5 py-2"><span className="font-mono font-bold text-heading">{t.kdtk}</span> <span className="text-muted">{t.nama_toko}</span></td>
                       <td className="px-3 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] text-brand-700">{t.as_ins}</span>{t.as_nama}</td>
                       <td className="px-3 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] text-brand-700">{t.am_ins}</span>{t.am_nama}</td>
+                      <td className="px-3 py-2 text-[12px]">{t.selisih ? <span className="flex flex-wrap items-center gap-1.5 text-muted">Isi Gform {t.selisih.tanggal ? tglPendekWib(`${t.selisih.tanggal}T00:00:00+07:00`) : ""}<Solusi s={t.selisih} /></span> : <span className="text-dim">—</span>}</td>
                     </tr>
                   ))}
               </tbody>
@@ -279,9 +311,74 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
           </div>
         </section>
 
+        {/* Selisih Gform vs data SO AS (14c2) */}
+        <section id="selisih" className="scroll-mt-4">
+          <div className="mb-2">{judul("Selisih Gform vs data SO AS", "Gform = absen AS · data SO AS = Tanggal OAT di Oracle")}</div>
+          <div className="overflow-hidden rounded-2xl border border-line bg-panel" data-testid="selisih">
+            <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+              {([["gform_saja", "Isi Gform, data SO belum masuk", R.selisih], ["tanpa_gform", "Data SO ada, AS tidak isi Gform", R.tanpa_gform], ["sebagian", "SO sebagian", R.sebagian]] as const).map(([k, l, n]) => (
+                <button key={k} onClick={() => setSelTab(k)} aria-pressed={selTab === k}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold ${selTab === k ? "bg-brand-500 text-white" : "border border-line text-body hover:bg-field"}`}>{l} · {n}</button>
+              ))}
+            </div>
+            <div className="max-h-[420px] overflow-y-auto">
+              {selTab === "gform_saja" && (h.mode === "tempel"
+                ? <p className="px-5 py-6 text-center text-[13px] text-dim">Butuh file data SO AS untuk membandingkan. <button onClick={() => keTab("data")} className="font-semibold text-brand-700 hover:underline">Unggah data SO AS</button></p>
+                : <table className="w-full text-[13px]">
+                  <thead className="sticky top-0 bg-panel"><tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
+                    <th className="px-5 py-2">Toko</th><th className="px-3 py-2">AS</th><th className="px-3 py-2">Tgl SO (Gform)</th><th className="px-3 py-2 text-right">Umur</th><th className="px-3 py-2">Solusi</th>
+                  </tr></thead>
+                  <tbody>
+                    {!selisihToko.length ? <tr><td colSpan={5} className="px-5 py-6 text-center text-dim">Tidak ada — semua toko yang mengisi Gform sudah ber-Tanggal OAT.</td></tr>
+                      : selisihToko.map((t) => (
+                        <tr key={t.kdtk} data-selisih={t.kdtk} className="border-b border-line">
+                          <td className="px-5 py-2"><span className="font-mono font-bold text-heading">{t.kdtk}</span> <span className="text-muted">{t.nama_toko}</span></td>
+                          <td className="px-3 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] text-brand-700">{t.as_ins}</span>{t.as_nama}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-muted">{t.selisih!.tanggal ? tglPendekWib(`${t.selisih!.tanggal}T00:00:00+07:00`) : "—"}</td>
+                          <td className="px-3 py-2 text-right tabular-nums text-body">{t.selisih!.umur ?? "—"}{t.selisih!.umur !== null && " hari"}</td>
+                          <td className="px-3 py-2"><Solusi s={t.selisih!} /></td>
+                        </tr>))}
+                  </tbody>
+                </table>)}
+              {selTab === "tanpa_gform" && (!h.as_tanpa_gform.length
+                ? <p className="px-5 py-6 text-center text-[13px] text-dim">Tidak ada — semua toko yang sudah SO juga diisi Gform.</p>
+                : <table className="w-full text-[13px]">
+                  <thead className="sticky top-0 bg-panel"><tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
+                    <th className="px-5 py-2">AS</th><th className="px-3 py-2">AM</th><th className="px-3 py-2 text-right">Toko</th><th className="px-3 py-2">Toko tanpa Gform</th>
+                  </tr></thead>
+                  <tbody>
+                    {h.as_tanpa_gform.map((a) => (
+                      <tr key={a.as_nik ?? a.as_nama} data-tanpa-gform={a.as_ins} className="border-b border-line align-top">
+                        <td className="px-5 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] font-semibold text-brand-700">{a.as_ins}</span>{a.as_nama}</td>
+                        <td className="px-3 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] text-brand-700">{a.am_ins}</span>{a.am_nama}</td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-heading">{a.toko.length}</td>
+                        <td className="px-3 py-2"><span className="flex flex-wrap gap-1">{a.toko.map((kd) => <span key={kd} title={tokoMap.get(kd)?.nama_toko} className="rounded border border-line bg-field px-1.5 py-0.5 font-mono text-[10px] text-muted">{kd}</span>)}</span></td>
+                      </tr>))}
+                  </tbody>
+                </table>)}
+              {selTab === "sebagian" && (!sebagianToko.length
+                ? <p className="px-5 py-6 text-center text-[13px] text-dim">{h.mode === "tempel" ? "Butuh file data SO AS." : "Tidak ada — semua toko yang sudah SO lengkap seluruh asetnya."}</p>
+                : <table className="w-full text-[13px]">
+                  <thead className="sticky top-0 bg-panel"><tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-dim">
+                    <th className="px-5 py-2">Toko</th><th className="px-3 py-2">AS</th><th className="px-3 py-2 text-right">Aset ber-Tanggal OAT</th><th className="px-3 py-2">Tanggal OAT</th>
+                  </tr></thead>
+                  <tbody>
+                    {sebagianToko.map((t) => (
+                      <tr key={t.kdtk} data-sebagian={t.kdtk} className="border-b border-line">
+                        <td className="px-5 py-2"><span className="font-mono font-bold text-heading">{t.kdtk}</span> <span className="text-muted">{t.nama_toko}</span></td>
+                        <td className="px-3 py-2 text-body"><span className="mr-1.5 font-mono text-[11px] text-brand-700">{t.as_ins}</span>{t.as_nama}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-body">{rp(t.oat!.aset_oat)} / {rp(t.oat!.aset)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-muted">{t.oat!.tgl_awal ? tglPendekWib(`${t.oat!.tgl_awal}T00:00:00+07:00`) : "—"}{t.oat!.tgl_akhir && t.oat!.tgl_akhir !== t.oat!.tgl_awal ? ` – ${tglPendekWib(`${t.oat!.tgl_akhir}T00:00:00+07:00`)}` : ""}</td>
+                      </tr>))}
+                  </tbody>
+                </table>)}
+            </div>
+          </div>
+        </section>
+
         {/* Kondisi dari jawaban */}
         <section>
-          <div className="mb-2">{judul("Kondisi dari jawaban Gform", `jawaban terbaru dari ${rp(R.via_gform)} toko yang mengisi Gform · klik salah satu untuk melihat tokonya`)}</div>
+          <div className="mb-2">{judul("Kondisi dari jawaban Gform", `jawaban terbaru dari ${rp(nGform)} toko yang mengisi Gform · klik salah satu untuk melihat tokonya`)}</div>
           <div className="grid gap-3 lg:grid-cols-2">
             {KONDISI.map(({ k, judul: j, tanya }) => {
               const list = h.kondisi[k], maks = Math.max(1, ...list.map((x) => x.n)), total = list.reduce((n, x) => n + x.n, 0);
@@ -357,7 +454,7 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
                   <tr key={l.jawaban.id} data-luar={l.jawaban.kdtk ?? l.jawaban.toko_teks} className="border-b border-line">
                     <td className="px-5 py-2"><span className="font-mono font-bold text-heading">{l.jawaban.kdtk ?? "?"}</span> <span className="text-muted">{l.jawaban.toko_teks}</span></td>
                     <td className="px-3 py-2 text-body">{ALASAN[l.alasan]}{l.keterangan && l.alasan !== "kode_tak_terbaca" && <span className="text-dim"> · {l.keterangan}</span>}</td>
-                    <td className="px-3 py-2 text-muted">{l.jawaban.sumber === "edp" ? "Data EDP" : l.jawaban.nik_nama}</td>
+                    <td className="px-3 py-2 text-muted">{l.jawaban.sumber === "edp" ? "Data SO AS (tempelan)" : l.jawaban.nik_nama}</td>
                     <td className="px-3 py-2 text-dim">{l.jawaban.cap_waktu ? `${tglPendekWib(l.jawaban.cap_waktu)} · ` : ""}baris {l.jawaban.baris}</td>
                   </tr>)) : <tr><td className="px-5 py-5 text-center text-dim">Tidak ada.</td></tr>)}
                 {cek !== "luar" && (() => {
@@ -366,8 +463,8 @@ export default function Analisa({ keTab }: { keTab: (t: "area" | "jawaban") => v
                     <tr key={t.kdtk} data-cek={t.kdtk} className="border-b border-line">
                       <td className="px-5 py-2"><span className="font-mono font-bold text-heading">{t.kdtk}</span> <span className="text-muted">{t.nama_toko}</span></td>
                       <td className="px-3 py-2 text-body">AS area: <span className="font-mono text-[11px] text-brand-700">{t.as_ins}</span> {t.as_nama}</td>
-                      <td className="px-3 py-2 text-muted">Pengisi: {t.terakhir?.nik_nama}{t.jawaban_n > 1 && <span className="text-dim"> · {t.jawaban_n} jawaban</span>}</td>
-                      <td className="px-3 py-2 text-dim">{tglPendekWib(t.terakhir?.cap_waktu)}</td>
+                      <td className="px-3 py-2 text-muted">{t.terakhir ? <>Pengisi: {t.terakhir.nik_nama}</> : "Tanpa Gform"}{t.jawaban_n > 1 && <span className="text-dim"> · {t.jawaban_n} jawaban</span>}</td>
+                      <td className="px-3 py-2 text-dim">{cek === "cutoff" && t.dasar === "oat" && t.oat?.tgl_awal ? `OAT ${tglPendekWib(`${t.oat.tgl_awal}T00:00:00+07:00`)}` : tglPendekWib(t.terakhir?.cap_waktu)}</td>
                     </tr>)) : <tr><td className="px-5 py-5 text-center text-dim">{cek === "cutoff" && !cutoff ? "Isi tanggal cut off dulu." : "Tidak ada."}</td></tr>;
                 })()}
               </tbody>

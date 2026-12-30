@@ -67,7 +67,7 @@ export default function JawabanGform() {
     setBusy("tarik"); setError(""); setNotice("");
     try {
       const { ringkasan } = await kirim({ aksi: "tarik" });
-      setNotice(`Data ditarik: ${angka(ringkasan.gform ?? ringkasan.jumlah)} jawaban Gform${ringkasan.edp ? ` · ${angka(ringkasan.edp)} baris data EDP (tanpa cap waktu)` : ""}${
+      setNotice(`Data ditarik: ${angka(ringkasan.gform ?? ringkasan.jumlah)} jawaban Gform${ringkasan.edp ? ` · ${angka(ringkasan.edp)} baris tempelan data SO AS (tanpa cap waktu)` : ""}${
         ringkasan.tidak_sah ? ` · ${angka(ringkasan.tidak_sah)} baris tidak bertanda "ok" (tidak dihitung)` : ""}${
         ringkasan.kode_toko_tak_terbaca ? ` · ${ringkasan.kode_toko_tak_terbaca} kode toko tidak terbaca` : ""}${
         ringkasan.baris_tanpa_cap_waktu ? ` · ${angka(ringkasan.baris_tanpa_cap_waktu)} baris kosong / tanpa kode toko dilewati` : ""}.`);
@@ -149,7 +149,7 @@ export default function JawabanGform() {
               <label className="flex items-center gap-2 text-[12px] text-muted">Periode
                 <select value={data?.periode ?? ""} onChange={(e) => { setPeriode(e.target.value); }} aria-label="Periode"
                   className="rounded-lg border border-line-strong bg-field px-2 py-1.5 text-[13px] text-body">
-                  {(data?.periode_list ?? []).map((p) => <option key={p.periode} value={p.periode}>{(p.teks ?? `Periode ${p.periode}`).replace(/^periode\s+/i, "")} · {p.n}{p.edp ? ` + ${p.edp} EDP` : ""}</option>)}
+                  {(data?.periode_list ?? []).map((p) => <option key={p.periode} value={p.periode}>{(p.teks ?? `Periode ${p.periode}`).replace(/^periode\s+/i, "")} · {p.n}{p.edp ? ` + ${p.edp} tempelan SO AS` : ""}</option>)}
                   {!!t?.ringkasan?.periode_tak_terbaca && <option value="tanpa">Periode tidak terbaca · {t.ringkasan.periode_tak_terbaca}</option>}
                 </select>
               </label>
@@ -162,7 +162,7 @@ export default function JawabanGform() {
               </span>
               {nEdp > 0 && (
                 <span className="flex gap-1" role="group" aria-label="Sumber baris">
-                  {([["gform", `Gform · ${jawaban.length}`], ["edp", `Data EDP · ${nEdp}`], ["semua", "Semua"]] as const).map(([k, l]) => (
+                  {([["gform", `Gform · ${jawaban.length}`], ["edp", `Tempelan data SO AS · ${nEdp}`], ["semua", "Semua"]] as const).map(([k, l]) => (
                     <button key={k} onClick={() => setSumberTampil(k)} aria-pressed={sumberTampil === k}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${sumberTampil === k ? "bg-brand-500 text-white" : "border border-line text-body hover:bg-field"}`}>{l}</button>
                   ))}
@@ -187,7 +187,7 @@ export default function JawabanGform() {
                     : !tampil.length ? <tr><td colSpan={10} className="px-5 py-8 text-center text-[13px] text-dim">Tidak ada jawaban yang cocok.</td></tr>
                     : tampil.map((j) => (
                       <tr key={j.id} data-jawaban={j.baris} className="border-b border-line align-top hover:bg-field/40">
-                        <td className="whitespace-nowrap px-4 py-2 text-muted">{j.sumber === "edp" ? <span className="font-semibold text-[#c25a1e] dark:text-[#f08a52]" title="Baris tanpa cap waktu — tempelan data EDP oleh Tim Aset">Data EDP</span> : tglWib(j.cap_waktu)}
+                        <td className="whitespace-nowrap px-4 py-2 text-muted">{j.sumber === "edp" ? <span className="font-semibold text-[#c25a1e] dark:text-[#f08a52]" title="Baris tanpa cap waktu — tempelan data SO AS oleh Tim Aset">Data SO AS</span> : tglWib(j.cap_waktu)}
                           <span className="block text-[10px] text-dim">baris {j.baris}{!j.sah && <span className="ml-1 rounded bg-danger-50 px-1 font-semibold text-danger-700" title={`Kolom tanda berisi "${j.tanda || "kosong"}" — tidak dihitung`}>{j.tanda || "tanpa tanda"}</span>}</span></td>
                         <td className="whitespace-nowrap px-3 py-2 text-body">{tgl(j.tanggal_so) || <span className="text-danger-700">?</span>}</td>
                         <td className="px-3 py-2">

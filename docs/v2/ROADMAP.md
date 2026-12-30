@@ -692,9 +692,10 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   "data SO AS", bukan "data EDP"; Tanggal OAT = Opname Aktiva Tetap) per bulan, file FRC & REG (boleh sekaligus), pratinjau
   → simpan (ganti periode × jenis) / hapus; daftar per toko (sudah / sebagian / belum OAT, tanggal, jam, aset, qty rusak /
   hilang / lebih input AS, stiker rusak). Tabel umum so_oat_* dengan sumber AS / IC (SO IC menyusul).
-- 14c2 ⏳ Analisa memakai Tanggal OAT (keputusan user): sudah SO = ada Tanggal OAT; Gform = absen AS; selisih dua arah (isi
+- 14c2 ✅ Analisa memakai Tanggal OAT (keputusan user): sudah SO = ada Tanggal OAT; Gform = absen AS; selisih dua arah (isi
   Gform tapi OAT belum → proses H+1 / buat CO ke EDP; OAT ada tapi Gform tidak diisi → daftar AS & toko); sebagian
-  ditandai; tempelan "-" di spreadsheet diabaikan bila file periode itu ada.
+  ditandai; tempelan "-" di spreadsheet diabaikan bila file periode itu ada. Batas solusi = rumus Tim Aset (≤1 hari
+  "Proses H+1", ≥2 "Silakan buat CO ke EDP"); tanpa file → cadangan rumus List Toko; satu jenis saja → mode campur.
 - 14c3 ⏳ Rekap qty rusak / hilang / lebih / stiker rusak per toko / AS / AM. 14f ⏳ Unggah data SO IC + perbandingan
   hasil SO IC vs SO AS.
 - 14d ✅ Tab Analisa (tab bawaan): progres per AM → AS (F/T, %, toko belum per AS), toko belum SO (filter AM, cari),

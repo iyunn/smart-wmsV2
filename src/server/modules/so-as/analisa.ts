@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/server/db";
-import { analisa, type JawabanA, type TokoA } from "@/lib/soAsAnalisa";
+import { analisa, type JawabanA, type OatToko, type TokoA } from "@/lib/soAsAnalisa";
+import { tokoOat } from "@/server/modules/so-toko/oat";
 import { SoAsError } from "./index";
 
 // SO Aktiva AS (tahap 14d): analisa satu periode = pembagian area × jawaban Gform periode itu (+ cut off).
@@ -29,9 +30,17 @@ export async function hitungAnalisa(periode: string) {
       "barcode", "label", "kendala", "alat", "jam", "bukti_url"]).where("periode", "=", periode).execute(),
     db.selectFrom("so_as_periode").select(["cutoff", "diubah_oleh", "diubah_at"]).where("periode", "=", periode).executeTakeFirst(),
   ]);
+  // 14c2: data SO AS (laporan Oracle MONITORING_OAT) — jenis toko yang file-nya sudah diunggah untuk periode ini
+  const [unggah, oat] = await Promise.all([
+    db.selectFrom("so_oat_unggah").select(["jenis", "nama_file", "diunggah_at"]).where("periode", "=", periode).where("sumber", "=", "AS").execute(),
+    tokoOat(periode, "AS"),
+  ]);
+  const dataSo = { jenis: unggah.map((u) => u.jenis as "FRC" | "REG"),
+    toko: new Map(oat.map((t) => [t.kdtk, { status: t.status as OatToko["status"], tgl_awal: t.tgl_awal, tgl_akhir: t.tgl_akhir, aset: t.aset, aset_oat: t.aset_oat }])) };
   const cutoff = (setelan?.cutoff as unknown as string | null) ?? null;
   const jw = jawaban.map((j) => ({ ...j, cap_waktu: j.cap_waktu ? new Date(j.cap_waktu as unknown as string).toISOString() : null })) as unknown as JawabanA[];
-  return { periode, ada_area: area.length > 0, cutoff, cutoff_oleh: setelan?.diubah_oleh ?? null, hasil: area.length ? analisa(area as TokoA[], jw, cutoff) : null };
+  return { periode, ada_area: area.length > 0, cutoff, cutoff_oleh: setelan?.diubah_oleh ?? null, file_so: unggah,
+    hasil: area.length ? analisa(area as TokoA[], jw, cutoff, dataSo) : null };
 }
 
 export async function simpanCutoff(periode: string, tanggal: string | null, oleh: string) {

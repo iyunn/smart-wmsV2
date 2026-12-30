@@ -70,12 +70,42 @@ describe("SO Aktiva AS — analisa", () => {
   it("data EDP (tempelan) ikut sudah SO, terpisah; nok tidak dihitung", () => {
     const e = (k: string, o: Partial<JawabanA> = {}) => J(k, null, "", "", { sumber: "edp", cap_waktu: null, tanggal_so: null, ...o });
     const h2 = analisa(area, [...jaw, e("TK52"), e("F75H"), e("T7LO", { sah: false }), J("TK52", "x", "X", "2026-12-04T08:00:00+07:00", { sah: false })], "2026-12-27");
-    expect(h2.ringkasan).toMatchObject({ sudah: { total: 4 }, via_gform: 3, via_edp: 1, tidak_sah: 2, persen: 80, jawaban: 8 });
+    expect(h2.ringkasan).toMatchObject({ sudah: { total: 4 }, lengkap: 1, tanpa_gform: 1, gform_saja: 2, tidak_sah: 2, persen: 80, jawaban: 8 });
+    expect(h2.mode).toBe("tempel");
     const f = (k: string) => h2.toko.find((t) => t.kdtk === k)!;
-    expect(f("TK52")).toMatchObject({ sudah: true, via: "edp", jawaban_n: 0, terakhir: null, as_lain: false, setelah_cutoff: false });
-    expect(f("F75H").via).toBe("keduanya"); expect(f("T7LO").sudah).toBe(false);
-    expect(h2.per_am.find((a) => a.am_ins === "APN")).toMatchObject({ sudah: { total: 4 }, gform: 3, edp: 1, persen: 100 });
+    expect(f("TK52")).toMatchObject({ sudah: true, kategori: "tanpa_gform", dasar: "tempel", jawaban_n: 0, terakhir: null, as_lain: false, setelah_cutoff: false });
+    expect(f("F75H").kategori).toBe("lengkap"); expect(f("T7LO").sudah).toBe(false);
+    expect(h2.per_am.find((a) => a.am_ins === "APN")).toMatchObject({ sudah: { total: 4 }, lengkap: 1, tanpa_gform: 1, persen: 100 });
+    expect(h2.as_tanpa_gform.map((a) => [a.as_ins, a.toko])).toEqual([["APO", ["TK52"]]]);
     expect(h2.kondisi.barcode.reduce((n, k) => n + k.n, 0)).toBe(3);     // EDP tak punya isi jawaban
+  });
+  it("14c2: file data SO AS → sudah = Tanggal OAT; tempelan diabaikan; selisih Gform tanpa OAT + solusi; sebagian", () => {
+    const e = (k: string) => J(k, null, "", "", { sumber: "edp", cap_waktu: null, tanggal_so: null });
+    const oat = (status: "sudah" | "sebagian" | "belum", tgl: string | null) => ({ status, tgl_awal: tgl, tgl_akhir: tgl, aset: 10, aset_oat: status === "sudah" ? 10 : status === "sebagian" ? 4 : 0 });
+    const ds = { jenis: ["FRC", "REG"] as ("FRC" | "REG")[], toko: new Map([
+      ["F75H", oat("sudah", "2026-12-02")], ["FC4S", oat("belum", null)], ["TK52", oat("sebagian", "2026-12-28")], ["TX88", oat("belum", null)], ["T7LO", oat("sudah", "2026-12-03")],
+    ]) };
+    const h3 = analisa(area, [...jaw, e("FC4S")], "2026-12-27", ds, "2026-12-30");
+    expect(h3.mode).toBe("oat");
+    const f = (k: string) => h3.toko.find((t) => t.kdtk === k)!;
+    expect(f("F75H")).toMatchObject({ sudah: true, kategori: "lengkap", dasar: "oat", selisih: null });
+    expect(f("FC4S")).toMatchObject({ sudah: false, kategori: "gform_saja", data_so: false });          // tempelan diabaikan, OAT belum
+    expect(f("FC4S").selisih).toEqual({ umur: 2, solusi: "Silakan buat CO ke EDP", tanggal: "2026-12-28" });
+    expect(f("TX88").selisih).toMatchObject({ umur: 3, solusi: "Silakan buat CO ke EDP" });
+    expect(f("TK52")).toMatchObject({ sudah: true, kategori: "tanpa_gform", setelah_cutoff: true });   // sebagian = sudah; OAT 28 Des > cut off
+    expect(f("T7LO")).toMatchObject({ sudah: true, kategori: "tanpa_gform", setelah_cutoff: false });
+    expect(h3.ringkasan).toMatchObject({ sudah: { total: 3 }, persen: 60, lengkap: 1, tanpa_gform: 2, gform_saja: 0, selisih: 2, sebagian: 1, setelah_cutoff: 1 });
+    expect(h3.as_tanpa_gform.map((a) => [a.as_ins, a.toko])).toEqual([["APO", ["TK52"]], ["KML", ["T7LO"]]]);
+    expect(h3.per_am.find((a) => a.am_ins === "APN")).toMatchObject({ sudah: { total: 2 }, lengkap: 1, tanpa_gform: 1, selisih: 2 });
+    // hanya REG yang diunggah → FRC memakai cadangan (tempelan / Gform)
+    const h4 = analisa(area, [...jaw, e("FC4S")], null, { jenis: ["REG"], toko: ds.toko }, "2026-12-30");
+    expect(h4.mode).toBe("campur");
+    expect(h4.toko.find((t) => t.kdtk === "FC4S")).toMatchObject({ dasar: "tempel", sudah: true, kategori: "lengkap", selisih: null });
+    expect(h4.toko.find((t) => t.kdtk === "TX88")).toMatchObject({ dasar: "oat", sudah: false, selisih: { umur: 3 } });
+  });
+  it("solusi selisih: rumus Tim Aset", async () => {
+    const { solusiSelisih } = await import("./soAsAnalisa");
+    expect(solusiSelisih(0)).toBe("Proses H+1"); expect(solusiSelisih(1)).toBe("Proses H+1"); expect(solusiSelisih(2)).toBe("Silakan buat CO ke EDP");
   });
   it("tanpa cut off → tidak ada tanda terlambat", () => {
     expect(analisa(area, jaw, null).ringkasan.setelah_cutoff).toBe(0);

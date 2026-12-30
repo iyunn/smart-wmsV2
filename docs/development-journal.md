@@ -5289,3 +5289,19 @@ E2E wtlpp.js 7/7 (paket "-" saja → GA, CGA1 + "-" → GA, semua LPP CGA1 → C
 Regresi: wtisi 32/32 (2 ekspektasi disesuaikan: paket G028DL berisi C06.777777 tanpa LPP & R7AP C06.009991 hanya DAT →
 kini GA, sesuai aturan baru), antrianwt 19/19, wtdua 22/22, wtdobel 27/27, wtkode 3/3, saran30 3/3, tsc 0.
 
+
+### 30 Des 2026 — Tahap 14c2: Analisa SO AS memakai Tanggal OAT (data SO AS)
+- Keputusan user: sudah SO = ada Tanggal OAT (file MONITORING_OAT); Gform = absen AS; selisih dua arah; toko sebagian
+  aset tetap sudah (ditandai); tempelan "-" di spreadsheet diabaikan bila file jenis itu ada; label "data EDP" → "data SO AS".
+- soAsAnalisa.analisa(area, jawaban, cutoff, dataSo, hariIni): dasar per toko "oat" (file jenis F→FRC / T→REG diunggah)
+  atau "tempel" (cadangan rumus List Toko: tempelan || Gform). Kategori lengkap / tanpa_gform / gform_saja / belum.
+  Selisih (dasar oat, isi Gform tanpa OAT): umur = hari ini − tanggal SO Gform, solusi rumus Tim Aset (≤1 "Proses H+1",
+  ≥2 "Silakan buat CO ke EDP"). as_tanpa_gform: AS & tokonya (data SO ada, Gform tidak diisi). Cut off memakai Tanggal
+  OAT pertama. Mode hasil oat / campur / tempel. Server memuat so_oat_unggah + tokoOat periode itu.
+- Layar: batang isi Gform | tanpa Gform | belum; keterangan dasar perhitungan + ajakan unggah; kartu "Gform, data SO
+  belum masuk"; rincian per AM/AS "Gform x · tanpa y · selisih z"; kolom keterangan + solusi di Toko belum SO; bagian
+  baru "Selisih Gform vs data SO AS" (3 tab: Gform tanpa data SO urut umur, AS tidak isi Gform, SO sebagian x/y aset).
+[VERIFIKASI] Data asli Desember (area + Gform + OAT FRC & REG): 750/833 = 90% = toko ber-Tanggal OAT di DB; 75 lengkap,
+675 tanpa Gform (62 AS), 35 selisih; tanpa file → kembali 773/833 (rumus Tim Aset). Vitest 183/183, E2E soas14c2 23/23
+(campur REG saja, oat, umur/solusi, tab, cut off OAT, hapus file). Regresi soas14a 25/25, 14b 21/21, 14c 22/22, 14d 34/34
+(label baru), tsc 0. Tanpa migrasi.

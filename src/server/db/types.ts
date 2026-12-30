@@ -484,6 +484,44 @@ export interface UserSessions {
   user_id: string;
 }
 
+export interface SoOatAset {
+  deskripsi: Generated<string>;
+  durasi: number | null;
+  flag_mobile: Generated<string>;
+  id: Generated<number>;
+  jam_mulai: Generated<string>;
+  jam_selesai: Generated<string>;
+  jenis: string;
+  kdtk: string;
+  kode_at: Generated<string>;
+  nama_toko: Generated<string>;
+  periode: string;
+  qty_hilang: Generated<number>;
+  qty_hilang_ver: Generated<number>;
+  qty_lebih: Generated<number>;
+  qty_lebih_ver: Generated<number>;
+  qty_rusak: Generated<number>;
+  qty_rusak_ver: Generated<number>;
+  status: Generated<string>;
+  stiker_rusak: Generated<number>;
+  sumber: string;
+  tanggal_oat: Timestamp | null;
+  tanggal_verifikasi: Timestamp | null;
+  total_unit: Generated<number>;
+}
+
+export interface SoOatUnggah {
+  diunggah_at: Generated<Timestamp>;
+  diunggah_oleh: Generated<string>;
+  jenis: string;
+  nama_file: Generated<string>;
+  nama_so: Generated<string>;
+  periode: string;
+  peringatan: Json | null;
+  ringkasan: Json | null;
+  sumber: string;
+}
+
 export interface SoAsArea {
   am_ins: Generated<string>;
   am_nama: Generated<string>;
@@ -603,4 +641,6 @@ export interface DB {
   so_as_periode: SoAsPeriode;
   so_as_sumber: SoAsSumber;
   so_as_tarik: SoAsTarik;
+  so_oat_aset: SoOatAset;
+  so_oat_unggah: SoOatUnggah;
 }

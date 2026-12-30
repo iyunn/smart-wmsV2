@@ -4,7 +4,7 @@
 
 export type NavIcon =
   | "dashboard" | "upload" | "monitor" | "fisik" | "so" | "stock" | "reconciliation" | "classification"
-  | "sj" | "target" | "users" | "notes" | "palette" | "info" | "data" | "gear";
+  | "sj" | "target" | "users" | "notes" | "palette" | "info" | "data" | "gear" | "store";
 
 export interface NavChild {
   id: string; label: string; href: string;
@@ -33,7 +33,6 @@ export const NAV_MENU: NavMenu[] = [
       { id: "stock-live",     label: "Live Stock",     href: "/stock/live" },
       { id: "reconciliation", label: "Reconciliation", href: "/reconciliation" },
       { id: "rekon-3",        label: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah" },
-      { id: "so-as",          label: "SO Aktiva AS",   href: "/so-as" },
     ],
   },
   { id: "so", label: "Stock Opname", icon: "so", href: "/so" },
@@ -57,6 +56,16 @@ export const NAV_MENU: NavMenu[] = [
     children: [
       { id: "bounty-list", label: "Daftar Bounty", href: "/bounty" },
       { id: "bounty-as",   label: "Master AS",     href: "/bounty/as" },
+    ],
+  },
+  {
+    // 14c (30 Des): menu sendiri — pemantauan SO aset di toko, bukan workflow gudang (permintaan user).
+    id: "so-toko", label: "Monitoring SO Toko", icon: "store",
+    children: [
+      { id: "so-toko-analisa", label: "Analisa SO AS",  href: "/so-toko" },
+      { id: "so-toko-gform",   label: "Jawaban Gform",  href: "/so-toko/gform" },
+      { id: "so-toko-area",    label: "Pembagian Area", href: "/so-toko/area" },
+      { id: "so-toko-data-as", label: "Data SO AS",     href: "/so-toko/data-so-as" },
     ],
   },
   {

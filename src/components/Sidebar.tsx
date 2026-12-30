@@ -178,6 +178,11 @@ const icons = {
       <circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" />
     </svg>
   ),
+  store: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0V9z" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" />
+    </svg>
+  ),
   so: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 3h6v3H9z" /><path d="m9 13 2 2 4-4" />
@@ -227,7 +232,10 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/fisik"))       return "fisik";
   if (pathname.startsWith("/tentang/update")) return "tentang-update";
   if (pathname.startsWith("/tentang"))     return "tentang-sistem";
-  if (pathname.startsWith("/so-as"))       return "so-as";
+  if (pathname.startsWith("/so-toko/gform"))      return "so-toko-gform";
+  if (pathname.startsWith("/so-toko/area"))       return "so-toko-area";
+  if (pathname.startsWith("/so-toko/data-so-as")) return "so-toko-data-as";
+  if (pathname.startsWith("/so-toko") || pathname.startsWith("/so-as")) return "so-toko-analisa";
   if (pathname === "/so" || pathname.startsWith("/so/")) return "so";
   if (pathname.startsWith("/reconciliation/3-arah")) return "rekon-3";
   if (pathname.startsWith("/reconciliation")) return "reconciliation";

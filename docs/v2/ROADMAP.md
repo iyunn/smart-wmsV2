@@ -685,7 +685,16 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   bisa diganti; aktif F/T, AS, AM, tutup, take over; dibandingkan angka jumlah di file) → simpan (mengganti periode yang
   sama) / hapus periode. Baris judul & kolom dicari dari judulnya; status per baris dari isi kolom AS/AM ("TOKO TUTUP",
   "TOKO TO") & nama toko "(TUTUP …)". Tabel AM di kanan (No. HP) tidak dibaca / disimpan.
-- 14c ⏸ Data EDP (ditunda).
+- 14c ✅ Menu atas baru **Monitoring SO Toko** (bukan workflow gudang — permintaan user): Analisa SO AS (/so-toko), Jawaban
+  Gform, Pembagian Area, Data SO AS (/so-toko/data-so-as); /so-as dialihkan. Unggah laporan Oracle MONITORING_OAT (nama
+  "data SO AS", bukan "data EDP"; Tanggal OAT = Opname Aktiva Tetap) per bulan, file FRC & REG (boleh sekaligus), pratinjau
+  → simpan (ganti periode × jenis) / hapus; daftar per toko (sudah / sebagian / belum OAT, tanggal, jam, aset, qty rusak /
+  hilang / lebih input AS, stiker rusak). Tabel umum so_oat_* dengan sumber AS / IC (SO IC menyusul).
+- 14c2 ⏳ Analisa memakai Tanggal OAT (keputusan user): sudah SO = ada Tanggal OAT; Gform = absen AS; selisih dua arah (isi
+  Gform tapi OAT belum → proses H+1 / buat CO ke EDP; OAT ada tapi Gform tidak diisi → daftar AS & toko); sebagian
+  ditandai; tempelan "-" di spreadsheet diabaikan bila file periode itu ada.
+- 14c3 ⏳ Rekap qty rusak / hilang / lebih / stiker rusak per toko / AS / AM. 14f ⏳ Unggah data SO IC + perbandingan
+  hasil SO IC vs SO AS.
 - 14d ✅ Tab Analisa (tab bawaan): progres per AM → AS (F/T, %, toko belum per AS), toko belum SO (filter AM, cari),
   kondisi dari jawaban terbaru (barcode GA / label / kendala / proses SO — klik untuk daftar toko), perlu dicek (di luar
   pembagian area + alasan, diisi AS lain, setelah cut off, dijawab > 1×), cut off per periode (ditentukan user; sisa /

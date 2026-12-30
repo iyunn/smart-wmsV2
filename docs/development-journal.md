@@ -5255,3 +5255,25 @@ ke tab Pembagian Area). Regresi soas14a 25/25 (tab bawaan kini Analisa), soas14b
 ELI; Wdcp tidak support → 31 toko; cetak ulang 5; luar TX72/TTQX/FSDW; TEST tanpa tanda tidak dihitung; cut off). Regresi
 soas14a 25/25, soas14b 21/21, saran30, antrianwt; role uji mengisi kolom baru; tangkapan layar gelap & terang dicek.
 
+### 30 Des 2026 — Tahap 14c: menu Monitoring SO Toko + unggah data SO AS (laporan Oracle MONITORING_OAT)
+- User mengirim data "EDP" yang sebenarnya: laporan Oracle MONITORING_OAT_SOAS-DEC26FRC / -DEC26REG (pemisah "|", per aset
+  per toko, 21 kolom). Istilah: "data SO AS" (bukan data EDP), Tanggal OAT = Opname Aktiva Tetap; REG = toko reguler,
+  FRC = franchise; laporan terpisah, ditarik tiap bulan. Nanti ada data SO IC (departemen IC, bentuk hampir sama) untuk
+  membandingkan hasil SO IC vs SO AS; progres AS / AM tetap dari Gform + SO AS.
+- Bedah: FRC 264 toko / 11.934 aset (240 sudah OAT · 10 sebagian · 14 belum), REG 569 / 43.642 (493 · 7 · 69) = 833 toko =
+  pembagian area. 664 baris tempelan "-" Desember ⊂ toko sudah OAT; 39 dari 114 toko ber-Gform belum ber-Tanggal OAT
+  (selisih "proses H+1 / buat CO ke EDP" analisa manual Tim Aset). Qty Rusak / Hilang / Lebih OAT = input AS (konfirmasi).
+- Keputusan user: sudah SO = Tanggal OAT; tempelan diabaikan bila file ada; sebagian = sudah + tanda; daftar AS & toko yang
+  tidak isi Gform tetapi ada data SO AS; menu sendiri "Monitoring SO Toko" (bukan di Monitoring gudang).
+- `src/lib/soOat.ts`: kolom dari judul, pemisah dideteksi, Nama SO → sumber AS/IC + periode + jenis ("SOAS-DEC26FRC-SMG"),
+  Tanggal "04-DEC-26", ringkasPerToko (sudah / sebagian / belum). Migrasi 0031 so_oat_unggah (pk periode+sumber+jenis) +
+  so_oat_aset (fk cascade). Browser mendekode file windows-1252, kirim teks mentah (text/plain, ≤ 30 MB); server mengolah
+  ulang. File SO IC ditolak di halaman SO AS.
+- Menu: NAV_MENU naik 8 → 9 (batas tes dinaikkan; sidebar dicek muat di layar 1000 px). Halaman bertab /so-as dipecah:
+  /so-toko (Analisa), /gform (JawabanGform.tsx dipisah dari page), /area, /data-so-as; Kerangka.tsx; /so-as → redirect.
+  Analisa belum memakai data SO AS (tahap 14c2).
+[VERIFIKASI] Vitest 181/181 (soOat: Nama SO, tanggal, sudah/sebagian/belum, qty, file salah). E2E soas14c.js 22/22 dengan
+file asli (dua file sekaligus, angka pratinjau = bedah, belum tersimpan sebelum Simpan, DB 11.934 + 43.642, tabel 833,
+filter belum 83 / sebagian 17 / FRC 264, qty F5Z3 = SQL, unggah ulang mengganti, file salah & SO IC ditolak, hapus
+cascade, menu & halaman baru). Regresi soas14a 25/25, 14b 21/21, 14d 33/33 (alamat halaman baru), tsc 0; role uji ok.
+

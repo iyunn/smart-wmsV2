@@ -18,13 +18,14 @@ describe("navMenu", () => {
     expect(ids.length).toBe(NAV_MENU.length + NAV_MENU.reduce((n, m) => n + (m.children?.length ?? 0), 0));
   });
   it("pengelompokan ulang: menu utama ringkas, id lama tetap (tag & menu aktif), sub-menu Super Admin disaring", () => {
-    expect(NAV_MENU.length).toBeLessThanOrEqual(8);
+    expect(NAV_MENU.length).toBeLessThanOrEqual(9);   // 14c: + Monitoring SO Toko
     const ids = semuaMenuId();
     for (const id of ["monitoring", "fisik", "stock-live", "reconciliation", "upload", "classification", "admin-users", "admin-catatan", "tema", "so", "sj-mutasi", "tentang-update"]) {
       expect(ids).toContain(id);
     }
     const grup = (m: typeof NAV_MENU, id: string) => m.find((x) => x.id === id)?.children?.map((c) => c.id);
-    expect(grup(NAV_MENU, "grup-monitoring")).toEqual(["monitoring", "fisik", "stock-live", "reconciliation", "rekon-3", "so-as"]);
+    expect(grup(NAV_MENU, "grup-monitoring")).toEqual(["monitoring", "fisik", "stock-live", "reconciliation", "rekon-3"]);
+    expect(grup(NAV_MENU, "so-toko")).toEqual(["so-toko-analisa", "so-toko-gform", "so-toko-area", "so-toko-data-as"]);
     expect(grup(menuUntuk(false), "grup-pengaturan")).toEqual(["tema"]);
     expect(grup(menuUntuk(true), "grup-pengaturan")).toEqual(["admin-users", "admin-catatan", "tema"]);
   });

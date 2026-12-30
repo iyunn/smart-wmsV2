@@ -484,6 +484,34 @@ export interface UserSessions {
   user_id: string;
 }
 
+export interface SoAsArea {
+  am_ins: Generated<string>;
+  am_nama: Generated<string>;
+  am_nik: string | null;
+  as_ins: Generated<string>;
+  as_nama: Generated<string>;
+  as_nik: string | null;
+  baris: number;
+  id: Generated<number>;
+  jenis_toko: string;
+  kdtk: string;
+  kecamatan: Generated<string>;
+  kelas: Generated<string>;
+  keterangan: Generated<string>;
+  nama_toko: Generated<string>;
+  periode: string;
+  status: string;
+}
+
+export interface SoAsAreaUnggah {
+  diunggah_at: Generated<Timestamp>;
+  diunggah_oleh: Generated<string>;
+  nama_file: Generated<string>;
+  peringatan: Json | null;
+  periode: string;
+  ringkasan: Json | null;
+}
+
 export interface SoAsJawaban {
   alat: Generated<string>;
   barcode: Generated<string>;
@@ -559,6 +587,8 @@ export interface DB {
   surat_jalan_items: SuratJalanItems;
   user_notes: UserNotes;
   user_sessions: UserSessions;
+  so_as_area: SoAsArea;
+  so_as_area_unggah: SoAsAreaUnggah;
   so_as_jawaban: SoAsJawaban;
   so_as_sumber: SoAsSumber;
   so_as_tarik: SoAsTarik;

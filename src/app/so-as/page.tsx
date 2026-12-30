@@ -2,7 +2,7 @@
 
 // SO Aktiva AS (tahap 14a) — jawaban Gform "Absen SO Aktiva AS" (Area Supervisor SO aset di toko). Tim Aset menempel link
 // spreadsheet jawaban sekali; "Tarik data" mengambil isinya dari Google saat tombol ditekan (tidak otomatis).
-// Analisa (progres per AM / AS, belum SO, ekspor, template WA) menyusul di tahap 14b–14e.
+// Tab Pembagian Area (14b): toko → AS → AM per periode. Analisa, ekspor & template WA menyusul (14d–14e).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/Sidebar";
@@ -10,6 +10,7 @@ import Topbar from "@/components/Topbar";
 import KotakCari from "@/components/KotakCari";
 import { cocokCari } from "@/lib/cariTeks";
 import { tglPendekWib } from "@/lib/dates";
+import PembagianArea from "@/components/so-as/PembagianArea";
 
 interface Jawaban {
   id: number; baris: number; cap_waktu: string | null; periode_teks: string; periode: string | null;
@@ -37,6 +38,7 @@ const tgl = (d: string | null) => (d ? tglPendekWib(`${d}T00:00:00+07:00`) : "")
 const angka = (n: number) => n.toLocaleString("id-ID");
 
 export default function SoAsPage() {
+  const [tab, setTab] = useState<"jawaban" | "area">("jawaban");
   const [data, setData] = useState<Data | null>(null);
   const [periode, setPeriode] = useState("");
   const [cari, setCari] = useState("");
@@ -105,6 +107,16 @@ export default function SoAsPage() {
             <h1 className="text-lg font-semibold tracking-tight text-heading">SO Aktiva AS</h1>
             <p className="mt-0.5 text-xs text-dim">Jawaban Gform SO aset toko oleh Area Supervisor — ditarik dari spreadsheet jawaban saat tombol &quot;Tarik data&quot; ditekan.</p>
           </div>
+
+          <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
+            {([["jawaban", "Jawaban Gform"], ["area", "Pembagian Area"]] as const).map(([k, l]) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={`-mb-px border-b-2 px-4 py-2 text-[13px] font-semibold ${tab === k ? "border-brand-500 text-brand-700" : "border-transparent text-muted hover:text-body"}`}>{l}</button>
+            ))}
+          </div>
+
+          {tab === "area" && <PembagianArea />}
+          {tab === "jawaban" && <>
 
           {error && <p role="alert" className="mb-3 rounded-xl border border-danger/30 bg-danger-50 px-4 py-2.5 text-[13px] text-danger-700">{error}</p>}
           {notice && <p role="status" className="mb-3 rounded-xl border border-success/30 bg-success-50 px-4 py-2.5 text-[13px] text-success-700">{notice}</p>}
@@ -206,6 +218,7 @@ export default function SoAsPage() {
               </table>
             </div>
           </div>
+          </>}
         </main>
       </div>
     </div>

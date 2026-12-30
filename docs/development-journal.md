@@ -5190,3 +5190,23 @@ dengan tiruan Google (CSV data asli 5.471 baris, redirect 307, minta login, tab 
 API/HTML, tidak ada tarikan tanpa tombol, ganti bukan tambah, data lama aman saat gagal, log tanpa ID, riwayat 2
 berhasil / 3 gagal. Regresi saran30 3/3, antrianwt 19/19, cari30 21/21, bersih30 11/11, tsc 0 error.
 
+### 30 Des 2026 — Tahap 14b: SO Aktiva AS — pembagian area per periode
+- File acuan: "LIST DESEMBER" (968 baris × 37 kolom): judul, "PERIODE : DESEMBER 2026", angka 833, baris judul kolom
+  (NO · KODE · TOKO · LIST · KELAS · TGL BUKA · EMAIL · KEC · INS · SPV · INS · AM), 833 toko aktif, lalu bagian TOKO TUTUP
+  PERMANENT / SEMENTARA / TAKE OVER (kolom AS/AM "TOKO TUTUP" / "TOKO TO"; keterangan TO di kolom EMAIL, tanggal tutup
+  di nama toko). Tabel AM di kanan (NIK, No. HP, email, jumlah AS) — tidak dipakai, No. HP tidak disimpan.
+- `src/lib/soAsArea.ts`: baris judul dicari (KODE + SPV/AS + AM, 40 baris pertama); kolom dari judul (kemunculan
+  pertama = tabel kiri); INS = kolom tepat di kiri SPV / AM; periode & angka jumlah dari baris di atas judul; status per
+  baris (isi AS/AM, "(TUTUP …)" di nama, penanda bagian sebagai cadangan); kode F/T + 3; kode dobel → baris terakhir;
+  peringatan (jumlah beda, dobel, kode salah, tanpa AS/AM, INS tak ada). Hasil file asli: aktif 833 (F 265 · T 568) =
+  rekap manual Tim Aset ("Resum Per AM"), 69 AS = "JML AS", 13 AM, 84 tutup, 20 take over, tanpa peringatan.
+- Browser membaca Excel (SheetJS, sheet pertama yang punya baris judul, 30 kolom pertama) → server mengolah ulang
+  (`pratinjau` / `simpan`). Migrasi 0028: so_as_area_unggah (pk periode) + so_as_area (fk cascade, unique periode+kdtk).
+  Unggah ulang periode sama = hapus + isi ulang dalam satu transaksi. Hak role aplikasi dicek dengan role uji
+  (delete cascade + insert jalan).
+- Halaman SO Aktiva AS kini bertab: Jawaban Gform · Pembagian Area.
+[VERIFIKASI] Vitest 167/167 (soAsArea: judul turun & kolom bergeser, status, peringatan, file salah). E2E soas14b.js
+21/21 dengan file asli (pratinjau angka sama dengan rekap manual, belum tersimpan sebelum Simpan, filter Aktif / Tutup /
+Take over, cari semua kolom, unggah ulang mengganti, periode lain, hapus cascade, tanpa No. HP, API 400, file Gform
+ditolak). Regresi soas14a 25/25, tsc 0 error.
+

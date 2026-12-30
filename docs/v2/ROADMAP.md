@@ -681,7 +681,10 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   log), "Tarik data dari Gform" (CSV ekspor Google, ganti seluruh salinan; gagal → data lama tetap), daftar jawaban per
   periode + cari. Kolom dicari dari judul pertanyaan. Kode toko F/T + 3 (`src/lib/kodeToko.ts`, juga dipakai saran
   tujuan WT).
-- 14b ⏳ Upload pembagian area (toko → AS → AM) per periode — file hasil meeting cabang (contoh LIST DESEMBER).
+- 14b ✅ Tab Pembagian Area: unggah file pembagian area (hasil meeting cabang) → pratinjau (periode dari judul file,
+  bisa diganti; aktif F/T, AS, AM, tutup, take over; dibandingkan angka jumlah di file) → simpan (mengganti periode yang
+  sama) / hapus periode. Baris judul & kolom dicari dari judulnya; status per baris dari isi kolom AS/AM ("TOKO TUTUP",
+  "TOKO TO") & nama toko "(TUTUP …)". Tabel AM di kanan (No. HP) tidak dibaca / disimpan.
 - 14c ⏸ Data EDP (ditunda).
 - 14d ⏳ Analisa: progres per AM → AS (F/T, %), belum SO, rekap barcode / label / kendala.
 - 14e ⏳ Ekspor Excel + template WhatsApp penagihan AS (teks, bisa diedit, disalin).

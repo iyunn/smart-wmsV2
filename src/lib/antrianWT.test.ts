@@ -15,6 +15,19 @@ describe("antrian SJ WT", () => {
     expect(saranTokoDariKeterangan("HP PCAFE / TK52 - KRASAK")).toBe("TK52");
     expect(saranTokoDariKeterangan("TQMX - KYAI SALAH / HP PCAFE")).toBe("TQMX");
     expect(saranTokoDariKeterangan("HP PCAFE")).toBeNull();
+    // data asli 30 Des: kode toko saja setelah "/"
+    expect(saranTokoDariKeterangan("HP PCAFE / TRQ2")).toBe("TRQ2");
+    expect(saranTokoDariKeterangan("HP PCAFE / T6I5")).toBe("T6I5");
+    expect(saranTokoDariKeterangan("HP PCAFE / TWUP")).toBe("TWUP");
+    expect(saranTokoDariKeterangan("hp pcafe /t4s3 ")).toBe("T4S3");
+    expect(saranTokoDariKeterangan("KIRIM KE TOKO TRQ2")).toBe("TRQ2");
+    expect(saranTokoDariKeterangan("TRQ2 - KUDUS / HP PCAFE / TRQ2")).toBe("TRQ2");    // kode sama dua kali → tetap satu
+    expect(saranTokoDariKeterangan("TRQ2 / TWUP")).toBeNull();                         // dua toko → ambigu
+    expect(saranTokoDariKeterangan("HP / UNIT")).toBeNull();
+    expect(saranTokoDariKeterangan("FOLLOW UP / 2026")).toBeNull();
+    expect(saranTokoDariKeterangan("HP PCAFE / TOKO")).toBeNull();
+    expect(saranTokoDariKeterangan("TANPA TOKO")).toBeNull();
+    expect(saranTokoDariKeterangan(null)).toBeNull();
     expect(tujuanLangsung("G028DL")).toBe(true); expect(tujuanLangsung("cga2")).toBe(true); expect(tujuanLangsung("TK52")).toBe(false);
   });
   it("kelompok per tujuan + pembawa, maks 20, dikirim dari campuran → GA", () => {

@@ -5158,3 +5158,13 @@ unik), cari30 21/21, antrianwt 17/17, meja11e 25/25, tsc 0 error; tangkapan laya
 tujuan → dua paket, kunci unik). antrianwt 19/19 (fixture disesuaikan: SJ/1 campuran CGA 3 item, SJ/2 paket sendiri,
 catat SJ/1 tidak menyentuh SJ/2), wtisi 32/32, wtdua 22/22, wtdobel 27/27, wtkode 3/3, cari30 21/21, bersih30 11/11,
 pembawa 13/13, tsc 0 error.
+
+### 30 Des 2026 — Saran tujuan WT dari keterangan: format "HP PCAFE / TRQ2"
+- Laporan user: daftar "Perlu tujuan WT" tanpa saran padahal keterangan berisi kode toko ("HP PCAFE / TRQ2", "/ T6I5",
+  "/ TWUP"…). Penyebab: saranTokoDariKeterangan hanya mengenali "KODE - NAMA".
+- Kini tiga pola: "KODE - NAMA" (di mana pun), "TOKO KODE", lalu (bila keduanya tak ada) segmen dipisah / , ; | yang
+  isinya persis 4 karakter alnum. Ditolak: kata umum 4 huruf (TOKO, UNIT, BARU, …) dan 4 angka (tahun). Lebih dari satu
+  kode berbeda → null. Tetap saran — user menekan Pakai / Pakai semua isian.
+- Meja Mutasi (NEW_TOKO untuk SJ TOKO TERLAMPIR dari keterangan) menunggu keputusan user (contoh data, simpan atau tidak).
+[VERIFIKASI] Vitest antrianWT 12 kasus baru (TRQ2, T6I5, huruf kecil, dua toko → null, UNIT/TOKO/2026 → null), total
+153/153. E2E saran30.js 3/3 (API & UI: kotak isian terisi TRQ2/T6I5/TK52, "Pakai semua isian (3)"), antrianwt 19/19, tsc 0.

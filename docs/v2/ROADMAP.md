@@ -651,6 +651,8 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
 - 11k ✅ Antrian SJ WT: satu paket = satu No SJ SmartWMS (dulu gabungan semua SJ bertujuan + pembawa sama, sehingga
   kode SJ lain ikut ke SJ WT). Kunci `tujuan|pembawa|No SJ#n`; SJ "TOKO TERLAMPIR" tetap dipisah per tujuan WT; maks 20
   item; paket urut tanggal SJ (terlama dulu). Kotak paket & judul bookmarklet menyebut No SJ.
+- Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
+  dua kode berbeda → tanpa saran (ambigu).
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

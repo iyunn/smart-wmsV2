@@ -5277,3 +5277,15 @@ file asli (dua file sekaligus, angka pratinjau = bedah, belum tersimpan sebelum 
 filter belum 83 / sebagian 17 / FRC 264, qty F5Z3 = SQL, unggah ulang mengganti, file salah & SO IC ditolak, hapus
 cascade, menu & halaman baru). Regresi soas14a 25/25, 14b 21/21, 14d 33/33 (alamat halaman baru), tsc 0; role uji ok.
 
+### 30 Des 2026 — Antrian SJ WT: "Dikirim Dari" GA bila ada kode tanpa lokasi WT
+- Catatan user: kode berlokasi WT "-" tidak selalu di luar CGA — kode yang baru dimutasi WT dari toko ke CGA belum masuk
+  LPP yang diunggah. Minta "Dikirim Dari" diisi GA.
+- Sebelumnya: lokasi = cga_lpp || cga_dat (cadangan DAT) dan wtDikirimDari membuang lokasi kosong → paket CGA1 + "-" →
+  CGA1; kode hanya-DAT → CGA DAT. Kini lokasi = cga_lpp saja; wtDikirimDari: ada kosong / "-" (atau daftar kosong) → GA;
+  satu CGA → CGA itu; campuran → GA. Rincian lokasi di kotak paket menampilkan "tidak diketahui n". Bookmarklet memakai
+  dikirim_dari paket — ikut.
+[VERIFIKASI] Vitest 181/181 (webTracking: [CGA1, null] / [CGA2, "-"] / [] → GA; antrianWT: LPP "-" + DAT CGA1 → GA).
+E2E wtlpp.js 7/7 (paket "-" saja → GA, CGA1 + "-" → GA, semua LPP CGA1 → CGA1, kotak paket, form WT Dikirim Dari = 05/GA).
+Regresi: wtisi 32/32 (2 ekspektasi disesuaikan: paket G028DL berisi C06.777777 tanpa LPP & R7AP C06.009991 hanya DAT →
+kini GA, sesuai aturan baru), antrianwt 19/19, wtdua 22/22, wtdobel 27/27, wtkode 3/3, saran30 3/3, tsc 0.
+

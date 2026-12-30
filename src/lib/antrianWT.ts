@@ -91,7 +91,8 @@ export function kelompokkanAntrian(
     };
     for (let i = 0; i < potong; i++) {
       const isi = urut.slice(i * WT_MAKS_ITEM, (i + 1) * WT_MAKS_ITEM);
-      const lokasi = isi.map((x) => x.cga_lpp || x.cga_dat);
+      // Dikirim Dari mengikuti lokasi di Web Tracking (LPP) — bukan DAT (30 Des)
+      const lokasi = isi.map((x) => x.cga_lpp);
       const cga: Record<string, number> = {};
       for (const c of lokasi) cga[c || "?"] = (cga[c || "?"] ?? 0) + 1;
       const peringatan: string[] = [];

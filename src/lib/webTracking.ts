@@ -26,9 +26,15 @@ export function wtDibawaOleh(departemen: string | null | undefined): keyof typeo
   return (d in WT_DIBAWA_OLEH ? d : "GA") as keyof typeof WT_DIBAWA_OLEH;
 }
 
-/** CGA asal kode-kode aset satu SJ WT → "Dikirim Dari": satu CGA → CGA itu; campuran / tidak diketahui → GA. */
+/**
+ * Lokasi WT (LPP) kode-kode aset satu SJ WT → "Dikirim Dari": semua di satu CGA → CGA itu; campuran → GA.
+ * Satu saja kode tanpa lokasi WT ("-", belum ada di LPP terakhir) → GA (catatan user 30 Des: kode yang baru dimutasi WT
+ * dari toko ke CGA belum masuk LPP yang diunggah, padahal di WT sudah ada — dulu diabaikan sehingga tetap terisi CGA).
+ */
 export function wtDikirimDari(cga: (string | null | undefined)[]): keyof typeof WT_DIKIRIM_DARI {
-  const set = new Set(cga.map((c) => (c ?? "").trim().toUpperCase()).filter(Boolean));
+  const nilai = cga.map((c) => (c ?? "").trim().toUpperCase());
+  if (!nilai.length || nilai.some((c) => !c || c === "-")) return "GA";
+  const set = new Set(nilai);
   if (set.size === 1) {
     const [c] = [...set];
     if (c === "CGA1" || c === "CGA2" || c === "CGA3") return c;

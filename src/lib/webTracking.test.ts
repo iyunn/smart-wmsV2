@@ -11,6 +11,9 @@ describe("aturan Web Tracking", () => {
     expect(wtDikirimDari(["CGA1", "cga1"])).toBe("CGA1");
     expect(wtDikirimDari(["CGA1", "CGA2"])).toBe("GA");
     expect(wtDikirimDari([null, ""])).toBe("GA");
+    expect(wtDikirimDari(["CGA1", null])).toBe("GA");      // satu kode belum ada di LPP → GA (30 Des)
+    expect(wtDikirimDari(["CGA2", "-"])).toBe("GA");
+    expect(wtDikirimDari([])).toBe("GA");
   });
   it("pembawa: parse & format", () => {
     expect(parsePembawa("GA - KHAKIM")).toEqual({ departemen: "GA", nama: "KHAKIM" });

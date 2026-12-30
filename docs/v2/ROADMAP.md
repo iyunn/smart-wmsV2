@@ -653,6 +653,8 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   item; paket urut tanggal SJ (terlama dulu). Kotak paket & judul bookmarklet menyebut No SJ.
 - Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
   dua kode berbeda → tanpa saran (ambigu).
+- Revisi 30 Des: "Dikirim Dari" paket mengikuti lokasi Web Tracking (LPP) saja — satu kode tanpa lokasi WT ("-", mis.
+  baru dimutasi WT dari toko ke CGA, belum ada di LPP terakhir) → GA. Dulu lokasi kosong diambil dari DAT / diabaikan.
 
 ## 13 — Classification: audit & mesin v2 (25 Des)
 - 13a ✅ Audit & Simulasi (hanya membaca) — tab baru di Classification. Temuan mesin sekarang: aturan terlama menang

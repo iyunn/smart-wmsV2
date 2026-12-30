@@ -48,6 +48,10 @@ describe("antrian SJ WT", () => {
     expect(tk.map((p) => p.items.length)).toEqual([20, 4]);
     expect(tk[0].dikirim_dari).toBe("CGA1");
     expect(tk[1].dikirim_dari).toBe("GA");                       // CGA1 + CGA2
+    // 30 Des: kode baru dimutasi WT ke CGA, belum ada di LPP ("-") → GA walau DAT bilang CGA1
+    const baru = kelompokkanAntrian([mk({ item_id: "n1", cga_lpp: "CGA1" }), mk({ item_id: "n2", kode_asset: "C06.999999", cga_lpp: "", cga_dat: "CGA1" })], [], new Map());
+    expect(baru.paket[0].dikirim_dari).toBe("GA");
+    expect(baru.paket[0].cga).toEqual({ CGA1: 1, "?": 1 });
     expect(tk[0].pembawa).toMatchObject({ nik: "123", dibawa_oleh: "GA", terdaftar: true });
     expect(tk[0].dikirim_ke).toBe("TOKO"); expect(tk[0].toko).toBe("TK52");
     const dc = paket.find((p) => p.tujuan_kode === "G028DL")!;

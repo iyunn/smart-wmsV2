@@ -63,6 +63,7 @@ export const NAV_MENU: NavMenu[] = [
     id: "so-toko", label: "Monitoring SO Toko", icon: "store",
     children: [
       { id: "so-toko-analisa", label: "Analisa SO AS",  href: "/so-toko" },
+      { id: "so-toko-kondisi", label: "Kondisi Aset",   href: "/so-toko/kondisi" },
       { id: "so-toko-gform",   label: "Jawaban Gform",  href: "/so-toko/gform" },
       { id: "so-toko-area",    label: "Pembagian Area", href: "/so-toko/area" },
       { id: "so-toko-data-as", label: "Data SO AS",     href: "/so-toko/data-so-as" },

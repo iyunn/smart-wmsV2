@@ -232,6 +232,7 @@ function getActiveId(pathname: string): string {
   if (pathname.startsWith("/fisik"))       return "fisik";
   if (pathname.startsWith("/tentang/update")) return "tentang-update";
   if (pathname.startsWith("/tentang"))     return "tentang-sistem";
+  if (pathname.startsWith("/so-toko/kondisi"))    return "so-toko-kondisi";
   if (pathname.startsWith("/so-toko/gform"))      return "so-toko-gform";
   if (pathname.startsWith("/so-toko/area"))       return "so-toko-area";
   if (pathname.startsWith("/so-toko/data-so-as")) return "so-toko-data-as";

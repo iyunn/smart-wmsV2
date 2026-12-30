@@ -696,7 +696,10 @@ ditekan; pengguna hanya Tim GA Aset; Data EDP ditunda (pengembangan); analisa da
   Gform tapi OAT belum → proses H+1 / buat CO ke EDP; OAT ada tapi Gform tidak diisi → daftar AS & toko); sebagian
   ditandai; tempelan "-" di spreadsheet diabaikan bila file periode itu ada. Batas solusi = rumus Tim Aset (≤1 hari
   "Proses H+1", ≥2 "Silakan buat CO ke EDP"); tanpa file → cadangan rumus List Toko; satu jenis saja → mode campur.
-- 14c3 ⏳ Rekap qty rusak / hilang / lebih / stiker rusak per toko / AS / AM. 14f ⏳ Unggah data SO IC + perbandingan
+- 14c3 ✅ Submenu **Kondisi Aset** (/so-toko/kondisi): rekap qty rusak / hilang / lebih / stiker rusak (kolom OAT input AS)
+  dalam unit + kode aset; kartu ukuran (mengurutkan semua tabel); tab Per AM / AS (klik AS → tokonya), Per jenis aset
+  (deskripsi tanpa nomor seri SN/IMEI; klik → toko bermasalah), Per toko (toko teratas, filter AM/AS, rincian aset per toko).
+  Agregasi di database; toko di file tanpa pembagian area → kelompok "Di luar pembagian area". 14f ⏳ Unggah data SO IC + perbandingan
   hasil SO IC vs SO AS.
 - 14d ✅ Tab Analisa (tab bawaan): progres per AM → AS (F/T, %, toko belum per AS), toko belum SO (filter AM, cari),
   kondisi dari jawaban terbaru (barcode GA / label / kendala / proses SO — klik untuk daftar toko), perlu dicek (di luar

@@ -19,7 +19,7 @@ const MODUL: { nama: string; href: string; isi: string }[] = [
   { nama: "Rekonsiliasi 3 Arah", href: "/reconciliation/3-arah", isi: "DAT × LPP × Data Fisik per kode aset, lengkap dengan kesimpulan dan tindakan yang perlu dilakukan." },
   { nama: "Classification", href: "/review", isi: "Aturan kata kunci untuk menentukan jenis & merk aset dari deskripsi DAT." },
   { nama: "Surat Jalan Manual", href: "/sj/list", isi: "Buat SJ keluar, penerimaan barang (SJ masuk), daftar SJ, master tujuan, rekap alokasi, pendingan alokasi, template item." },
-  { nama: "Monitoring SO Toko", href: "/so-toko", isi: "SO aset di toko oleh Area Supervisor: jawaban Gform (ditarik dari spreadsheet), pembagian area per periode, data SO AS (laporan Oracle MONITORING_OAT), dan analisa progres per AM / AS." },
+  { nama: "Monitoring SO Toko", href: "/so-toko", isi: "SO aset di toko oleh Area Supervisor: jawaban Gform (ditarik dari spreadsheet), pembagian area per periode, data SO AS (laporan Oracle MONITORING_OAT), analisa progres per AM / AS, dan kondisi aset (qty rusak / hilang / lebih / stiker rusak)." },
   { nama: "Bounty Hunter", href: "/bounty", isi: "Catatan barang pinjaman / janji AS yang belum kembali, lengkap dengan Master AS." },
   { nama: "Warna Tampilan", href: "/pengaturan/tema", isi: "Tema terang / gelap dan warna sendiri per akun." },
 ];

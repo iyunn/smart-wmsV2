@@ -5305,3 +5305,20 @@ kini GA, sesuai aturan baru), antrianwt 19/19, wtdua 22/22, wtdobel 27/27, wtkod
 675 tanpa Gform (62 AS), 35 selisih; tanpa file → kembali 773/833 (rumus Tim Aset). Vitest 183/183, E2E soas14c2 23/23
 (campur REG saja, oat, umur/solusi, tab, cut off OAT, hapus file). Regresi soas14a 25/25, 14b 21/21, 14c 22/22, 14d 34/34
 (label baru), tsc 0. Tanpa migrasi.
+
+### 30 Des 2026 — Tahap 14c3: Kondisi Aset (qty rusak / hilang / lebih / stiker rusak)
+- Keputusan user: belum ada format rekap Tim Aset (bebas); satuan keduanya (unit + kode aset); tampilan per AM/AS, per jenis
+  aset, toko teratas, rincian aset per toko; halaman baru di Monitoring SO Toko.
+- src/lib/soKondisi.ts (murni): rekapKondisi(toko, area) → total (+ toko terdampak per ukuran), per AM → AS, toko; toko di
+  file tetapi tidak ada di pembagian area → kelompok terakhir "Di luar pembagian area". Stiker rusak = jumlah kode aset.
+- src/server/modules/so-toko/kondisi.ts: agregasi SQL per toko & per jenis aset (±55 rb baris tidak dikirim ke browser);
+  rincian aset per toko & daftar toko per jenis diambil saat diklik. Jenis aset = deskripsi tanpa nomor seri
+  (regex SN | S/N | IMEI | NO SERI di akhir; String.raw agar \s tidak hilang) — 13.629 deskripsi → 4.465 jenis.
+- API GET /api/so-toko/kondisi (periode | kdtk | deskripsi; kdtk divalidasi 4 karakter). Halaman /so-toko/kondisi, menu
+  "Kondisi Aset" (navMenu + Sidebar + Tentang).
+- Temuan data Desember (dilaporkan ke user, tidak diubah): 473 dari 632 toko ber-rusak mencatat rusak = 100% unit semua
+  asetnya; kolom verifikasi kosong / sama dengan qty OAT.
+[VERIFIKASI] Total = hitungan Python langsung dari file asli (rusak 154.281 unit / 35.083 kode / 632 toko; hilang 3.126 /
+388 / 87; lebih 18.770 / 5.070 / 65; stiker 18.840 / 364). Vitest 186/186. E2E soas14c3 28/28 (kartu, per AM = SQL, urut
+ukuran, klik AS, toko teratas = SQL, rincian F5Z3, jenis teratas & toko per jenis = SQL, 4.465 jenis, validasi API, 401).
+Regresi soas14a 25/25, 14b 21/21, 14c 22/22, 14d 34/34, 14c2 23/23, tsc 0. Tanpa migrasi.

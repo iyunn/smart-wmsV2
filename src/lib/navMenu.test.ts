@@ -25,7 +25,7 @@ describe("navMenu", () => {
     }
     const grup = (m: typeof NAV_MENU, id: string) => m.find((x) => x.id === id)?.children?.map((c) => c.id);
     expect(grup(NAV_MENU, "grup-monitoring")).toEqual(["monitoring", "fisik", "stock-live", "reconciliation", "rekon-3"]);
-    expect(grup(NAV_MENU, "so-toko")).toEqual(["so-toko-analisa", "so-toko-gform", "so-toko-area", "so-toko-data-as"]);
+    expect(grup(NAV_MENU, "so-toko")).toEqual(["so-toko-analisa", "so-toko-kondisi", "so-toko-gform", "so-toko-area", "so-toko-data-as"]);
     expect(grup(menuUntuk(false), "grup-pengaturan")).toEqual(["tema"]);
     expect(grup(menuUntuk(true), "grup-pengaturan")).toEqual(["admin-users", "admin-catatan", "tema"]);
   });

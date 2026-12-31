@@ -1,4 +1,5 @@
 import "server-only";
+import { ejaanMaster, petaMaster } from "@/lib/ejaan";
 import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db/types";
@@ -394,26 +395,38 @@ function cocokMaster(nilai: string, master: string[]): string | null {
 }
 
 /**
- * Tambah AT Lebih. Jenis & merk wajib dari daftar master (dropdown, sama dengan input Surat Jalan — Catatan User 22 Des:
- * supaya jenis & merk tidak kacau). Gudang: SO per gudang → gudang SO; SO "Semua gudang" → wajib dipilih.
+ * Tambah AT Lebih. Jenis wajib dari daftar master (Catatan User 22 Des: supaya jenis tidak kacau). Merk boleh di luar
+ * daftar (revisi 31 Des, sama dengan Buat Surat Jalan Manual): cocok daftar → ejaan master; baru → dirapikan spasinya.
+ * Gudang: SO per gudang → gudang SO; SO "Semua gudang" → wajib dipilih per baris.
+ * Banyak baris disimpan sekaligus dalam satu transaksi (semua atau tidak sama sekali).
  */
-export async function addAtLebih(id: string, a: Omit<SoAtLebihRow, "id" | "created_by">, by: string) {
+type AtLebihBaru = Omit<SoAtLebihRow, "id" | "created_by">;
+export async function addAtLebihBanyak(id: string, rows: AtLebihBaru[], by: string) {
   const [mJenis, mMerk] = await Promise.all([distinctCleanValues("jenis"), distinctCleanValues("merk")]);
-  const jenis = cocokMaster(a.jenis, mJenis);
-  if (!jenis) throw new SOError(`Jenis "${a.jenis.trim()}" tidak ada di daftar jenis barang. Pilih dari daftar.`);
-  const merk = a.merk.trim() ? cocokMaster(a.merk, mMerk) : "";
-  if (merk === null) throw new SOError(`Merk "${a.merk.trim()}" tidak ada di daftar merk. Pilih dari daftar atau kosongkan.`);
+  const pm = petaMaster(mMerk), banyak = rows.length > 1;
+  const rapi = rows.map((a, i) => {
+    const jenis = cocokMaster(a.jenis, mJenis);
+    if (!jenis) throw new SOError(`${banyak ? `Baris ${i + 1}: j` : "J"}enis "${a.jenis.trim()}" tidak ada di daftar jenis barang. Pilih dari daftar.`);
+    return { ...a, jenis, merk: a.merk.trim() ? ejaanMaster(a.merk, pm) : "" };
+  });
   return db.transaction().execute(async (trx) => {
     const s = await lockBerjalan(trx, id);
     const sg = (await trx.selectFrom("so_sesi").select("gudang").where("id", "=", s.id).executeTakeFirstOrThrow()).gudang;
-    const gudang = sg !== "SEMUA" ? sg : (a.gudang ?? "").trim().toUpperCase();
-    if (!["CGA1", "CGA2", "CGA3"].includes(gudang)) throw new SOError("Pilih gudang tempat AT Lebih ditemukan.");
-    const row = await trx.insertInto("so_at_lebih").values({
-      so_id: id, gudang, jenis, merk, serial_number: a.serial_number.trim(), kode_label: a.kode_label.trim(),
-      kondisi: a.kondisi, qty: a.qty, lokasi: a.lokasi.trim(), keterangan: a.keterangan.trim(), created_by: by,
-    }).returning("id").executeTakeFirstOrThrow();
-    return { id: row.id };
+    const nilai = rapi.map((a, i) => {
+      const gudang = sg !== "SEMUA" ? sg : (a.gudang ?? "").trim().toUpperCase();
+      if (!["CGA1", "CGA2", "CGA3"].includes(gudang)) throw new SOError(`${banyak ? `Baris ${i + 1}: p` : "P"}ilih gudang tempat AT Lebih ditemukan.`);
+      return {
+        so_id: id, gudang, jenis: a.jenis, merk: a.merk, serial_number: a.serial_number.trim(), kode_label: a.kode_label.trim(),
+        kondisi: a.kondisi, qty: a.qty, lokasi: a.lokasi.trim(), keterangan: a.keterangan.trim(), created_by: by,
+      };
+    });
+    const r = await trx.insertInto("so_at_lebih").values(nilai).returning("id").execute();
+    return { ids: r.map((x) => x.id), jumlah: r.length };
   });
+}
+export async function addAtLebih(id: string, a: AtLebihBaru, by: string) {
+  const r = await addAtLebihBanyak(id, [a], by);
+  return { id: r.ids[0] };
 }
 
 export async function deleteAtLebih(id: string, atId: string) {

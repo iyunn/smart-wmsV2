@@ -5354,3 +5354,19 @@ berhenti sebelum mengisi), gerbang tak terjangkau → batal, Enter ditahan, mode
 alur normal submit_n = 1. wtjejak 17/17. Regresi: wtdobel 27/27, wtisi 32/32, wtdua 23/23 (+1 cek peringatan "sedang
 dibuka" — tes lama menyesuaikan dialog baru), wtkode 3/3, wtlpp 7/7, antrianwt 19/19, saran30 3/3, meja11g 11/11,
 soas14c3 28/28, vitest 186/186, tsc 0.
+
+### 31 Des 2026 — Revisi Stock Opname: input AT Lebih seperti Buat Surat Jalan Manual
+- Permintaan user: merk AT Lebih boleh custom; mekanisme input dibuat seperti Buat Surat Jalan Manual (input satu-satu dengan
+  dropdown biasa terasa lama). Keputusan: jenis tetap dari daftar jenis DAT (bisa diketik untuk mencari, tanpa custom).
+- Server (so/service.ts): addAtLebihBanyak(id, rows) — jenis dicocokkan ke master (salah → "Baris n: …", semua ditolak),
+  merk ejaanMaster (cocok daftar → ejaan master, baru → dirapikan spasinya), gudang per baris (SO semua gudang), satu
+  transaksi insert. addAtLebih = pembungkus satu baris. API: aksi at_lebih_tambah_banyak (1–200 baris); skema baris dipakai
+  bersama (AT_LEBIH).
+- Layar (so/input): tabel draf ala SJItemsTable — SearchableDropdown jenis (tanpa custom) & merk (allowCustom), SN, kode label,
+  kondisi, qty, lokasi, keterangan, duplikat ↓ (SN & kode label dikosongkan, fokus ke SN baris baru), hapus, + Tambah Baris,
+  "Simpan n AT Lebih"; baris tanpa jenis / gudang ditandai & tombol simpan nonaktif; draf di localStorage
+  `smartwms-so-atlebih:<id sesi>`; galat ditampilkan di bawah tabel. Lebar kolom lewat style (kelas Tailwind dinamis tidak terbaca).
+[VERIFIKASI] atlebih.js 27/27 (diperbarui: merk custom diterima & dirapikan; simpan banyak menolak semua bila 1 baris salah;
+UI jenis tanpa "Gunakan", merk "Gunakan: …", duplikat + fokus SN, draf bertahan saat muat ulang, simpan 2 baris; alur
+selesai → Data Fisik → akui tetap). sohapus 9/9, lsfisik 10/10, vitest 186/186, tsc 0. soui, tiga, sojenis, soketr, somassal,
+sosum, soundo, sourut, fisik: gagal sama persis pada kode SEBELUM perubahan (skrip uji lama, teks layar sudah berubah) — bukan regresi.

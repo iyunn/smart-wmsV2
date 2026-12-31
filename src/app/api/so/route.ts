@@ -4,7 +4,7 @@ import { serverError } from "@/server/http";
 import { FISIK_STATUS } from "@/lib/fisik";
 import { SO_GUDANG } from "@/lib/stockOpname";
 import {
-  SOError, addAtLebih, batalSesi, createSesi, deleteAtLebih, getSesi, hapusSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, pulihkanItem,
+  SOError, addAtLebih, addAtLebihBanyak, batalSesi, createSesi, deleteAtLebih, getSesi, hapusSesi, isiMassal, isiSisaBaik, jenisTersedia, listSesi, pulihkanItem,
   selesaiSesi, updateItem,
 } from "@/server/modules/so/service";
 
@@ -15,7 +15,8 @@ import {
 //   POST { gudang, tanggal, jenis?: string[], … } — jenis kosong = semua jenis
 //   POST { gudang, tanggal, petugas?, catatan? }                         → buka sesi (snapshot DAT)
 //   POST { id, aksi: "isi_sisa_baik" | "selesai" (izinkan_kosong?) | "batal" }
-//   POST { id, aksi: "at_lebih_tambah", gudang? (wajib bila SO semua gudang), jenis & merk? (dari daftar master), serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
+//   POST { id, aksi: "at_lebih_tambah", gudang? (wajib bila SO semua gudang), jenis (dari daftar master), merk? (bebas), serial_number?, kode_label?, kondisi?, qty?, lokasi?, keterangan? }
+//   POST { id, aksi: "at_lebih_tambah_banyak", rows: [ {…sama dengan at_lebih_tambah tanpa id/aksi} ] (1–200, satu transaksi) }
 //   POST { id, aksi: "at_lebih_hapus", at_id }
 //   POST { id, aksi: "isi_massal", kodes[], hasil?, lokasi?, peminjam?, keterangan? }  → banyak baris, nilai sama
 //   POST { id, aksi: "pulihkan", rows: [{ kode_asset, hasil?, lokasi?, peminjam?, keterangan?, harapan? }] }  → urungkan
@@ -30,18 +31,23 @@ const Buka = z.object({
   catatan: z.string().max(1000).optional(),
   jenis: z.array(z.string().trim().min(1).max(100)).max(50, "Maksimal 50 jenis barang per sesi.").optional(),
 }).strict();
+// Satu baris AT Lebih (dipakai at_lebih_tambah & at_lebih_tambah_banyak)
+const AT_LEBIH = {
+  gudang: z.enum(["CGA1", "CGA2", "CGA3"], { message: "Gudang tidak dikenal." }).optional(),
+  jenis: z.string().trim().min(1, "Jenis AT Lebih wajib diisi.").max(100),
+  merk: z.string().max(100).default(""), serial_number: z.string().max(100).default(""), kode_label: z.string().max(40).default(""),
+  kondisi: z.enum(["baik", "rusak", "service"]).default("baik"), qty: z.number().int().min(1).max(9999).default(1),
+  lokasi: z.string().max(100).default(""), keterangan: z.string().max(500).default(""),
+};
 const Aksi = z.discriminatedUnion("aksi", [
   z.object({ id: UUID, aksi: z.literal("isi_sisa_baik") }).strict(),
   z.object({ id: UUID, aksi: z.literal("selesai"), izinkan_kosong: z.boolean().optional() }).strict(),
   z.object({ id: UUID, aksi: z.literal("batal") }).strict(),
   z.object({ id: UUID, aksi: z.literal("hapus") }).strict(), // hanya sesi yang sudah dibatalkan
+  z.object({ id: UUID, aksi: z.literal("at_lebih_tambah"), ...AT_LEBIH }).strict(),
   z.object({
-    id: UUID, aksi: z.literal("at_lebih_tambah"),
-    gudang: z.enum(["CGA1", "CGA2", "CGA3"], { message: "Gudang tidak dikenal." }).optional(),
-    jenis: z.string().trim().min(1, "Jenis AT Lebih wajib diisi.").max(100),
-    merk: z.string().max(100).default(""), serial_number: z.string().max(100).default(""), kode_label: z.string().max(40).default(""),
-    kondisi: z.enum(["baik", "rusak", "service"]).default("baik"), qty: z.number().int().min(1).max(9999).default(1),
-    lokasi: z.string().max(100).default(""), keterangan: z.string().max(500).default(""),
+    id: UUID, aksi: z.literal("at_lebih_tambah_banyak"),
+    rows: z.array(z.object(AT_LEBIH).strict()).min(1, "Belum ada baris AT Lebih.").max(200, "Maksimal 200 baris sekali simpan."),
   }).strict(),
   z.object({ id: UUID, aksi: z.literal("at_lebih_hapus"), at_id: z.uuid("Baris tidak valid.") }).strict(),
   z.object({
@@ -122,6 +128,7 @@ export async function POST(req: Request) {
         case "selesai": return Response.json({ ringkasan: await selesaiSesi(b.id, user.username, b.izinkan_kosong === true) });
         case "batal": await batalSesi(b.id, user.username); return Response.json({ success: true });
         case "hapus": return Response.json(await hapusSesi(b.id, user.username));
+        case "at_lebih_tambah_banyak": return Response.json(await addAtLebihBanyak(b.id, b.rows, user.username), { status: 201 });
         case "at_lebih_tambah": {
           const { id, aksi: _a, ...a } = b;
           return Response.json(await addAtLebih(id, a, user.username), { status: 201 });

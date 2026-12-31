@@ -15,6 +15,8 @@ import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import { tglPendekWib } from "@/lib/dates";
 import { useMasterJenis, useMasterMerk } from "@/hooks/useSJMaster";
+import SearchableDropdown from "@/components/sj/SearchableDropdown";
+import { kunciEjaan } from "@/lib/ejaan";
 import { FISIK_LABEL, FISIK_STATUS, type FisikStatus, rasioNilai } from "@/lib/fisik";
 import { GUDANG_WARNA_KELAS, SUMBER_FISIK_LABEL, type SoAtLebihRow, type SoItemRow, type SoRingkasan, urutKKSO } from "@/lib/stockOpname";
 
@@ -535,7 +537,7 @@ function InputSO() {
                 </div>
               </section>
 
-              <AtLebih rows={data.at_lebih} terkunci={terkunci} onAksi={aksi} gudangSO={data.sesi.gudang} />
+              <AtLebih soId={id} rows={data.at_lebih} terkunci={terkunci} onAksi={aksi} onTersimpan={async () => { await load(); }} gudangSO={data.sesi.gudang} />
             </>
           )}
         </main>
@@ -581,15 +583,70 @@ function Isian({ value, onSave, disabled, max, label, title }: { value: string; 
   );
 }
 
-function AtLebih({ rows, terkunci, onAksi, gudangSO }: { rows: SoAtLebihRow[]; terkunci: boolean; onAksi: (b: Record<string, unknown>) => Promise<unknown>; gudangSO: string }) {
-  // Jenis & merk dari daftar master (sama dengan input Surat Jalan) — Catatan User 22 Des: supaya tidak kacau.
+type DraftAT = { gudang: string; jenis: string; merk: string; serial_number: string; kode_label: string; kondisi: string; qty: number; lokasi: string; keterangan: string };
+const drafKosong = (gudang = ""): DraftAT => ({ gudang, jenis: "", merk: "", serial_number: "", kode_label: "", kondisi: "baik", qty: 1, lokasi: "", keterangan: "" });
+const drafTerisi = (d: DraftAT) => !!(d.jenis || d.merk || d.serial_number || d.kode_label || d.lokasi || d.keterangan);
+
+/**
+ * AT Lebih — revisi 31 Des: input seperti Buat Surat Jalan Manual (tabel banyak baris, dropdown yang bisa diketik,
+ * duplikat baris ↓ tanpa SN & kode label, simpan semua sekaligus). Jenis tetap dari daftar jenis DAT; merk boleh di luar
+ * daftar. Draf yang belum disimpan disimpan di browser per sesi SO (tidak hilang bila halaman dimuat ulang).
+ */
+function AtLebih({ soId, rows, terkunci, onAksi, onTersimpan, gudangSO }: {
+  soId: string; rows: SoAtLebihRow[]; terkunci: boolean; onAksi: (b: Record<string, unknown>) => Promise<unknown>; onTersimpan: () => Promise<void>; gudangSO: string;
+}) {
   const { jenis: masterJenis } = useMasterJenis();
   const { merk: masterMerk } = useMasterMerk();
   const pilihGudang = gudangSO === "SEMUA";
-  const kosong = { jenis: "", merk: "", serial_number: "", kode_label: "", kondisi: "baik", qty: 1, lokasi: "", keterangan: "", gudang: "" };
-  const [f, setF] = useState(kosong);
-  const siap = !!f.jenis && (!pilihGudang || !!f.gudang);
-  const inp = "min-w-0 rounded-md border border-line bg-field px-2 py-1.5 text-[12px] text-body";
+  const kunciDraf = `smartwms-so-atlebih:${soId}`;
+  const [draf, setDraf] = useState<DraftAT[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem(kunciDraf) ?? "null"); if (Array.isArray(v) && v.length) return v; } catch { /* abaikan */ }
+    return [drafKosong()];
+  });
+  const [err, setErr] = useState("");
+  const [simpan, setSimpan] = useState(false);
+  const fokusSN = useRef<number | null>(null);
+  const tabelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try { if (draf.some(drafTerisi)) localStorage.setItem(kunciDraf, JSON.stringify(draf)); else localStorage.removeItem(kunciDraf); } catch { /* abaikan */ }
+    if (fokusSN.current !== null) {
+      const el = tabelRef.current?.querySelector<HTMLInputElement>(`[data-sn-baris="${fokusSN.current}"]`);
+      fokusSN.current = null; el?.focus();
+    }
+  }, [draf, kunciDraf]);
+
+  const jenisOpts = useMemo(() => masterJenis.map((j) => ({ value: j, label: j })), [masterJenis]);
+  const merkOpts = useMemo(() => masterMerk.map((m) => ({ value: m, label: m })), [masterMerk]);
+  const jenisKunci = useMemo(() => new Set(masterJenis.map(kunciEjaan)), [masterJenis]);
+  const ubah = (i: number, patch: Partial<DraftAT>) => setDraf((d) => d.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const duplikat = (i: number) => setDraf((d) => { const n = [...d]; n.splice(i + 1, 0, { ...d[i], serial_number: "", kode_label: "" }); fokusSN.current = i + 1; return n; });
+  const hapus = (i: number) => setDraf((d) => (d.length === 1 ? [drafKosong(d[0].gudang)] : d.filter((_, k) => k !== i)));
+  const tambah = () => setDraf((d) => { fokusSN.current = null; return [...d, drafKosong(d[d.length - 1]?.gudang ?? "")]; });
+
+  const isi = draf.map((d, i) => ({ d, i })).filter((x) => drafTerisi(x.d));
+  const masalah = (d: DraftAT) => !d.jenis ? "Jenis wajib dipilih" : !jenisKunci.has(kunciEjaan(d.jenis)) ? "Jenis tidak ada di daftar" : pilihGudang && !d.gudang ? "Gudang wajib dipilih" : "";
+  const salah = isi.filter((x) => masalah(x.d));
+  const siap = isi.length > 0 && !salah.length && !simpan;
+
+  const simpanSemua = async () => {
+    if (!siap) return;
+    setErr(""); setSimpan(true);
+    try {
+      const res = await fetch("/api/so", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        id: soId, aksi: "at_lebih_tambah_banyak",
+        rows: isi.map(({ d }) => { const { gudang, ...r } = d; return { ...r, ...(pilihGudang ? { gudang } : {}) }; }),
+      }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(j.error ?? "Gagal menyimpan AT Lebih."); return; }
+      setDraf([drafKosong(draf[draf.length - 1]?.gudang ?? "")]);
+      try { localStorage.removeItem(kunciDraf); } catch { /* abaikan */ }
+      await onTersimpan();
+    } finally { setSimpan(false); }
+  };
+
+  const inp = "w-full min-w-0 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1.5 text-[12px] text-white/80 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none";
+  // lebar kolom lewat style (kelas Tailwind tidak bisa dirakit dinamis)
+  const kolom = { gridTemplateColumns: `28px ${pilihGudang ? "84px " : ""}minmax(170px,1.3fr) minmax(150px,1.1fr) 130px 120px 92px 56px minmax(100px,0.8fr) minmax(130px,1fr) 62px` };
   return (
     <section className="rounded-2xl border border-line bg-surface" aria-label="AT Lebih">
       <div className="border-b border-line px-4 py-3">
@@ -599,7 +656,7 @@ function AtLebih({ rows, terkunci, onAksi, gudangSO }: { rows: SoAtLebihRow[]; t
       {rows.length > 0 && (
         <ul className="divide-y divide-line">
           {rows.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-[12px]">
+            <li key={a.id} data-at-lebih={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-[12px]">
               {a.gudang && <b className={GUDANG_WARNA_KELAS[a.gudang] ?? ""}>{a.gudang}</b>}
               <b className="text-heading">{a.jenis}</b><span className="text-body">{a.merk}</span>
               {a.serial_number && <span className="font-mono text-muted">SN {a.serial_number}</span>}
@@ -613,36 +670,67 @@ function AtLebih({ rows, terkunci, onAksi, gudangSO }: { rows: SoAtLebihRow[]; t
         </ul>
       )}
       {!terkunci && (
-        <form className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3"
-          onSubmit={async (e) => {
-            e.preventDefault(); if (!siap) return;
-            const { gudang, ...isi } = f;
-            const r = await onAksi({ aksi: "at_lebih_tambah", ...isi, ...(pilihGudang ? { gudang } : {}) });
-            if (r) setF({ ...kosong, gudang: f.gudang });
-          }}>
-          {pilihGudang && (
-            <select value={f.gudang} onChange={(e) => setF({ ...f, gudang: e.target.value })} aria-label="Gudang AT Lebih" className={`${inp} w-24`}>
-              <option value="">Gudang *</option><option value="CGA1">CGA1</option><option value="CGA2">CGA2</option><option value="CGA3">CGA3</option>
-            </select>
-          )}
-          <select value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })} aria-label="Jenis AT Lebih" className={`${inp} w-40`}>
-            <option value="">Jenis barang *</option>
-            {masterJenis.map((j) => <option key={j} value={j}>{j}</option>)}
-          </select>
-          <select value={f.merk} onChange={(e) => setF({ ...f, merk: e.target.value })} aria-label="Merk AT Lebih" className={`${inp} w-32`}>
-            <option value="">Merk (kosong)</option>
-            {masterMerk.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <input value={f.serial_number} onChange={(e) => setF({ ...f, serial_number: e.target.value })} placeholder="SN" aria-label="SN AT Lebih" className={`${inp} w-32`} />
-          <input value={f.kode_label} onChange={(e) => setF({ ...f, kode_label: e.target.value })} placeholder="Kode di label" aria-label="Kode label AT Lebih" className={`${inp} w-32`} />
-          <select value={f.kondisi} onChange={(e) => setF({ ...f, kondisi: e.target.value })} aria-label="Kondisi AT Lebih" className={`${inp} w-24`}>
-            <option value="baik">Baik</option><option value="rusak">Rusak</option><option value="service">Service</option>
-          </select>
-          <input type="number" min={1} value={f.qty} onChange={(e) => setF({ ...f, qty: Math.max(1, Number(e.target.value) || 1) })} aria-label="Qty AT Lebih" className={`${inp} w-16`} />
-          <input value={f.lokasi} onChange={(e) => setF({ ...f, lokasi: e.target.value })} placeholder="Lokasi" aria-label="Lokasi AT Lebih" className={`${inp} w-28`} />
-          <input value={f.keterangan} onChange={(e) => setF({ ...f, keterangan: e.target.value })} placeholder="Keterangan" aria-label="Keterangan AT Lebih" className={`${inp} min-w-[160px] flex-1`} />
-          <button type="submit" disabled={!siap} className="rounded-lg bg-brand-50 px-3 py-1.5 text-[12px] font-semibold text-brand-700 disabled:opacity-40">+ Tambah</button>
-        </form>
+        <div className="border-t border-line px-4 py-3" data-testid="at-lebih-input">
+          <div className="overflow-x-auto">
+            <div ref={tabelRef} className="min-w-[1100px] rounded-xl border border-white/[0.06] bg-white/[0.02]">
+              <div style={kolom} className={`grid gap-2 border-b border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-white/40`}>
+                <span className="text-center">No</span>{pilihGudang && <span>Gudang *</span>}<span>Jenis *</span><span>Merk</span><span>Serial Number</span>
+                <span>Kode label</span><span>Kondisi</span><span className="text-right">Qty</span><span>Lokasi</span><span>Keterangan</span><span className="text-center">Aksi</span>
+              </div>
+              <div className="divide-y divide-white/[0.04]">
+                {draf.map((d, i) => {
+                  const m = drafTerisi(d) ? masalah(d) : "";
+                  return (
+                    <div key={i} data-draf={i} style={kolom} className="grid items-start gap-2 px-3 py-2">
+                      <span className="pt-1.5 text-center font-mono text-[11px] text-white/40">{i + 1}</span>
+                      {pilihGudang && (
+                        <select value={d.gudang} onChange={(e) => ubah(i, { gudang: e.target.value })} aria-label={`Gudang baris ${i + 1}`} className={inp}>
+                          <option value="">Pilih</option><option value="CGA1">CGA1</option><option value="CGA2">CGA2</option><option value="CGA3">CGA3</option>
+                        </select>
+                      )}
+                      <div className="min-w-0" data-kolom="jenis">
+                        <SearchableDropdown options={jenisOpts} value={d.jenis} onChange={(v) => ubah(i, { jenis: v })} placeholder="Pilih jenis" />
+                        {m && <p className="mt-0.5 text-[10px] text-amber-400" data-testid="draf-masalah">{m}</p>}
+                      </div>
+                      <div className="min-w-0" data-kolom="merk">
+                        <SearchableDropdown options={merkOpts} value={d.merk} onChange={(v) => ubah(i, { merk: v })} placeholder="Pilih / ketik merk" allowCustom />
+                      </div>
+                      <input value={d.serial_number} onChange={(e) => ubah(i, { serial_number: e.target.value })} placeholder="SN..." aria-label={`SN baris ${i + 1}`} data-sn-baris={i} className={inp} />
+                      <input value={d.kode_label} onChange={(e) => ubah(i, { kode_label: e.target.value })} placeholder="Kode label" aria-label={`Kode label baris ${i + 1}`} className={inp} />
+                      <select value={d.kondisi} onChange={(e) => ubah(i, { kondisi: e.target.value })} aria-label={`Kondisi baris ${i + 1}`} className={inp}>
+                        <option value="baik">Baik</option><option value="rusak">Rusak</option><option value="service">Service</option>
+                      </select>
+                      <input type="text" inputMode="numeric" value={d.qty || ""} aria-label={`Qty baris ${i + 1}`} placeholder="1"
+                        onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); ubah(i, { qty: v ? Math.min(9999, parseInt(v)) : 1 }); }} className={`${inp} text-right`} />
+                      <input value={d.lokasi} onChange={(e) => ubah(i, { lokasi: e.target.value })} placeholder="Lokasi" aria-label={`Lokasi baris ${i + 1}`} className={inp} />
+                      <input value={d.keterangan} onChange={(e) => ubah(i, { keterangan: e.target.value })} placeholder="Catatan..." aria-label={`Keterangan baris ${i + 1}`} className={inp} />
+                      <div className="flex items-center justify-center gap-1 pt-0.5">
+                        <button type="button" onClick={() => duplikat(i)} title="Duplikat baris ke bawah (tanpa SN & kode label)" aria-label={`Duplikat baris ${i + 1}`}
+                          className="flex h-6 w-6 items-center justify-center rounded-md text-cyan-400/70 hover:bg-cyan-500/10 hover:text-cyan-300">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12l7 7 7-7" /></svg>
+                        </button>
+                        <button type="button" onClick={() => hapus(i)} title="Hapus baris" aria-label={`Hapus baris ${i + 1}`}
+                          className="flex h-6 w-6 items-center justify-center rounded-md text-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" /></svg>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={tambah} className="rounded-lg border border-cyan-500/20 bg-cyan-500/[0.04] px-3 py-1.5 text-[11px] font-medium text-cyan-400 hover:bg-cyan-500/10">+ Tambah Baris</button>
+            <span className="text-[11px] text-dim">↓ = duplikat baris (SN & kode label dikosongkan, kursor langsung di SN) · draf tersimpan di browser sampai disimpan</span>
+            <button type="button" onClick={simpanSemua} disabled={!siap} data-testid="simpan-at-lebih"
+              className="ml-auto rounded-lg bg-brand-500 px-4 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40">
+              {simpan ? "Menyimpan…" : `Simpan ${isi.length || ""} AT Lebih`.replace("  ", " ")}
+            </button>
+          </div>
+          {salah.length > 0 && <p className="mt-2 text-[12px] text-warning-700">Lengkapi dulu: {salah.map((x) => `baris ${x.i + 1} (${masalah(x.d).toLowerCase()})`).join(", ")}.</p>}
+          {err && <p role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger-50 px-3 py-2 text-[12px] text-danger-700">{err}</p>}
+        </div>
       )}
     </section>
   );

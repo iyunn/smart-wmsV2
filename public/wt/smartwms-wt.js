@@ -28,6 +28,13 @@
  *   Urutan antre = urutan klik bookmarklet (localStorage "smartwms-wt-antre"); judul tab menandai status
  *   (⏳ antre · ▶ mengisi · ✅ siap Submit · ✓ nomor). "Ambil alih" tetap ada (dengan konfirmasi).
  *
+ * Tahap 11l — pengaman dobel lintas tab / PC / admin (audit 31 Des; kunci & antrean 11i/11j hanya per browser):
+ *   1. GERBANG SUBMIT: klik Submit ditahan, SmartWMS ditanya dulu (/api/wt/gerbang, atomik per item di server). Submit hanya
+ *      diteruskan bila belum ada kode yang tercatat di SJ WT dan paket belum di-Submit dari tiket lain sejak tiket ini dibuat.
+ *      SmartWMS tidak menjawab → Submit dibatalkan (bukan diteruskan).
+ *   2. Saat dibuka & setelah selesai antre: paket diperiksa ulang — ada kode yang sudah tercatat (tiket lain / Catat nomor
+ *      manual / tiket lama) → berhenti sebelum form diisi.
+ *
  * Tahap 11h — keterangan item SJ SmartWMS diisi ke kolom keterangan tiap baris "Daftar List Alat" (apa adanya; kosong
  * dibiarkan kosong; maks. 100 karakter — batas WT tidak diketahui).
  *
@@ -79,6 +86,9 @@
   var nomorWT = null, selesaiIsi = false, sibuk = true;
   // 11f: status Submit — null = belum; { mulai, diblok, dijawab } = sudah ditekan, menunggu / sudah dijawab WT tanpa nomor
   var kirim = null, lepasSatu = false, pantau = null;
+  // 11l: gerbang = sedang menunggu jawaban /api/wt/gerbang; lolosGerbang = klik ulang Submit milik gerbang yang lolos;
+  // blokirTetap = paket tidak boleh di-Submit sama sekali (kode sudah tercatat di SJ WT)
+  var gerbang = false, lolosGerbang = false, blokirTetap = "";
   function status(teks, warna) { var s = $("status"); s.textContent = teks; s.style.color = warna || "#e2e8f0"; }
   function cegahTinggal(e) { e.preventDefault(); e.returnValue = "Submit Web Tracking sedang diproses — jangan refresh / tutup halaman ini."; return e.returnValue; }
   var judulLama = document.title;
@@ -221,8 +231,10 @@
 
   // ── 11i: isi daftar alat vs paket ───────────────────────────────────────────
   var PAKET = null;   // { kode: [...], dari, ke, toko }  — diisi setelah form terisi
+  // 11l: kode milik tiket (dibaca saat paket diambil) — patokan daftar alat walau pengisian otomatis gagal di tengah
+  var KODE_TIKET = null;
   function bandingDaftar() {
-    var ada = daftarDiForm(), mau = (PAKET && PAKET.kode) || [];
+    var ada = daftarDiForm(), mau = (PAKET && PAKET.kode) || KODE_TIKET || [];
     return {
       asing: ada.filter(function (k) { return mau.indexOf(k) < 0; }),
       kurang: mau.filter(function (k) { return ada.indexOf(k) < 0; }),
@@ -246,7 +258,9 @@
       status("⛔ Tab lain sedang mengisi paket lain — Submit di tab ini diblokir. Klik Tutup, lalu isi ulang setelah paket itu selesai.", "#fca5a5");
       return false;
     }
-    if (!PAKET) return true;   // pengisian gagal di tengah → user mengisi manual; tidak ada patokan
+    // pengisian gagal di tengah → user mengisi manual: kepala form tanpa patokan, tetapi daftar alat tetap dibandingkan
+    // dengan kode tiket (11l — sebelumnya dilewati, kode sisa tab / paket lain bisa ikut ter-Submit)
+    if (!PAKET && !KODE_TIKET) return true;
     var b = bandingDaftar(), kepala = cekKepala();
     if (!b.asing.length && !b.kurang.length && !kepala.length) return true;
     var pesan = "⚠ Isi form TIDAK sama dengan paket SmartWMS ini:\n" +
@@ -295,7 +309,9 @@
     w.__smartwmsKunci = true;
     w.addEventListener("click", function (e) {
       if (!tombolSubmit(e.target)) return;
+      if (lolosGerbang) { lolosGerbang = false; mulaiKirim(); return; }   // 11l: klik ulang setelah SmartWMS mengizinkan
       if (nomorWT) { blok(e); status("⛔ SJ " + nomorWT + " sudah dibuat dari paket ini — Submit diblokir supaya tidak dobel. Klik Tutup.", "#fca5a5"); return; }
+      if (blokirTetap) { blok(e); status("⛔ " + blokirTetap, "#fca5a5"); return; }
       if (sibuk) { blok(e); status("Tunggu — SmartWMS masih mengisi form. Submit setelah pengisian selesai.", "#fbbf24"); return; }
       if (kirim) {
         blok(e); kirim.diblok++;
@@ -303,13 +319,37 @@
           (kirim.dijawab ? " Web Tracking menjawab tanpa nomor SJ: cek daftar SJ WT, lalu \"Buka kunci Submit\" bila memang belum terbentuk." : " Tunggu jawaban Web Tracking."), "#fca5a5");
         return;
       }
+      if (gerbang) { blok(e); status("⏳ Masih memeriksa ke SmartWMS — tunggu sebentar.", "#fbbf24"); return; }
       if (!bolehSubmit()) { blok(e); return; }   // 11i: daftar alat / kepala tidak sama dengan paket
-      mulaiKirim(); // klik pertama diteruskan ke Web Tracking
+      blok(e); periksaGerbang();                 // 11l: tanya SmartWMS dulu; bila lolos, Submit diklik ulang otomatis
     }, true);
     w.addEventListener("submit", function (e) {
       if (lepasSatu) { lepasSatu = false; return; }   // submit milik klik pertama
-      if (kirim || nomorWT) blok(e);                   // Enter / submit lain selama diproses
+      if (kirim || nomorWT) { blok(e); return; }       // Enter / submit lain selama diproses
+      // 11l: submit lewat tombol Submit yang tidak melewati gerbang (mis. Enter) → tahan
+      if (e.submitter && e.submitter.getAttribute && e.submitter.getAttribute("name") === N.simpan) blok(e);
     }, true);
+  }
+  // 11l: gerbang Submit — SmartWMS memeriksa (atomik) bahwa paket belum tercatat / belum di-Submit dari tab / PC lain.
+  function periksaGerbang() {
+    gerbang = true;
+    tirai.innerHTML = "🔒 Memeriksa ke SmartWMS…<br><span style=\"font-weight:400;font-size:14px\">memastikan paket ini belum dibuat dari tab / PC lain</span>";
+    tirai.style.display = "flex";
+    status("🔒 Memeriksa ke SmartWMS sebelum Submit…", "#93c5fd");
+    var gagal = function (m) { gerbang = false; tirai.style.display = "none"; status("⛔ " + m, "#fca5a5"); };
+    jsonp(BASE + "/api/wt/gerbang?token=" + encodeURIComponent(TOKEN)).then(function (r) {
+      if (!r || !r.ok) {
+        gagal(((r && r.error) || "SmartWMS menolak Submit.") + " Kode paket ini masih ada di Daftar List Alat Web Tracking — klik Tutup; " +
+          "saat mengisi paket berikutnya, kode itu ditawarkan untuk dihapus (pilih OK).");
+        return;
+      }
+      var b = el(N.simpan);
+      if (!b) { gagal("Tombol Submit tidak ditemukan setelah pemeriksaan — klik Submit lagi."); return; }
+      gerbang = false; lolosGerbang = true;
+      try { b.click(); } finally { lolosGerbang = false; }
+    }).catch(function (e) {
+      gagal("SmartWMS tidak menjawab (" + (e && e.message ? e.message : e) + ") — Submit DIBATALKAN supaya aman. Coba klik Submit lagi.");
+    });
   }
   var kodeTerkirim = null;
   function mulaiKirim() {
@@ -327,7 +367,7 @@
     };
     tick();
     status("⏳ Submit diteruskan ke Web Tracking (" + jam(kirim.mulai) + "). Menunggu nomor SJ…", "#93c5fd");
-    jsonp(BASE + "/api/wt/submit?token=" + encodeURIComponent(TOKEN)).catch(function () { /* tidak menghalangi Submit */ });
+    // 11l: submit_at sudah dicatat gerbang (/api/wt/gerbang) — /api/wt/submit tidak dipanggil lagi
     var prm = null; try { prm = W().Sys.WebForms.PageRequestManager.getInstance(); } catch (e) { prm = null; }
     if (prm) try { prm.add_endRequest(function h() { try { prm.remove_endRequest(h); } catch (x) { /* abaikan */ } setTimeout(dijawab, 800); }); } catch (e) { /* abaikan */ }
     if (pantau) clearInterval(pantau);
@@ -540,6 +580,23 @@
     }
   }
 
+  /** 11l: paket bernomor / ada kode yang sudah tercatat di SJ WT → berhenti (form tidak diisi, Submit diblokir). */
+  function berhentiTercatat(p) {
+    if (p.nomor) {
+      nomorWT = p.nomor; sibuk = false;
+      status("⛔ Paket ini sudah tercatat sebagai " + p.nomor + " — tidak perlu dibuat lagi. Klik Tutup.", "#fca5a5");
+      return true;
+    }
+    var t = p.tercatat || [];
+    if (!t.length) return false;
+    sibuk = false;
+    blokirTetap = "Kode sudah tercatat di SJ Web Tracking: " + t.map(function (x) { return x.kode + " (" + x.nomor + ")"; }).join(", ") +
+      " — paket ini tidak boleh dibuat lagi. Klik Tutup, lalu muat ulang Antrian SJ WT di SmartWMS.";
+    status("⛔ " + blokirTetap, "#fca5a5");
+    tandaJudul("⛔");
+    return true;
+  }
+
   async function jalan() {
     document.body.appendChild(tirai);
     var token = "";
@@ -554,12 +611,10 @@
     var p = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));
     if (!p || p.error) throw new Error((p && p.error) || "Paket tidak terbaca.");
     $("judul").textContent = p.judul || "";
+    KODE_TIKET = (p.kode || []).map(function (k) { return String(k).trim().toUpperCase(); });
     // 11f: paket sudah punya nomor / Submit sudah pernah ditekan tanpa nomor tercatat → jangan asal isi ulang.
-    if (p.nomor) {
-      nomorWT = p.nomor; sibuk = false;
-      status("⛔ Paket ini sudah tercatat sebagai " + p.nomor + " — tidak perlu dibuat lagi. Klik Tutup.", "#fca5a5");
-      return;
-    }
+    // 11l: ada kode paket yang sudah tercatat di SJ WT (tiket lain / Catat nomor manual / tiket lama) → jangan diisi
+    if (berhentiTercatat(p)) return;
     if (p.submit_tertunda) {
       var st = p.submit_tertunda;
       var lanjut = confirm("⚠ Submit paket ini sudah pernah ditekan (" + new Date(st.submit_at).toLocaleString("id-ID") + ", " + st.oleh +
@@ -575,6 +630,16 @@
     if (kunciLain() || bacaAntre().some(function (x) { return x.token !== TOKEN; })) {
       await tungguGiliran(p.judul || "");
       if (!punyaKunci || paksaAmbil) ambilKunci(p.judul || "");
+      // 11l: selama antre, paket yang sama bisa saja sudah dibuat dari tab / PC lain → periksa ulang sebelum mengisi
+      status("Memeriksa ulang paket ke SmartWMS…");
+      var p2 = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));
+      if (!p2 || p2.error) { lepasKunci(); throw new Error((p2 && p2.error) || "Paket tidak terbaca."); }
+      if (berhentiTercatat(p2)) { lepasKunci(); tandaJudul(""); return; }
+      var st2 = p2.submit_tertunda;
+      if (st2 && (!p.submit_tertunda || st2.submit_at !== p.submit_tertunda.submit_at) && !confirm(
+        "⚠ Selama antre, paket ini di-Submit dari tab / PC lain (" + new Date(st2.submit_at).toLocaleString("id-ID") + ", " + st2.oleh +
+        ") dan nomornya belum tercatat.\n\nSJ Web Tracking mungkin SUDAH terbentuk. Klik Batal lalu cek daftar SJ Web Tracking.\n" +
+        "Benar-benar belum ada → OK untuk mengisi.")) { tutup(); return; }
     } else ambilKunci(p.judul || "");
     tandaJudul("▶ Mengisi ·");
 

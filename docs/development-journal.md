@@ -5322,3 +5322,35 @@ kini GA, sesuai aturan baru), antrianwt 19/19, wtdua 22/22, wtdobel 27/27, wtkod
 388 / 87; lebih 18.770 / 5.070 / 65; stiker 18.840 / 364). Vitest 186/186. E2E soas14c3 28/28 (kartu, per AM = SQL, urut
 ukuran, klik AS, toko teratas = SQL, rincian F5Z3, jenis teratas & toko per jenis = SQL, 4.465 jenis, validasi API, 401).
 Regresi soas14a 25/25, 14b 21/21, 14c 22/22, 14d 34/34, 14c2 23/23, tsc 0. Tanpa migrasi.
+
+### 31 Des 2026 — Hotfix: jejak tiket WT yang sudah di-Submit tidak lagi dihapus
+- Laporan user: ada SJ Web Tracking dobel dari Antrian SJ WT tanggal 25 Des (hari rilis 11b–11h; pengaman dobel 11f rilis 14.09).
+- wt_tugas sebelumnya dihapus setelah 7 hari → tiket 25 Des akan hilang 1 Jan. Kini hanya tiket yang TIDAK pernah di-Submit
+  yang dihapus; tiket ber-submit_at disimpan permanen (jejak untuk menelusuri SJ WT dobel). Kecil: ±1 baris per paket.
+- Audit celah versi terbaru (dilaporkan ke user, perbaikan menunggu persetujuan): (a) paket sama dibuka 2× → tab ke-2 antre lalu
+  mengisi kode yang sama tanpa cek ulang; (b) kunci & antrean hanya per browser (beda PC / admin tidak terlindungi); (c) tiket
+  lama tetap bisa dipakai walau itemnya sudah tercatat lewat tiket lain / Catat nomor manual; nomor SJ kedua yang ditolak
+  ("sudah tercatat di …") tidak disimpan di mana pun.
+
+### 31 Des 2026 — Tahap 11l: menutup celah SJ Web Tracking dobel (digabung dengan hotfix jejak tiket)
+- Celah (audit): (a) paket sama dibuka 2× → tab ke-2 antre lalu mengisi kode yang sama tanpa cek ulang; (b) kunci & antrean
+  hanya per browser → beda PC / admin bisa Submit paket yang sama; (c) tiket lama tetap bisa dipakai walau itemnya sudah
+  tercatat; (d, ditemukan saat uji) mode manual (pengisian berhenti) melewati pemeriksaan daftar alat → kode sisa yang
+  sudah tercatat bisa ikut ter-Submit.
+- Server: gerbangSubmitWT (wt-tugas.ts) + GET /api/wt/gerbang (JSONP, publik di proxy). Transaksi: tiket FOR UPDATE, item
+  paket FOR UPDATE (dua Submit bersamaan dilayani bergantian); tolak bila tiket bernomor / > 12 jam / item hilang / ada
+  kode ber-wt_nomor / tiket lain ber-submit_at > dibuat_at tiket ini dengan nomor null. Lolos → submit_at/submit_n dicatat
+  (pengganti /api/wt/submit; endpoint lama tetap ada untuk tab bookmarklet lama). bacaTugasWT mengembalikan `tercatat`.
+  sedangDiisi() → Antrian GET `sedang_diisi`. selesaiTugasWT: nomor yang gagal dicatat disimpan ke nomor_ditolak /
+  ditolak_alasan / ditolak_at (migrasi 0032) kecuali ulangan nomor yang sama.
+- Bookmarklet: klik Submit ditahan → periksaGerbang() → bila ok Submit diklik ulang otomatis (lolosGerbang); gagal /
+  SmartWMS tak menjawab → batal + pesan; submit tanpa klik (Enter / requestSubmit) dengan submitter Submit ditahan;
+  berhentiTercatat() saat paket dibaca & setelah antre (periksa ulang; Submit tertunda baru → konfirmasi); KODE_TIKET
+  sebagai patokan daftar alat walau PAKET belum ada (mode manual).
+- Antrian: banner "▶ Sedang dibuka di Web Tracking oleh X sejak …" + konfirmasi sebelum membuka paket yang sama lagi.
+[VERIFIKASI] E2E baru wt11l 29/29: dibuka 2× (antre → berhenti, 1 SJ), dua PC (PC B diblokir saat PC A diproses lalu
+"sudah tercatat"), Submit bersamaan dua PC (tepat 1 lolos), kode dicatat manual (Submit form lama diblokir, tiket lama
+berhenti sebelum mengisi), gerbang tak terjangkau → batal, Enter ditahan, mode manual diperiksa, nomor ditolak tersimpan,
+alur normal submit_n = 1. wtjejak 17/17. Regresi: wtdobel 27/27, wtisi 32/32, wtdua 23/23 (+1 cek peringatan "sedang
+dibuka" — tes lama menyesuaikan dialog baru), wtkode 3/3, wtlpp 7/7, antrianwt 19/19, saran30 3/3, meja11g 11/11,
+soas14c3 28/28, vitest 186/186, tsc 0.

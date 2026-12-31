@@ -651,6 +651,11 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
 - 11k ✅ Antrian SJ WT: satu paket = satu No SJ SmartWMS (dulu gabungan semua SJ bertujuan + pembawa sama, sehingga
   kode SJ lain ikut ke SJ WT). Kunci `tujuan|pembawa|No SJ#n`; SJ "TOKO TERLAMPIR" tetap dipisah per tujuan WT; maks 20
   item; paket urut tanggal SJ (terlama dulu). Kotak paket & judul bookmarklet menyebut No SJ.
+- 11l ✅ Pengaman SJ WT dobel lintas tab / PC / admin (audit 31 Des): gerbang Submit di server (/api/wt/gerbang, atomik
+  per item — kode sudah tercatat / paket sudah di-Submit tiket lain sejak tiket ini dibuat / tiket > 12 jam → diblokir;
+  SmartWMS tak menjawab → batal); periksa ulang paket saat dibuka & setelah antre; peringatan "Sedang dibuka di Web
+  Tracking" di kartu Antrian; mode manual tetap membandingkan daftar alat dengan kode tiket; nomor SJ yang ditolak
+  disimpan (0032); jejak tiket ber-Submit disimpan permanen. Fitur cek SJ WT dobel menunggu langkah dari user.
 - Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
   dua kode berbeda → tanpa saran (ambigu).
 - Revisi 30 Des: "Dikirim Dari" paket mengikuti lokasi Web Tracking (LPP) saja — satu kode tanpa lokasi WT ("-", mis.

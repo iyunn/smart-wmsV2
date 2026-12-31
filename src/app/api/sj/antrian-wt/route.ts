@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireUser } from "@/server/auth/guard";
 import { serverError } from "@/server/http";
 import { AntrianWTError, antrianWT, catatNomorWT, setTujuanWT } from "@/server/modules/sj/antrian-wt";
-import { siapkanTugasWT, submitTertunda, wtUrl } from "@/server/modules/sj/wt-tugas";
+import { sedangDiisi, siapkanTugasWT, submitTertunda, wtUrl } from "@/server/modules/sj/wt-tugas";
 
 // /api/sj/antrian-wt — Antrian SJ Web Tracking (11b).
 //   GET                                          → { paket, perlu_tujuan, riwayat, total_item }
@@ -22,7 +22,11 @@ export async function GET() {
   try {
     const a = await antrianWT();
     // 11f: tandai paket yang Submit-nya sudah ditekan tapi nomornya belum tercatat
-    const paket = await Promise.all(a.paket.map(async (p) => ({ ...p, submit_tertunda: await submitTertunda(p.items.map((i) => i.item_id)) })));
+    // 11l: tandai paket yang sedang dibuka di Web Tracking (tab / PC / admin lain) supaya tidak dibuka dua kali
+    const paket = await Promise.all(a.paket.map(async (p) => {
+      const ids = p.items.map((i) => i.item_id);
+      return { ...p, submit_tertunda: await submitTertunda(ids), sedang_diisi: await sedangDiisi(ids) };
+    }));
     return Response.json({ ...a, paket, wt_url: wtUrl() }, { headers: { "Cache-Control": "no-store" } });
   }
   catch (err) { return serverError("sj/antrian-wt GET", err); }

@@ -306,7 +306,10 @@ export interface WtTugas {
   dibuat_oleh: string;
   dipakai_at: Timestamp | null;
   kedaluwarsa_at: Timestamp;
+  ditolak_alasan: string | null;
+  ditolak_at: Timestamp | null;
   nomor: string | null;
+  nomor_ditolak: string | null;
   payload: unknown;
   selesai_at: Timestamp | null;
   submit_at: Timestamp | null;

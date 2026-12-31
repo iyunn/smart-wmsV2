@@ -19,7 +19,8 @@ import { tglPendekWib } from "@/lib/dates";
 type Perlu = ItemAntrian & { saran: string | null };
 type Riwayat = { nomor: string; wt_at: string; wt_by: string; jumlah: number; tujuan: string; kode: string[] };
 type SubmitTertunda = { oleh: string; submit_at: string; submit_n: number };
-type Paket = PaketWT & { submit_tertunda?: SubmitTertunda | null };
+type SedangDiisi = { oleh: string; dipakai_at: string };
+type Paket = PaketWT & { submit_tertunda?: SubmitTertunda | null; sedang_diisi?: SedangDiisi | null };
 interface Data { paket: Paket[]; perlu_tujuan: Perlu[]; riwayat: Riwayat[]; total_item: number; wt_url: string }
 
 /** Semua nilai item yang bisa dicari. */
@@ -136,6 +137,12 @@ export default function AntrianWTPage() {
                   {paket.map((p, i) => (
                     <PaketCard key={p.key} no={i + 1} p={p} busy={busy}
                       onIsiWT={async () => {
+                        const sd = p.sedang_diisi;
+                        // 11l: paket sedang dibuka di Web Tracking (tab / PC / admin lain) — membuka lagi = dua pengisi untuk kode yang sama
+                        if (!p.submit_tertunda && sd && !window.confirm(
+                          `Paket ini sedang dibuka di Web Tracking oleh ${sd.oleh} sejak ${tglPendekWib(sd.dipakai_at)} (tab / PC lain).\n\n` +
+                          "Membuka lagi berarti dua pengisi untuk kode yang sama. Submit kedua akan diblokir SmartWMS, tetapi sebaiknya selesaikan / tutup dulu yang sudah terbuka.\n\n" +
+                          "Tab itu sudah ditutup tanpa Submit? Klik OK untuk membuka lagi.")) return null;
                         const st = p.submit_tertunda;
                         if (st && !window.confirm(
                           `⚠ Submit paket ini sudah pernah ditekan (${tglPendekWib(st.submit_at)}, ${st.oleh}${st.submit_n > 1 ? `, ${st.submit_n}×` : ""}) tetapi nomor SJ WT belum tercatat.\n\n` +
@@ -222,6 +229,12 @@ function PaketCard({ no, p, busy, onSalin, onCatat, onIsiWT }: {
               <b>⚠ Submit sudah ditekan</b> {tglPendekWib(p.submit_tertunda.submit_at)} oleh {p.submit_tertunda.oleh}
               {p.submit_tertunda.submit_n > 1 && <> ({p.submit_tertunda.submit_n}×)</>} tetapi nomor SJ WT belum tercatat — SJ WT mungkin
               sudah terbentuk. <b>Cek daftar SJ di Web Tracking dulu</b>; bila sudah ada, catat nomornya di bawah (jangan isi ulang).
+            </p>
+          )}
+          {!p.submit_tertunda && p.sedang_diisi && (
+            <p data-testid="sedang-diisi" className="mb-3 rounded-lg border border-warning/40 bg-warning-50 px-3 py-2 text-[12px] text-warning-700">
+              <b>▶ Sedang dibuka di Web Tracking</b> oleh {p.sedang_diisi.oleh} sejak {tglPendekWib(p.sedang_diisi.dipakai_at)} — jangan dibuka dua kali;
+              Submit kedua akan diblokir.
             </p>
           )}
           {p.peringatan.length > 0 && (

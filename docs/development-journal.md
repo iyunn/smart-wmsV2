@@ -5428,3 +5428,14 @@ wtdua 23/23, wtkode 3/3, wtlpp 7/7, antrianwt 19/19, saran30 3/3, meja11g 11/11,
 disamarkan). E2E btb 30/30 (4 file sekaligus: 2 asli + 1 tiruan berisi 2 BTB + 1 bukan BTB; kode toko dari master; perlu dicek;
 unggah ulang dilewati; filter/ATAU/persis/chip; ubah via Master Tujuan & ketik bebas; lokasi kirim; SN; ekspor; rentang; hapus;
 validasi API; 401). `next build` produksi berhasil; tsc 0. PDF asli & data tiruan hanya di folder uji sandbox, tidak di repo.
+
+### 31 Des 2026 — Susun ulang Sidebar: Rekap BTB menu sendiri, Surat Jalan Manual dipecah per alur kerja
+- Permintaan user: sub-menu Surat Jalan Manual (12) membingungkan; Rekap BTB jadi menu sendiri. Pilihan user: pecah per alur
+  kerja, nama "Surat Jalan Manual" tetap, Rekap BTB setelah Stock Opname.
+- navMenu.ts: Dashboard · Monitoring · Stock Opname · **Rekap BTB** (menu utama, ikon box) · **Surat Jalan Manual** (Buat SJ,
+  Daftar SJ, Penerimaan Barang, Rekap Alokasi, Pendingan Alokasi) · **Web Tracking** (grup baru grup-wt, ikon globe: Antrian
+  SJ WT, Meja Mutasi, Cek SJ WT Dobel) · Bounty Hunter · Monitoring SO Toko · **Kelola Data** (+ Master Tujuan, Master
+  Pembawa, Template Item) · Pengaturan · Tentang. id menu & alamat halaman TIDAK berubah (tag menu, menu aktif, tautan lama,
+  Catatan User tetap). Tentang: daftar fitur ikut diperbarui.
+[VERIFIKASI] Sidebar di browser 13/13 (menu aktif + grup terbuka untuk 9 halaman yang dipindah, isi tiap grup), sidebar2 (admin
+& super admin), btb 30/30, cekwt 31/31, soas14c3 28/28, vitest 199/199 (navMenu.test diperbarui), tsc 0.

@@ -4,7 +4,7 @@
 
 export type NavIcon =
   | "dashboard" | "upload" | "monitor" | "fisik" | "so" | "stock" | "reconciliation" | "classification"
-  | "sj" | "target" | "users" | "notes" | "palette" | "info" | "data" | "gear" | "store";
+  | "sj" | "target" | "users" | "notes" | "palette" | "info" | "data" | "gear" | "store" | "globe" | "box";
 
 export interface NavChild {
   id: string; label: string; href: string;
@@ -36,21 +36,25 @@ export const NAV_MENU: NavMenu[] = [
     ],
   },
   { id: "so", label: "Stock Opname", icon: "so", href: "/so" },
+  // 31 Des (permintaan user): Rekap BTB menu sendiri; Surat Jalan Manual dipecah per alur kerja — transaksi SJ di sini,
+  // Web Tracking menu sendiri, master (tujuan / pembawa / template) ke Kelola Data. id & alamat halaman TIDAK berubah.
+  { id: "sj-btb", label: "Rekap BTB", icon: "box", href: "/sj/btb" },
   {
     id: "sj", label: "Surat Jalan Manual", icon: "sj",
     children: [
       { id: "sj-buat",      label: "Buat Surat Jalan",   href: "/sj/buat" },
-      { id: "sj-masuk",     label: "Penerimaan Barang",  href: "/sj/masuk" },
       { id: "sj-list",      label: "Daftar Surat Jalan", href: "/sj/list" },
-      { id: "sj-tujuan",    label: "Master Tujuan",      href: "/sj/tujuan" },
-      { id: "sj-pembawa",   label: "Master Pembawa",     href: "/sj/pembawa" },
+      { id: "sj-masuk",     label: "Penerimaan Barang",  href: "/sj/masuk" },
       { id: "sj-report",    label: "Rekap Alokasi",      href: "/sj/report" },
-      { id: "sj-btb",       label: "Rekap BTB",          href: "/sj/btb" },
-      { id: "sj-antrian-wt", label: "Antrian SJ Web Tracking", href: "/sj/antrian-wt" },
-      { id: "sj-cek-wt",    label: "Cek SJ WT Dobel",    href: "/sj/cek-wt-dobel" },
-      { id: "sj-mutasi",    label: "Meja Mutasi",        href: "/sj/mutasi" },
       { id: "sj-pendingan", label: "Pendingan Alokasi",  href: "/sj/pendingan" },
-      { id: "sj-template",  label: "Template Item",      href: "/sj/templates" },
+    ],
+  },
+  {
+    id: "grup-wt", label: "Web Tracking", icon: "globe",
+    children: [
+      { id: "sj-antrian-wt", label: "Antrian SJ Web Tracking", href: "/sj/antrian-wt" },
+      { id: "sj-mutasi",    label: "Meja Mutasi",        href: "/sj/mutasi" },
+      { id: "sj-cek-wt",    label: "Cek SJ WT Dobel",    href: "/sj/cek-wt-dobel" },
     ],
   },
   {
@@ -76,6 +80,9 @@ export const NAV_MENU: NavMenu[] = [
     children: [
       { id: "upload",         label: "Upload Data",    href: "/upload" },
       { id: "classification", label: "Classification", href: "/review" },
+      { id: "sj-tujuan",      label: "Master Tujuan",  href: "/sj/tujuan" },
+      { id: "sj-pembawa",     label: "Master Pembawa", href: "/sj/pembawa" },
+      { id: "sj-template",    label: "Template Item",  href: "/sj/templates" },
     ],
   },
   {

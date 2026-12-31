@@ -668,6 +668,7 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   browser, src/lib/btbPdf.ts) → pratinjau (Nomor BTB yang sudah ada dilewati) → rekap per baris barang format "REKAP BARANG
   DATANG" Tim Aset + kode barang/type, harga/PPN/total, keterangan; alokasi dari kode toko di Keterangan (Master Tujuan) atau
   atas nama (perlu dicek; ubah: pilih Master Tujuan / ketik bebas); filter header seperti Rekap Alokasi; ekspor Excel (0034).
+- Sidebar 31 Des ✅: Rekap BTB menu utama; Surat Jalan Manual dipecah → Surat Jalan Manual (5) · Web Tracking (3) · master SJ ke Kelola Data (id & alamat tetap).
 - Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
   dua kode berbeda → tanpa saran (ambigu).
 - Revisi 30 Des: "Dikirim Dari" paket mengikuti lokasi Web Tracking (LPP) saja — satu kode tanpa lokasi WT ("-", mis.

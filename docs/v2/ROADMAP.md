@@ -660,6 +660,10 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   SmartWMS tak menjawab → batal); periksa ulang paket saat dibuka & setelah antre; peringatan "Sedang dibuka di Web
   Tracking" di kartu Antrian; mode manual tetap membandingkan daftar alat dengan kode tiket; nomor SJ yang ditolak
   disimpan (0032); jejak tiket ber-Submit disimpan permanen. Fitur cek SJ WT dobel menunggu langkah dari user.
+- 15a ✅ **Cek SJ WT Dobel** (/sj/cek-wt-dobel): kode aset dari Antrian SJ WT (tiket ber-Submit, rentang tanggal, opsi
+  belum pernah dicek) atau upload Excel 1 kolom → bookmarklet (token `cek_…`) membaca WT → Laporan → Detail Alat
+  (/EDPDetailReport, hanya membaca) → dobel = 2+ "Surat Jalan" berturut-turut tanpa "Penerimaan" (src/lib/wtDobel.ts);
+  preview kode dobel (+ nomor berurutan), riwayat alat, ekspor Excel, riwayat cek, lanjutkan setelah sesi WT habis (0033).
 - Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
   dua kode berbeda → tanpa saran (ambigu).
 - Revisi 30 Des: "Dikirim Dari" paket mengikuti lokasi Web Tracking (LPP) saja — satu kode tanpa lokasi WT ("-", mis.

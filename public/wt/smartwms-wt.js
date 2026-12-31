@@ -28,6 +28,12 @@
  *   Urutan antre = urutan klik bookmarklet (localStorage "smartwms-wt-antre"); judul tab menandai status
  *   (⏳ antre · ▶ mengisi · ✅ siap Submit · ✓ nomor). "Ambil alih" tetap ada (dengan konfirmasi).
  *
+ * Tahap 15a — CEK SJ WT DOBEL: token berawalan "cek_" → mode cek (hanya MEMBACA Web Tracking, tanpa form / kunci antrean).
+ *   Daftar kode diambil dari SmartWMS (/api/wt/cek?aksi=ambil); per kode, permintaan "Tampil" Laporan Detail Peralatan
+ *   (/EDPDetailReport — sama seperti mengisi Serial Number lalu klik Tampil) dikirim dengan fetch, History Alat
+ *   (#bottomx_historyAlat) dibaca lalu dikirim ke SmartWMS (aksi=hasil). SN di #bottomx_lbSN harus sama dengan kode;
+ *   bila tidak (WT tetap menampilkan detail kode sebelumnya saat kode tidak ada) → "tidak ditemukan".
+ *
  * Tahap 11l — pengaman dobel lintas tab / PC / admin (audit 31 Des; kunci & antrean 11i/11j hanya per browser):
  *   1. GERBANG SUBMIT: klik Submit ditahan, SmartWMS ditanya dulu (/api/wt/gerbang, atomik per item di server). Submit hanya
  *      diteruskan bila belum ada kode yang tercatat di SJ WT dan paket belum di-Submit dari tiket lain sejak tiket ini dibuat.
@@ -93,7 +99,9 @@
   function cegahTinggal(e) { e.preventDefault(); e.returnValue = "Submit Web Tracking sedang diproses — jangan refresh / tutup halaman ini."; return e.returnValue; }
   var judulLama = document.title;
   function tandaJudul(t) { try { document.title = t ? t + " " + judulLama : judulLama; } catch (e) { /* abaikan */ } }
+  var ditutup = false;   // 15a: menghentikan putaran cek dobel
   function tutup() {
+    ditutup = true;
     keluarAntre(); tandaJudul("");
     lepasKunci();
     window.removeEventListener("beforeunload", cegahTinggal);
@@ -597,6 +605,87 @@
     return true;
   }
 
+  // ── 15a: Cek SJ WT dobel (hanya membaca Laporan Detail Peralatan) ─────────────
+  var DETAIL_URL = location.origin + "/EDPDetailReport";
+  var ND = { sn: "ctl00$bodyx$txtsn", cabang: "ctl00$bodyx$ddlcabang", tampil: "ctl00$bodyx$btncari1" };
+  function SesiHabis() { var e = new Error("Sesi Web Tracking habis / bukan halaman Detail Alat."); e.sesi = true; return e; }
+  function halamanDetail(html) {
+    var d = new DOMParser().parseFromString(html, "text/html");
+    var f = d.querySelector("form"), sn = d.getElementsByName(ND.sn)[0], tb = d.getElementsByName(ND.tampil)[0];
+    if (!f || !sn || !tb) throw SesiHabis();
+    return d;
+  }
+  async function ambilDetail(url, opsi) {
+    var r = await fetch(url, Object.assign({ credentials: "same-origin", cache: "no-store" }, opsi || {}));
+    if (!r.ok) throw new Error("Web Tracking menjawab HTTP " + r.status + ".");
+    return halamanDetail(await r.text());
+  }
+  /** Sama seperti mengisi Serial Number lalu klik Tampil: kirim seluruh isian form halaman sebelumnya + kode. */
+  async function tampilDetail(d, kode) {
+    var f = d.querySelector("form"), b = new URLSearchParams();
+    Array.prototype.forEach.call(f.querySelectorAll("input[type=hidden]"), function (i) { if (i.name) b.append(i.name, i.value || ""); });
+    var cab = d.getElementsByName(ND.cabang)[0];
+    if (cab) {
+      var opt = cab.querySelector("option[selected]") || cab.options[cab.selectedIndex];
+      var v = opt ? opt.value : "";
+      if (!v || /pilih/i.test(v)) { var ec = new Error("Cabang di halaman Detail Alat belum dipilih — pilih cabang di Web Tracking, lalu klik bookmarklet lagi."); ec.cabang = true; throw ec; }
+      b.append(ND.cabang, v);
+    }
+    b.append(ND.sn, kode); b.append(ND.tampil, "Tampil");
+    var aksi = new URL(f.getAttribute("action") || DETAIL_URL, DETAIL_URL).toString();
+    return ambilDetail(aksi, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: b.toString() });
+  }
+  function rapiTeks(x) { return (x || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(); }
+  function teksEl(d, id) { var e = d.getElementById(id); return e ? rapiTeks(e.textContent) : ""; }
+  function bacaDetailAlat(d, kode) {
+    if (teksEl(d, "bottomx_lbSN").toUpperCase() !== kode.toUpperCase()) return { s: "tidak_ada" };
+    var t = d.getElementById("bottomx_historyAlat"), h = [];
+    if (t) Array.prototype.forEach.call(t.querySelectorAll("tr"), function (tr) {
+      var td = tr.querySelectorAll("td");
+      if (td.length < 5 || h.length >= 80) return;
+      h.push([0, 1, 2, 3, 4].map(function (i) { return rapiTeks(td[i].textContent); }));
+    });
+    return { s: "ok", d: teksEl(d, "bottomx_lbDesc"), l: teksEl(d, "bottomx_lbLoc"), h: h };
+  }
+  async function cekDobel(token) {
+    sibuk = false; $("judul").textContent = "Cek SJ WT dobel";
+    status("Mengambil daftar kode dari SmartWMS…");
+    var t = await jsonp(BASE + "/api/wt/cek?aksi=ambil&token=" + encodeURIComponent(token));
+    if (!t || t.error) throw new Error((t && t.error) || "Daftar kode tidak terbaca.");
+    $("judul").textContent = t.judul || "";
+    if (!t.sisa.length) { status("✓ Semua kode sudah dicek — lihat hasilnya di SmartWMS (Cek SJ WT Dobel).", "#86efac"); return; }
+    status("Membuka Laporan Detail Peralatan…");
+    var hal = await ambilDetail(DETAIL_URL);
+    var sudah = t.total - t.sisa.length, n = { dobel: 0, aman: 0, tidak_ada: 0, gagal: 0 };
+    for (var i = 0; i < t.sisa.length; i++) {
+      if (ditutup) return;
+      var kode = t.sisa[i], x;
+      status("🔎 Memeriksa " + kode + " (" + (sudah + 1) + "/" + t.total + ") · dobel " + n.dobel + " · aman " + n.aman +
+        (n.tidak_ada ? " · tidak ada " + n.tidak_ada : "") + (n.gagal ? " · gagal " + n.gagal : "") + " — biarkan tab ini terbuka.", "#93c5fd");
+      try { hal = await tampilDetail(hal, kode); x = bacaDetailAlat(hal, kode); }
+      catch (e) {
+        if (e && (e.sesi || e.cabang)) {
+          status("⛔ " + e.message + (e.sesi ? " Login ulang Web Tracking, lalu klik bookmarklet lagi dari SmartWMS — kode yang sudah dicek tidak diulang." : ""), "#fca5a5");
+          return;
+        }
+        x = { s: "gagal", p: (e && e.message) || String(e) };
+        try { hal = await ambilDetail(DETAIL_URL); } catch (e2) { /* coba lagi di kode berikutnya */ }
+      }
+      var q = "&kode=" + encodeURIComponent(kode) + "&s=" + x.s;
+      if (x.s === "ok") q += "&d=" + encodeURIComponent(x.d) + "&l=" + encodeURIComponent(x.l) + "&h=" + encodeURIComponent(JSON.stringify(x.h));
+      if (x.p) q += "&p=" + encodeURIComponent(x.p.slice(0, 200));
+      var r = await jsonp(BASE + "/api/wt/cek?aksi=hasil&token=" + encodeURIComponent(token) + q);
+      if (!r || r.error) throw new Error((r && r.error) || "SmartWMS gagal menyimpan hasil " + kode + ".");
+      if (r.total) n = r.total; else n[r.status] = (n[r.status] || 0) + 1;   // ringkasan seluruh cek dari SmartWMS
+      sudah++;
+      await new Promise(function (res) { setTimeout(res, 120); });   // jeda kecil — tidak membebani Web Tracking
+    }
+    tandaJudul("✓");
+    status("✓ Selesai " + t.total + " kode — " + (n.dobel ? "⚠ " + n.dobel + " kode SJ DOBEL" : "tidak ada SJ dobel") +
+      (n.tidak_ada ? " · " + n.tidak_ada + " tidak ditemukan" : "") + (n.gagal ? " · " + n.gagal + " gagal (klik bookmarklet lagi untuk mengulang)" : "") +
+      ". Lihat hasilnya di SmartWMS → Cek SJ WT Dobel.", n.dobel || n.gagal ? "#fbbf24" : "#86efac");
+  }
+
   async function jalan() {
     document.body.appendChild(tirai);
     var token = "";
@@ -606,6 +695,7 @@
       token = (prompt("Tempel kode paket dari SmartWMS (Antrian SJ Web Tracking → Isi di Web Tracking → Salin kode):") || "").trim();
       if (!token) { tutup(); return; }
     }
+    if (token.indexOf("cek_") === 0) return cekDobel(token);   // 15a: mode cek SJ WT dobel (hanya membaca)
     TOKEN = token;
     status("Mengambil paket dari SmartWMS…");
     var p = await jsonp(BASE + "/api/wt/paket?token=" + encodeURIComponent(token));

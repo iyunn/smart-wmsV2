@@ -301,6 +301,31 @@ export interface OracleEksporItem {
   new_toko: string;
 }
 
+export interface WtCek {
+  dibuat_at: Generated<Timestamp>;
+  dibuat_oleh: string;
+  id: Generated<string>;
+  kedaluwarsa_at: Timestamp;
+  keterangan: Generated<string>;
+  selesai_at: Timestamp | null;
+  sumber: string;
+  token: string;
+  total: Generated<number>;
+}
+
+export interface WtCekKode {
+  cek_id: string;
+  deskripsi: Generated<string>;
+  dicek_at: Timestamp | null;
+  grup: Json | null;
+  kode: string;
+  lokasi: Generated<string>;
+  pesan: Generated<string>;
+  riwayat: Json | null;
+  status: Generated<string>;
+  urutan: number;
+}
+
 export interface WtTugas {
   dibuat_at: Generated<Timestamp>;
   dibuat_oleh: string;
@@ -628,6 +653,8 @@ export interface DB {
   fisik_at_lebih: FisikAtLebih;
   pembawa: Pembawa;
   so_at_lebih: SoAtLebih;
+  wt_cek: WtCek;
+  wt_cek_kode: WtCekKode;
   wt_tugas: WtTugas;
   oracle_ekspor: OracleEkspor;
   oracle_ekspor_item: OracleEksporItem;

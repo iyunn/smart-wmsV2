@@ -5370,3 +5370,34 @@ soas14c3 28/28, vitest 186/186, tsc 0.
 UI jenis tanpa "Gunakan", merk "Gunakan: …", duplikat + fokus SN, draf bertahan saat muat ulang, simpan 2 baris; alur
 selesai → Data Fisik → akui tetap). sohapus 9/9, lsfisik 10/10, vitest 186/186, tsc 0. soui, tiga, sojenis, soketr, somassal,
 sosum, soundo, sourut, fisik: gagal sama persis pada kode SEBELUM perubahan (skrip uji lama, teks layar sudah berubah) — bukan regresi.
+
+### 31 Des 2026 — Tahap 15a: Cek SJ Web Tracking dobel
+- Latar: user menemukan 4 kode aset ber-SJ WT dobel (hanya 1 dibuat lewat Antrian SJ WT). Cara cek manual (user): WT →
+  Laporan → Detail Alat → Serial Number = kode aset → Tampil → History Alat; dobel = 2 SJ berturut-turut tanpa BTB (nomor
+  biasanya selisih 1). Kebutuhan: daftar kode ber-SJ dobel untuk berita acara penghapusan SJ WT ke HO; riwayat disimpan.
+- Struktur halaman WT dari user (konsol): form /EDPDetailReport (ASP.NET, viewstate + event validation), ctl00$bodyx$ddlcabang,
+  ctl00$bodyx$txtsn, ctl00$bodyx$btncari1 "Tampil"; label #bottomx_lbSN/lbDesc/lbLoc; tabel #bottomx_historyAlat (Tanggal,
+  No. Dokumen, Ket, Dari, Ke, Pembawa, Kondisi; terbaru di atas). Kode tidak ada → WT tetap menampilkan detail kode
+  SEBELUMNYA → hasil sah hanya bila lbSN = kode.
+- src/lib/wtDobel.ts (murni): tanggalWT, jenisDok (SJ / BTB / lain), analisaDobel (urut terlama, tanggal sama = kebalikan
+  urutan tabel; rangkaian SJ ≥ 2 tanpa BTB = grup dobel, ditandai berurutan bila nomor +1; dokumen lain tidak memutus),
+  bacaDaftarKode (Excel 1 kolom: judul/kosong dibuang, kembar dihitung, bukan-kode dilaporkan).
+- DB 0033: wt_cek (token cek_…, sumber antrian/excel, kedaluwarsa 24 jam) + wt_cek_kode (status antre/aman/dobel/
+  tidak_ada/gagal, grup, riwayat, pesan). Server wt-cek.ts: kandidat dari wt_tugas ber-submit_at (jsonb kode, rentang WIB,
+  opsi belum pernah dicek), buat cek, daftar & detail, ambilCek (antre + gagal → bisa dilanjutkan / diulang), simpanHasilCek
+  (validasi, analisa, ringkasan seluruh cek). API /api/sj/cek-wt (login) + /api/wt/cek (JSONP publik, token).
+- Bookmarklet: token "cek_" → cekDobel(): fetch GET /EDPDetailReport lalu POST "Tampil" per kode dengan isian form halaman
+  sebelumnya (hidden + cabang terpilih + txtsn + btncari1) — tanpa iframe/klik, hanya membaca; parse DOMParser; sesi habis
+  (bukan halaman Detail Alat) → berhenti + petunjuk; galat HTTP → gagal, lanjut kode berikutnya; jeda 120 ms; Tutup
+  menghentikan putaran; ringkasan akhir dari server (seluruh cek).
+- Halaman /sj/cek-wt-dobel (menu Surat Jalan Manual → Cek SJ WT Dobel): tab Dari Antrian SJ WT / Upload Excel, tombol "Cek
+  di Web Tracking ↗" (window.name smartwms-wt:<token>), progres (segar tiap 3 dtk), filter SJ dobel (bawaan) / tidak
+  ditemukan / gagal / aman, cari, riwayat alat dengan SJ dobel disorot, "Lanjutkan di Web Tracking", ekspor Excel
+  (SJ WT Dobel + Semua Hasil), riwayat cek.
+[VERIFIKASI] Mock /EDPDetailReport (struktur asli, data uji di folder e2e — tidak di repo). E2E cekwt 31/31: kandidat (unik,
+huruf besar, rentang, tanpa tiket tak ber-Submit), 7 kode = 7 permintaan, hanya membaca (0 Submit), contoh asli
+C06.000123 SJ-000101 & 102 berurutan, 3 SJ satu grup, dobel di akhir, tidak ditemukan (detail lama WT), aman (SJ terakhir
+belum BTB / tanpa riwayat), riwayat alat, ekspor Excel, belum pernah dicek → 0; Excel 22 kode (kembar & judul dibuang);
+sesi WT habis → lanjutkan tanpa mengulang (23 permintaan); galat WT → gagal + bisa diulang; token salah/kedaluwarsa/di
+luar daftar ditolak; 401 tanpa login. Vitest 193/193 (+7 wtDobel). Regresi WT: wt11l 29/29, wtdobel 27/27, wtisi 32/32,
+wtdua 23/23, wtkode 3/3, wtlpp 7/7, antrianwt 19/19, saran30 3/3, meja11g 11/11, wtjejak 17/17; tsc 0.

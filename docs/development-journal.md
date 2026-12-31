@@ -5401,3 +5401,30 @@ belum BTB / tanpa riwayat), riwayat alat, ekspor Excel, belum pernah dicek → 0
 sesi WT habis → lanjutkan tanpa mengulang (23 permintaan); galat WT → gagal + bisa diulang; token salah/kedaluwarsa/di
 luar daftar ditolak; 401 tanpa login. Vitest 193/193 (+7 wtDobel). Regresi WT: wt11l 29/29, wtdobel 27/27, wtisi 32/32,
 wtdua 23/23, wtkode 3/3, wtlpp 7/7, antrianwt 19/19, saran30 3/3, meja11g 11/11, wtjejak 17/17; tsc 0.
+
+### 31 Des 2026 — Tahap 16a: Rekap BTB (Bukti Terima Barang PPSP)
+- Tujuan (user): Tim Aset tahu barang baru + atas namanya sebelum dijadikan kode aset, tanpa menunggu Excel manual PIC BTB
+  (PIC BTB satu departemen GA → akses admin biasa). Contoh: 2 PDF BTB + Excel "REKAP BARANG DATANG" (NO SP, TGL DATANG, KODE
+  TOKO, ALOKASI, NAMA BARANG, QTY, NAMA SUPPLIER, LOKASI KIRIM, TGL BTB, NO BTB, SERIAL NUMBER).
+- Keputusan user: TGL DATANG = Tanggal BTB; alokasi = kode toko dari Keterangan (Master Tujuan), bila tidak ada → pilih Master
+  Tujuan atau ketik bebas; kolom tambahan: keterangan utuh, kode barang & type, harga/PPN/total; NO SP = angka tengah Nomor SP;
+  nama barang apa adanya dari PDF; satu baris per barang, SN dari Keterangan setelah "SN;" (bisa diedit); lokasi kirim per BTB
+  (bawaan KANTOR); banyak PDF sekaligus, Nomor BTB yang sudah ada dilewati; filter header seperti Rekap Alokasi.
+- src/lib/btbPdf.ts (murni): potongan teks pdfjs {str,x,y} → baris per y → kepala (Nomor SP, supplier "NAMA, CV [kode]", Nomor SJ,
+  Nomor BTB, Tanggal BTB), baris barang (No | kode barang | kode type | nama … | satuan | qty | harga | ppn | total; potongan
+  dipecah per spasi karena pdfjs bisa menggabungkan teks), nama terlipat disambung, cap "RE-PRINT" dibuang, kaki (Grand Total,
+  Keterangan, pembuat) dibaca di halaman mana pun (BTB > 1 halaman), peringatan bila jumlah total ≠ Grand Total.
+  bacaKeterangan: atas nama / SN / kandidat kode toko (kodeToko, stopword "TOKO" dll.).
+- DB 0034: btb_dok (pk nomor_btb) + btb_item (pk nomor_btb,no; cascade). Server btb/index.ts: alokasi dari Master Tujuan
+  (upper(kode)), pratinjau, simpan (on conflict do nothing → dilewati), rekap per rentang Tgl BTB, ubah (kode toko harus ada di
+  master → alokasi = nama master; teks bebas; lokasi kirim huruf besar; SN per baris), hapus. API /api/btb (login, zod).
+- Halaman /sj/btb: tombol unggah dimuat next/dynamic { ssr: false } (components/btb/TombolUnggahBTB.tsx) — pdfjs-dist memuat
+  modul Node `canvas`: impor langsung di halaman membuat `next build` GAGAL (ditemukan saat uji build produksi); FileList disalin
+  sebelum input di-reset (bila tidak, daftar file kosong). Pratinjau, tabel 17 kolom + baris filter per kolom (lib/filterKolom:
+  koma = ATAU, "=" persis) + chip, "Alokasi perlu dicek", ringkasan, halaman 100 baris, dialog ubah (SearchableDropdown Master
+  Tujuan allowCustom, lokasi kirim, SN per barang, hapus), ekspor Excel judul "REKAP BARANG DATANG <tahun>", kepala baris 5,
+  tanggal sebagai nomor seri Excel + format dd/mm/yyyy (objek Date SheetJS bergeser detik di zona Asia).
+[VERIFIKASI] 2 PDF asli user terbaca tanpa peringatan (6 + 1 barang, Grand Total cocok). Vitest 199/199 (+6 btbPdf, data
+disamarkan). E2E btb 30/30 (4 file sekaligus: 2 asli + 1 tiruan berisi 2 BTB + 1 bukan BTB; kode toko dari master; perlu dicek;
+unggah ulang dilewati; filter/ATAU/persis/chip; ubah via Master Tujuan & ketik bebas; lokasi kirim; SN; ekspor; rentang; hapus;
+validasi API; 401). `next build` produksi berhasil; tsc 0. PDF asli & data tiruan hanya di folder uji sandbox, tidak di repo.

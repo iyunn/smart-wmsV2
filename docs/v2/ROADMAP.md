@@ -664,6 +664,10 @@ nomor SJ WT tercatat balik. Robot penuh ditolak (simpan password, WT rapuh, nomo
   belum pernah dicek) atau upload Excel 1 kolom → bookmarklet (token `cek_…`) membaca WT → Laporan → Detail Alat
   (/EDPDetailReport, hanya membaca) → dobel = 2+ "Surat Jalan" berturut-turut tanpa "Penerimaan" (src/lib/wtDobel.ts);
   preview kode dobel (+ nomor berurutan), riwayat alat, ekspor Excel, riwayat cek, lanjutkan setelah sesi WT habis (0033).
+- 16a ✅ **Rekap BTB** (/sj/btb, menu Surat Jalan Manual): unggah banyak PDF Bukti Terima Barang PPSP sekaligus (dibaca di
+  browser, src/lib/btbPdf.ts) → pratinjau (Nomor BTB yang sudah ada dilewati) → rekap per baris barang format "REKAP BARANG
+  DATANG" Tim Aset + kode barang/type, harga/PPN/total, keterangan; alokasi dari kode toko di Keterangan (Master Tujuan) atau
+  atas nama (perlu dicek; ubah: pilih Master Tujuan / ketik bebas); filter header seperti Rekap Alokasi; ekspor Excel (0034).
 - Revisi 30 Des: saran tujuan WT dari keterangan juga mengenali kode toko saja ("HP PCAFE / TRQ2") dan "TOKO TRQ2";
   dua kode berbeda → tanpa saran (ambigu).
 - Revisi 30 Des: "Dikirim Dari" paket mengikuti lokasi Web Tracking (LPP) saja — satu kode tanpa lokasi WT ("-", mis.

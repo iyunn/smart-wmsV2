@@ -45,6 +45,7 @@ export const NAV_MENU: NavMenu[] = [
       { id: "sj-tujuan",    label: "Master Tujuan",      href: "/sj/tujuan" },
       { id: "sj-pembawa",   label: "Master Pembawa",     href: "/sj/pembawa" },
       { id: "sj-report",    label: "Rekap Alokasi",      href: "/sj/report" },
+      { id: "sj-btb",       label: "Rekap BTB",          href: "/sj/btb" },
       { id: "sj-antrian-wt", label: "Antrian SJ Web Tracking", href: "/sj/antrian-wt" },
       { id: "sj-cek-wt",    label: "Cek SJ WT Dobel",    href: "/sj/cek-wt-dobel" },
       { id: "sj-mutasi",    label: "Meja Mutasi",        href: "/sj/mutasi" },

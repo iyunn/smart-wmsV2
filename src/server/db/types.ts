@@ -301,6 +301,42 @@ export interface OracleEksporItem {
   new_toko: string;
 }
 
+export interface BtbDok {
+  alokasi: Generated<string>;
+  alokasi_dicek: Generated<boolean>;
+  dibuat_ppsp: Generated<string>;
+  diubah_at: Timestamp | null;
+  diubah_oleh: string | null;
+  diunggah_at: Generated<Timestamp>;
+  diunggah_oleh: string;
+  grand_total: Numeric | null;
+  keterangan: Generated<string>;
+  kode_supplier: Generated<string>;
+  kode_toko: string | null;
+  lokasi_kirim: Generated<string>;
+  nama_file: Generated<string>;
+  no_sp: Generated<string>;
+  nomor_btb: string;
+  nomor_sj: Generated<string>;
+  nomor_sp: Generated<string>;
+  supplier: Generated<string>;
+  tanggal_btb: string | null;
+}
+
+export interface BtbItem {
+  harga: Generated<Numeric>;
+  kode_barang: Generated<string>;
+  kode_type: Generated<string>;
+  nama: Generated<string>;
+  no: number;
+  nomor_btb: string;
+  ppn: Generated<Numeric>;
+  qty: Generated<Numeric>;
+  satuan: Generated<string>;
+  serial_number: Generated<string>;
+  total: Generated<Numeric>;
+}
+
 export interface WtCek {
   dibuat_at: Generated<Timestamp>;
   dibuat_oleh: string;
@@ -653,6 +689,8 @@ export interface DB {
   fisik_at_lebih: FisikAtLebih;
   pembawa: Pembawa;
   so_at_lebih: SoAtLebih;
+  btb_dok: BtbDok;
+  btb_item: BtbItem;
   wt_cek: WtCek;
   wt_cek_kode: WtCekKode;
   wt_tugas: WtTugas;
